@@ -1,0 +1,385 @@
+/* core.js — 数据模型：外部边界校验、富文本标记、脱敏。纯函数，无 DOM 依赖。 */
+
+const SCHEMA = 1;
+const FONT_SIZES = [9.5, 10, 10.5, 11];
+const DENSITIES = {
+  compact: { label: '紧凑', hint: '经历多，压缩留白' },
+  standard: { label: '标准', hint: 'ASu 默认间距' },
+  relaxed: { label: '舒展', hint: '内容少，增加呼吸感' },
+};
+const ACCENTS = {
+  blue: { label: 'ASu 蓝', main: '#2458b8', sub: '#244b9b' },
+  black: { label: '稳重黑', main: '#222222', sub: '#333333' },
+  green: { label: '墨绿', main: '#1f6f5c', sub: '#1f6f5c' },
+  wine: { label: '酒红', main: '#8a2a3b', sub: '#7a2535' },
+};
+const BUILTIN_LOGOS = {};
+// 证件照：宽度 16–36mm（高按 25:32 的证件照比例），往下挪 0–40mm；正文默认绕开照片排，照片旁边不留空
+const PHOTO = { minW: 16, maxW: 36, defW: 25, maxY: 40, ratio: 32 / 25 };
+// 页边距（mm）：上、下、左右。默认是 ASu 的 7 / 8 / 10。上边距调小整页内容一起往上移；左右调小每行多放几个字。
+// 下限 4 / 6mm：再小家用打印机会裁掉边上的字（存 PDF 不受影响）
+const MARGIN = { t: { min: 4, max: 25, def: 7 }, b: { min: 4, max: 25, def: 8 }, x: { min: 6, max: 25, def: 10 } };
+const MARGIN_KEYS = { marginT: MARGIN.t, marginB: MARGIN.b, marginX: MARGIN.x };
+const clampHalf = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(v * 2) / 2));
+const IMAGE_DATA_URL = /^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
+
+const str = (v) => (typeof v === 'string' ? v : '');
+const clone = (v) => JSON.parse(JSON.stringify(v));
+const uid = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+const imageData = (v) => (typeof v === 'string' && IMAGE_DATA_URL.test(v) ? v : '');
+
+/**
+ * 外部数据（备份、导入的 JSON）里的 id 会被拼进界面的属性和选择器：只认字母数字和 _ -。
+ * 不合格的不丢掉、也不随机重生成——按原值算一个固定的 x-…：同一个原值总得到同一个结果，
+ * 投递记的 docId、问题挂的 bulletId、快照 snapId 走同一个函数，互相引用不会断。空值返回 ''（调用方自己 uid()）。
+ */
+function safeId(v) {
+  if (typeof v !== 'string' || !v) return '';
+  if (/^[\w-]{1,80}$/.test(v)) return v;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < v.length; i += 1) { h ^= v.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return `x-${v.length.toString(36)}${h.toString(36)}`;
+}
+
+function normItem(raw, prefix) {
+  if (!raw || typeof raw !== 'object') return null;
+  const it = { id: safeId(raw.id) || uid(prefix), label: str(raw.label), text: str(raw.text), memo: str(raw.memo) };
+  // 只在这一份里不印的要点 / 行（内容和备注都留着）；没隐藏就不带这个字段，旧数据、快照对比不受影响
+  if (raw.hidden === true) it.hidden = true;
+  return it;
+}
+/** 这一条要不要印出来：有内容、而且没在这一份里隐藏。预览、打印、导出、AI 提示词、体检都按它。 */
+const shownItem = (it) => !!(it && (it.label || it.text) && !it.hidden);
+
+function normEntry(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const logoData = imageData(raw.logoData);
+  let logo = '';
+  if (raw.logo === 'custom' && logoData) logo = 'custom';
+  else if (BUILTIN_LOGOS[raw.logo]) logo = raw.logo;
+  return {
+    id: safeId(raw.id) || uid('entry'),
+    org: str(raw.org), role: str(raw.role), start: str(raw.start), end: str(raw.end),
+    logo, logoData: logo === 'custom' ? logoData : '',
+    subtitle: str(raw.subtitle), note: str(raw.note), memo: str(raw.memo),
+    bullets: (Array.isArray(raw.bullets) ? raw.bullets : []).map((b) => normItem(b, 'b')).filter(Boolean),
+    hidden: raw.hidden === true,
+  };
+}
+
+function normSection(raw) {
+  if (!raw || typeof raw !== 'object' || (raw.kind !== 'entries' && raw.kind !== 'lines')) return null;
+  const s = { id: safeId(raw.id) || uid('section'), title: str(raw.title) || '未命名分区', kind: raw.kind };
+  if (raw.kind === 'entries') s.entries = (Array.isArray(raw.entries) ? raw.entries : []).map(normEntry).filter(Boolean);
+  else s.lines = (Array.isArray(raw.lines) ? raw.lines : []).map((l) => normItem(l, 'line')).filter(Boolean);
+  return s;
+}
+
+/**
+ * 外部数据（本机存储、JSON 文件、小程序备份）进入工作台的唯一入口。
+ * 结构不对就拒绝并说明原因，不猜测修复；未知字段丢弃。
+ */
+function normalize(raw) {
+  if (!raw || typeof raw !== 'object') return { value: null, reason: '内容不是 JSON 对象' };
+  if (raw.schema !== SCHEMA) return { value: null, reason: `schema 必须是 ${SCHEMA}` };
+  if (!raw.profile || typeof raw.profile !== 'object') return { value: null, reason: '缺少 profile' };
+  if (!Array.isArray(raw.sections)) return { value: null, reason: '缺少 sections' };
+  const sections = raw.sections.map(normSection);
+  if (sections.some((s) => !s)) return { value: null, reason: 'sections 里有无法识别的分区' };
+  const p = raw.profile;
+  const l = raw.layout && typeof raw.layout === 'object' ? raw.layout : {};
+  const t = raw.target && typeof raw.target === 'object' ? raw.target : {};
+  const pr = raw.prep && typeof raw.prep === 'object' ? raw.prep : {};
+  const density = DENSITIES[l.density] ? l.density : (l.tight === false ? 'standard' : 'compact');
+  // 小程序和 v1 用图片路径表示默认照片；工作台统一为 'default'
+  const photo = str(p.photo);
+  return {
+    value: {
+      schema: SCHEMA,
+      updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0,
+      layout: {
+        fontSize: FONT_SIZES.includes(l.fontSize) ? l.fontSize : 10,
+        density,
+        accent: ACCENTS[l.accent] ? l.accent : 'blue',
+        photoW: Number.isFinite(l.photoW) ? clampHalf(l.photoW, PHOTO.minW, PHOTO.maxW) : PHOTO.defW,
+        photoY: Number.isFinite(l.photoY) ? clampHalf(l.photoY, 0, PHOTO.maxY) : 0,
+        photoWrap: typeof l.photoWrap === 'boolean' ? l.photoWrap : true,
+        marginT: Number.isFinite(l.marginT) ? clampHalf(l.marginT, MARGIN.t.min, MARGIN.t.max) : MARGIN.t.def,
+        marginB: Number.isFinite(l.marginB) ? clampHalf(l.marginB, MARGIN.b.min, MARGIN.b.max) : MARGIN.b.def,
+        marginX: Number.isFinite(l.marginX) ? clampHalf(l.marginX, MARGIN.x.min, MARGIN.x.max) : MARGIN.x.def,
+      },
+      profile: {
+        name: str(p.name), phone: str(p.phone), email: str(p.email), city: str(p.city), homepage: str(p.homepage),
+        identity: str(p.identity), focus: str(p.focus),
+        photo: !photo ? '' : (imageData(photo) || 'default'),
+      },
+      target: { company: str(t.company), role: str(t.role), jd: str(t.jd), fileName: str(t.fileName) },
+      // 面试准备：自我介绍、行为面故事（只给自己看，不打印）
+      prep: { intro1: str(pr.intro1), intro3: str(pr.intro3), stories: normStories(pr.stories) },
+      sections,
+    },
+    reason: '',
+  };
+}
+
+/* ---------- 行为面：HR 面、主管面最常问的 8 题 ---------- */
+// [key, 短名, 完整问法]。key 写进数据，不要改；短名和问法可以调整。
+const BEHAVIOR_QS = [
+  ['challenge', '最难的问题', '讲一个你遇到过最难的问题（技术、业务或协作上的），或最有挑战的一段经历'],
+  ['failure', '一次失败', '讲一次失败或犯错的经历：怎么发现的、怎么补救、学到了什么'],
+  ['conflict', '意见不一致', '和同事、导师或上级意见不一致时，你是怎么处理的'],
+  ['learn', '快速上手', '讲一次在很短时间内学会一项新技能（技术、工具或业务知识）、并真正用上的经历'],
+  ['initiative', '主动推动', '讲一件不在你分内、但你主动推动成的事'],
+  ['pressure', '时间紧', '时间很紧、好几件事同时压过来时，你怎么排优先级'],
+  ['why', '为什么是这个方向', '为什么选这个方向？为什么投我们公司、这个岗位'],
+  ['weakness', '自己的短板', '你觉得自己最大的不足是什么，现在在怎么改'],
+];
+
+function normStories(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const out = {};
+  BEHAVIOR_QS.forEach(([key]) => {
+    const v = src[key] && typeof src[key] === 'object' ? src[key] : {};
+    // org：选经历时记下名称。故事库是所有简历共用的，那段经历可能只在另一份简历里
+    out[key] = { entryId: str(v.entryId), org: str(v.org), text: str(v.text) };
+  });
+  return out;
+}
+
+/* ---------- 富文本标记：**加粗**、`代码`、裸链接 ---------- */
+// 链接到空白或中文标点为止：后面紧跟的（开源）「」“”：也不算网址的一部分（否则点进去是错的地址）
+// 也停在汉字、反引号、星号、【】、破折号、省略号、竖线前：“https://a.dev/x的接口”“`https://…`”“**https://…**”
+const URL_BODY = '[^\\s，。；、！？）)\\]（「」『』《》：“”"\'<>`*【】—…｜|\\u4e00-\\u9fa5]+';
+const RICH_TOKEN = new RegExp(`(\\*\\*[^*]+\\*\\*|\`[^\`]+\`|https?:\\/\\/${URL_BODY})`, 'g');
+
+function parseRich(text) {
+  const src = str(text);
+  const out = [];
+  let last = 0;
+  let m;
+  RICH_TOKEN.lastIndex = 0;
+  while ((m = RICH_TOKEN.exec(src)) !== null) {
+    if (m.index > last) out.push({ t: 'text', v: src.slice(last, m.index) });
+    const tok = m[0];
+    if (tok.startsWith('**')) out.push({ t: 'bold', v: tok.slice(2, -2) });
+    else if (tok.startsWith('`')) out.push({ t: 'code', v: tok.slice(1, -1) });
+    else {
+      // 句末的英文标点（“见 https://a.dev.”）不是网址的一部分
+      const url = tok.replace(/[.,;:!?]+$/, '');
+      out.push({ t: 'link', v: url });
+      if (url.length < tok.length) out.push({ t: 'text', v: tok.slice(url.length) });
+    }
+    last = m.index + tok.length;
+  }
+  if (last < src.length) out.push({ t: 'text', v: src.slice(last) });
+  return out;
+}
+
+const plain = (text) => parseRich(text).map((s) => s.v).join('');
+
+/**
+ * 原文（带 **加粗**、`代码` 标记）里，显示出来的最后 n 个字从哪个位置开始：体检说“最后一行只剩这几个字”时，
+ * 跳到输入框把它们选中。标记符号不算字；n 比全文还长时返回 0。
+ */
+function tailStart(text, n) {
+  const src = str(text).replace(/\s+$/, '');
+  if (!(n > 0)) return src.length;
+  const segs = [];
+  let last = 0;
+  let m;
+  RICH_TOKEN.lastIndex = 0;
+  while ((m = RICH_TOKEN.exec(src)) !== null) {
+    if (m.index > last) segs.push({ at: last, v: src.slice(last, m.index) });
+    const tok = m[0];
+    if (tok.startsWith('**')) segs.push({ at: m.index + 2, v: tok.slice(2, -2) });
+    else if (tok.startsWith('`')) segs.push({ at: m.index + 1, v: tok.slice(1, -1) });
+    else segs.push({ at: m.index, v: tok });
+    last = m.index + tok.length;
+  }
+  if (last < src.length) segs.push({ at: last, v: src.slice(last) });
+  // 和预览里量孤行同一口径：空格不算字
+  let left = n;
+  for (let i = segs.length - 1; i >= 0; i -= 1) {
+    const chars = Array.from(segs[i].v);
+    for (let k = chars.length - 1; k >= 0; k -= 1) {
+      if (/\s/.test(chars[k])) continue;
+      left -= 1;
+      if (left === 0) return segs[i].at + chars.slice(0, k).join('').length;
+    }
+  }
+  return 0;
+}
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function richHtml(text) {
+  return parseRich(text).map((s) => {
+    if (s.t === 'bold') return `<strong>${esc(s.v)}</strong>`;
+    if (s.t === 'code') return `<span class="code">${esc(s.v)}</span>`;
+    if (s.t === 'link') return `<a class="link" href="${esc(s.v)}">${esc(s.v)}</a>`;
+    return esc(s.v);
+  }).join('');
+}
+
+const dateText = (e) => (e.start && e.end ? `${e.start} - ${e.end}` : (e.start || e.end || ''));
+
+/* ---------- 脱敏：发给别人帮忙看简历时用 ---------- */
+function maskPhone(v) {
+  const d = str(v).replace(/\D/g, '').replace(/^(?:00)?86(?=1\d{10}$)/, ''); // +86 / 0086 前缀不算号码本身
+  if (d.length >= 7) return `${d.slice(0, 3)}****${d.slice(-4)}`;
+  return v ? '***' : '';
+}
+function maskEmail(v) {
+  const [user, domain] = str(v).split('@');
+  if (!domain) return v ? '***' : '';
+  return `${user.slice(0, 1)}***@${domain}`;
+}
+function maskedResume(r, opts) {
+  const c = clone(r);
+  const p = c.profile;
+  p.name = p.name ? `${Array.from(p.name)[0]}同学` : '';
+  p.phone = maskPhone(p.phone);
+  p.email = maskEmail(p.email);
+  p.homepage = p.homepage ? '（主页已隐藏）' : '';
+  p.photo = '';
+  // 正文里写的链接也会暴露身份（github.com/用户名、个人博客）：一并隐去。
+  // 发给 AI 改写时（keepLinks）不隐去：否则回复贴回来，真实链接会被换成占位文字
+  if (opts && opts.keepLinks) return c;
+  const hide = (t) => str(t).replace(MASK_LINK_RE, '（链接已隐藏）');
+  p.identity = hide(p.identity);
+  p.focus = hide(p.focus);
+  c.sections.forEach((sec) => {
+    (sec.entries || []).forEach((e) => { e.subtitle = hide(e.subtitle); e.note = hide(e.note); e.bullets.forEach((b) => { b.text = hide(b.text); }); });
+    (sec.lines || []).forEach((l) => { l.text = hide(l.text); });
+  });
+  return c;
+}
+// 带协议或 www 的链接，以及常见的个人主页 / 博客写法（不带 https:// 也认）
+const MASK_LINK_RE = new RegExp(`(?:https?:\\/\\/|www\\.)${URL_BODY}|\\b[\\w-]+\\.github\\.io\\b(?:\\/${URL_BODY})?|\\b(?:github|gitee|gitlab)\\.com\\/${URL_BODY}|\\b(?:blog\\.csdn\\.net|juejin\\.cn\\/user|zhihu\\.com\\/people|cnblogs\\.com|segmentfault\\.com\\/u|space\\.bilibili\\.com)\\/${URL_BODY}`, 'gi');
+
+/* ---------- 文档路径：编辑器与预览互相定位 ---------- */
+function getPath(root, path) {
+  return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), root);
+}
+function setPath(root, path, value) {
+  const keys = path.split('.');
+  const last = keys.pop();
+  const parent = keys.reduce((o, k) => o[k], root);
+  parent[last] = value;
+}
+
+/**
+ * 拖动排序的落点：长度 n 的列表里，把第 i 项放到第 slot 项前面（slot 为 null：放到第 last 项后面）。
+ * 返回新的下标顺序；放回原处（落点是它自己、或紧挨着的原位置）返回 null。隐藏的项不在落点里，但顺序照样保留。
+ */
+function reorderTo(n, i, slot, last) {
+  if (!(i >= 0 && i < n) || slot === i || (slot === null && last === i)) return null;
+  const order = [...Array(n).keys()].filter((k) => k !== i);
+  let pos = slot === null ? order.indexOf(last) + 1 : order.indexOf(slot);
+  if (slot === null && pos === 0) pos = order.length; // last 不在列表里：放到最后
+  if (pos < 0) return null;
+  order.splice(pos, 0, i);
+  return order.every((k, x) => k === x) ? null : order;
+}
+
+function visibleEntries(section) {
+  return section.kind === 'entries' ? section.entries.filter((e) => !e.hidden) : [];
+}
+
+/**
+ * 文件名清理：Windows 不允许 \ / : * ? " < > | 和控制字符，结尾不能是点或空格，CON、NUL 这类是保留名。
+ * 浏览器遇到这些字符也会替换，但各家替换规则不同；这里先按同一规则处理，导出的名字可以预期。
+ */
+function safeFileName(name) {
+  let s = str(name).replace(/\s*[\\/:*?"<>|\u0000-\u001f]+\s*/g, '-').replace(/\s+/g, ' ').replace(/-{2,}/g, '-');
+  s = s.replace(/^[\s.-]+|[\s.-]+$/g, '');
+  s = Array.from(s).slice(0, 80).join('').replace(/[\s.-]+$/g, '');
+  if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(s)) s = `简历-${s}`;
+  return s || '简历';
+}
+
+/**
+ * 脱敏版的文件名 / 文档标题：不带姓名，也不用自定义的导出文件名（那里面多半写着名字）。
+ * PDF 的默认文件名、HTML 的 <title>、打印页眉都会用到它，发到群里时不能把真名带出去。
+ */
+function maskedFileName(r) {
+  const school = (r.sections.find((s) => s.kind === 'entries' && /教育/.test(s.title)) || { entries: [] }).entries[0];
+  const role = r.target.role || (r.profile.identity.match(/求职方向[：:]\s*([^·|]+)/) || [])[1] || '';
+  return safeFileName(['简历', role.trim().replace(/\s*\/\s*/g, '·'), school ? school.org : '', '脱敏'].filter(Boolean).join('-'));
+}
+
+/** 一段文字里的岗位方向词（“后端开发”“AI应用开发”“Agent 开发”“算法工程师”），去掉空格、统一大小写。 */
+function roleTerms(text) {
+  const out = [];
+  const re = /([A-Za-z+#]+\s?|[\u4e00-\u9fa5A-Za-z+#]{1,6}?)(开发|工程师|算法|产品经理|运营|设计师|测试)/g;
+  let m;
+  while ((m = re.exec(str(text))) !== null) { const k = m[0].replace(/\s+/g, '').toLowerCase(); if (!out.includes(k)) out.push(k); }
+  return out;
+}
+/** 页头写的求职方向（“求职方向：”后面那段；没写这几个字就整行）。 */
+function identityDirection(identity) {
+  const t = str(identity);
+  const m = t.match(/求职(?:方向|意向|岗位)\s*[：:]\s*([^·|｜]+)/);
+  return (m ? m[1] : t).trim();
+}
+/** a 里有、b 里没有的方向词（“后端开发”对“AI应用开发 / Agent 开发”）。b 没写方向时不比。 */
+function roleGap(a, b) {
+  const want = roleTerms(b);
+  if (!want.length) return [];
+  return roleTerms(a).filter((t) => !want.some((w) => w === t || w.endsWith(t) || t.endsWith(w)));
+}
+
+function exportFileName(r) {
+  if (r.target.fileName.trim()) return safeFileName(r.target.fileName);
+  const school = (r.sections.find((s) => s.kind === 'entries' && /教育/.test(s.title)) || { entries: [] }).entries[0];
+  const role = r.target.role || (r.profile.identity.match(/求职方向[：:]\s*([^·|]+)/) || [])[1] || '';
+  return safeFileName([r.profile.name, role.trim().replace(/\s*\/\s*/g, '·'), school ? school.org : ''].filter(Boolean).join('-'));
+}
+
+/**
+ * 新建简历的骨架：不同人群要的分区和顺序不一样（应届技术岗先项目，产品 / 运营先实习和校园经历，
+ * 设计先作品，有工作经验的先工作经历、教育放最后）。只给分区和每格该写什么的提示，不填任何内容——
+ * 提示写在“【待填：…】”里，体检会一直提醒“还保留着占位文字”，填完才消失。
+ */
+const RESUME_TEMPLATES = {
+  tech: { label: '技术岗（开发 / 测试 / 算法 / 数据）', identity: '【待填：2027 届本科 · 求职方向：后端开发】', sections: [
+    ['entries', '教育经历', [{ org: '', role: '【待填：专业 · 本科】', note: '【待填：GPA / 排名、奖学金、主修课程（挑和岗位相关的 3–5 门）】' }]],
+    ['entries', '实习经历', [{ org: '【待填：公司名】', role: '【待填：岗位】', bullets: ['【待填：做了什么 → 怎么做的 → 结果（有数字写数字，口径写进备注）】'] }]],
+    ['entries', '项目经历', [{ org: '【待填：项目名】', role: '【待填：你的角色】', subtitle: '【待填：技术栈，如 Java · Spring Boot · MySQL · Redis】', bullets: ['【待填：项目解决什么问题，一句话】', '【待填：你负责的难点 → 方案 → 效果】'] }]],
+    ['lines', '专业技能', [['语言', '【待填：熟悉 Java，了解 Python】'], ['框架与中间件', '【待填】'], ['工具', '【待填：Git、Linux、Docker】']]],
+  ] },
+  product: { label: '产品 / 运营 / 市场', identity: '【待填：2027 届本科 · 求职方向：产品经理】', sections: [
+    ['entries', '教育经历', [{ org: '', role: '【待填：专业 · 本科】', note: '【待填：GPA / 排名、奖学金、相关课程】' }]],
+    ['entries', '实习经历', [{ org: '【待填：公司名】', role: '【待填：岗位】', bullets: ['【待填：负责的业务 / 产品模块是什么】', '【待填：一件具体的事：发现了什么问题 → 做了什么（调研、方案、推动上线）→ 数据结果】'] }]],
+    ['entries', '校园经历', [{ org: '【待填：社团 / 学生会 / 比赛】', role: '【待填：角色】', bullets: ['【待填：组织过的活动、规模、你负责的部分、结果】'] }]],
+    ['lines', '技能与证书', [['工具', '【待填：Axure / Figma、Excel、SQL】'], ['语言', '【待填：CET-6 520】'], ['其他', '【待填：作品 / 文章 / 账号链接】']]],
+  ] },
+  design: { label: '设计（UI / 交互 / 视觉）', identity: '【待填：2027 届本科 · 求职方向：UI 设计师】', sections: [
+    ['entries', '教育经历', [{ org: '', role: '【待填：专业 · 本科】', note: '【待填：获奖、相关课程】' }]],
+    ['entries', '作品', [{ org: '【待填：作品名】', role: '【待填：类型，如 App 改版 / 品牌视觉】', subtitle: '【待填：作品集里的页码或链接】', bullets: ['【待填：背景和目标 → 设计思路 → 结果（上线、数据、反馈）】'] }]],
+    ['entries', '实习经历', [{ org: '【待填：公司名】', role: '【待填：岗位】', bullets: ['【待填：负责的设计范围、产出、合作方式】'] }]],
+    ['lines', '技能', [['软件', '【待填：Figma、Photoshop、Illustrator】'], ['作品集', '【待填：链接，页头「主页」也填上】']]],
+  ] },
+  work: { label: '有工作经验 / 社招', identity: '【待填：3 年经验 · 求职方向：后端开发】', sections: [
+    ['entries', '工作经历', [{ org: '【待填：公司名】', role: '【待填：职位】', bullets: ['【待填：负责的业务和系统规模】', '【待填：最有代表性的一件事：问题 → 方案 → 结果】'] }]],
+    ['entries', '项目经历', [{ org: '【待填：项目名】', role: '【待填：你的角色】', bullets: ['【待填：难点 → 方案 → 效果】'] }]],
+    ['lines', '专业技能', [['技术栈', '【待填】'], ['方法 / 管理', '【待填：带人、跨团队协作、流程改进】']]],
+    ['entries', '教育经历', [{ org: '', role: '【待填：专业 · 学历】' }]],
+  ] },
+  switch: { label: '转行 / 跨专业', identity: '【待填：求职方向：数据分析（转行）】', sections: [
+    ['lines', '求职亮点', [['为什么转', '【待填：一句话，和原专业 / 原工作的联系】'], ['已经具备', '【待填：课程、证书、自学项目】']]],
+    ['entries', '项目经历', [{ org: '【待填：和目标岗位相关的项目】', role: '【待填：你的角色】', bullets: ['【待填：用目标岗位的方法做了什么 → 结果】'] }]],
+    ['entries', '工作 / 实习经历', [{ org: '【待填：公司名】', role: '【待填：岗位】', bullets: ['【待填：和目标岗位相通的能力：数据、沟通、项目推进…】'] }]],
+    ['entries', '教育经历', [{ org: '', role: '【待填：专业 · 学历】', note: '【待填：相关课程、证书】' }]],
+    ['lines', '技能', [['工具', '【待填】']]],
+  ] },
+};
+function templateResume(key, profile, layout) {
+  const t = RESUME_TEMPLATES[key];
+  return normalize({
+    schema: 1, layout, profile: Object.assign({}, profile, { identity: t.identity, focus: '' }), target: {},
+    sections: t.sections.map(([kind, title, items]) => (kind === 'lines'
+      ? { kind, title, lines: items.map(([label, text]) => ({ label, text })) }
+      : { kind, title, entries: items.map((e) => ({ org: e.org || '', role: e.role || '', subtitle: e.subtitle || '', note: e.note || '', bullets: (e.bullets || []).map((text) => ({ label: '', text })) })) })),
+  }).value;
+}

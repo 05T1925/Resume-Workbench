@@ -1,0 +1,239 @@
+/* render.js — 按 ASu 单栏模板生成简历 HTML，以及 Markdown / 纯文本导出。依赖 core.js。 */
+
+const PX_PER_MM = 96 / 25.4;
+const PRINTABLE_MM = 297 - 7 - 8; // ASu 默认 @page 上 7mm、下 8mm；按这份的页边距算用 printableMm(layout)
+
+/** 页边距（mm）：版式里没有这几项的旧数据按 ASu 默认 7 / 8 / 10。 */
+function pageBox(layout) {
+  const l = layout || {};
+  const v = (k, m) => (Number.isFinite(l[k]) ? l[k] : m.def);
+  return { t: v('marginT', MARGIN.t), b: v('marginB', MARGIN.b), x: v('marginX', MARGIN.x) };
+}
+/** A4 一页里能排内容的高度（mm）。 */
+function printableMm(layout) {
+  const m = pageBox(layout);
+  return 297 - m.t - m.b;
+}
+
+function photoSrc(photo, assets) {
+  if (!photo) return '';
+  return photo.startsWith('data:') ? photo : assets.photo;
+}
+
+function logoSrc(entry, assets) {
+  if (entry.logo === 'custom') return entry.logoData;
+  return assets.logos[entry.logo] || '';
+}
+
+// loc 属性让预览里的元素能定位回编辑器字段；导出时不带
+function locAttr(on, path) {
+  return on ? ` data-loc="${path}"` : '';
+}
+
+function entryHtml(e, base, assets, loc) {
+  const logo = logoSrc(e, assets);
+  const bullets = e.bullets.map((b, k) => ({ b, k })).filter(({ b }) => shownItem(b));
+  let html = `<div class="company"${locAttr(loc, `${base}.org`)}>${logo ? `<img class="company-logo" src="${logo}" alt="">` : ''}<div class="company-name">${esc(e.org)}${e.role ? ` · ${esc(e.role)}` : ''}</div><div class="company-meta">${esc(dateText(e))}</div></div>`;
+  if (e.note) html += `<div class="edu-line"${locAttr(loc, `${base}.note`)}>${richHtml(e.note)}</div>`;
+  if (e.subtitle || bullets.length) {
+    html += '<article class="project">';
+    if (e.subtitle) html += `<div class="project-title"${locAttr(loc, `${base}.subtitle`)}>${esc(e.subtitle).replace(/\s\|\s/g, '　|　')}</div>`;
+    if (bullets.length) {
+      html += `<ul>${bullets.map(({ b, k }) => `<li${locAttr(loc, `${base}.bullets.${k}.text`)}>${b.label ? `<strong>${esc(b.label)}：</strong>` : ''}${richHtml(b.text)}</li>`).join('')}</ul>`;
+    }
+    html += '</article>';
+  }
+  return html;
+}
+
+function sectionHtml(s, si, assets, loc) {
+  const title = `<h2 class="section-title"${locAttr(loc, `sections.${si}.title`)}>${esc(s.title)}</h2>`;
+  if (s.kind === 'lines') {
+    const lines = s.lines.map((l, k) => ({ l, k })).filter(({ l }) => shownItem(l));
+    if (!lines.length) return '';
+    return `<section class="section">${title}${lines.map(({ l, k }) => `<div class="skills-line"${locAttr(loc, `sections.${si}.lines.${k}.text`)}>${l.label ? `<strong>${esc(l.label)}：</strong>` : ''}${richHtml(l.text)}</div>`).join('')}</section>`;
+  }
+  // 还什么都没填的经历（新建空白简历里的那段教育经历）不画：不然预览里是一条空的灰带
+  const filled = (e) => !!(e.org || e.role || e.start || e.end || e.note || e.subtitle || e.bullets.some(shownItem));
+  const entries = s.entries.map((e, j) => ({ e, j })).filter(({ e }) => !e.hidden && filled(e));
+  if (!entries.length) return '';
+  return `<section class="section">${title}${entries.map(({ e, j }) => entryHtml(e, `sections.${si}.entries.${j}`, assets, loc)).join('')}</section>`;
+}
+
+function headerHtml(p, assets, loc) {
+  const contacts = [];
+  if (p.phone) contacts.push(`<img class="meta-icon" src="${assets.icons.phone}" alt=""><span>${esc(p.phone)}</span>`);
+  if (p.email) contacts.push(`<img class="meta-icon" src="${assets.icons.envelope}" alt=""><span>${esc(p.email)}</span>`);
+  if (p.city) contacts.push(`<span>${esc(p.city)}</span>`);
+  let meta = contacts.length ? `<div class="meta-row"${locAttr(loc, 'profile.phone')}>${contacts.join('<span class="separator">|</span>')}</div>` : '';
+  if (p.identity) meta += `<div class="meta-row"${locAttr(loc, 'profile.identity')}><img class="meta-icon" src="${assets.icons.user}" alt=""><strong>${esc(p.identity)}</strong></div>`;
+  if (p.focus) meta += `<div class="meta-row"${locAttr(loc, 'profile.focus')}><img class="meta-icon" src="${assets.icons.star}" alt=""><strong>${esc(p.focus)}</strong></div>`;
+  if (p.homepage) meta += `<div class="meta-row"${locAttr(loc, 'profile.homepage')}><img class="meta-icon" src="${assets.icons.github}" alt=""><span>${richHtml(p.homepage)}</span></div>`;
+  const photo = photoSrc(p.photo, assets);
+  // 照片在前、靠右浮动：页头文字比照片矮（技术定位、主页没填）时，下面的正文直接排到照片旁边，不留一截空白。
+  // 预览里（loc）照片可以直接拖：拖照片上下挪，拖左下角的小方块改大小；导出和打印里没有这些手柄
+  const grip = loc ? '<span class="photo-grip" title="拖这里改照片大小"></span>' : '';
+  const slot = photo ? `<div class="profile-photo-slot has-photo"${locAttr(loc, 'profile.photo')}${loc ? ' title="拖动可上下移动照片；拖左下角的小方块改大小；单击跳到左边的照片设置"' : ''}><img src="${photo}" alt="证件照" draggable="false">${grip}</div>` : '';
+  return `<header class="header-grid${photo ? '' : ' no-photo'}">${slot}<div class="header-text"><h1${locAttr(loc, 'profile.name')}>${esc(p.name)}</h1>${meta}</div></header>`;
+}
+
+function densityAttrs(density) {
+  if (density === 'compact') return ' data-fit-spacing="tight" data-fit-lh="tight"';
+  if (density === 'relaxed') return ' data-density="relaxed"';
+  return '';
+}
+
+/** opts: { assets, mask, locatable, guide } */
+function sheetHtml(resume, opts) {
+  const r = opts.mask ? maskedResume(resume) : resume;
+  const loc = !!opts.locatable;
+  const guide = opts.guide ? '<div class="page-guide" id="pageGuide"><span>A4 第一页到此为止</span></div>' : '';
+  return `<main class="sheet"${densityAttrs(r.layout.density)}>${headerHtml(r.profile, opts.assets, loc)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, loc)).join('')}${guide}</main>`;
+}
+
+/** 照片的尺寸、位置、绕排（版式里没有这几项的旧数据按默认）。 */
+function photoBox(layout) {
+  const w = Number.isFinite(layout.photoW) ? layout.photoW : PHOTO.defW;
+  return { w, h: Math.round(w * PHOTO.ratio * 10) / 10, y: Number.isFinite(layout.photoY) ? layout.photoY : 0, wrap: layout.photoWrap !== false };
+}
+
+function extraCss(layout) {
+  const accent = ACCENTS[layout.accent] || ACCENTS.blue;
+  const ph = photoBox(layout);
+  const pg = pageBox(layout);
+  // 色条与代码底色在打印时也保留：不依赖用户在打印窗口里勾选“背景图形”
+  // 照片：靠右浮动。绕排时页头是普通块，浮动伸进下面的分区，分区标题（flow-root）的下划线停在照片左边、正文绕着照片换行；
+  // 不绕排时页头是 flow-root，把照片整个包住——就是以前“照片单独占一栏”的样子
+  // 页边距：打印用 @page，屏幕上的纸面用同样的内边距，两边一页放多少字一致
+  return `@page { size: A4; margin: ${pg.t}mm ${pg.x}mm ${pg.b}mm; }
+@media screen { .sheet { padding: ${pg.t}mm ${pg.x}mm ${pg.b}mm; } }
+body { font-size: ${layout.fontSize}pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sheet { display: flow-root; }
+.header-grid { display: ${ph.wrap ? 'block' : 'flow-root'}; }
+.header-text { padding-bottom: 1mm; }
+.header-grid .profile-photo-slot { float: right; width: ${ph.w}mm; height: ${ph.h}mm; margin: ${ph.y}mm 0 2mm 6mm; cursor: default; }
+.section-title { display: flow-root; }
+.profile-photo-slot img { -webkit-user-drag: none; user-select: none; }
+.profile-photo-slot::after { display: none; }
+.meta-row { font-size: 11pt; margin: 1px 0; }
+.company { min-height: 27px; }
+.company-logo { width: 24px; height: 24px; }
+.project-title { font-size: 10.8pt; color: ${accent.sub}; }
+.section-title { font-size: 17pt; color: ${accent.main}; border-bottom-color: ${accent.main}; }
+.edu-line { margin: 2px 0 0 2px; }
+.skills-line { margin: 1px 0 0 2px; }
+a.link { color: ${accent.main}; text-decoration: none; }
+.sheet[data-density="relaxed"] { line-height: 1.42; }
+.sheet[data-density="relaxed"] .section { margin-top: 12px; }
+.sheet[data-density="relaxed"] .company { margin: 8px 0 5px; }
+.sheet[data-density="relaxed"] li { margin: 2px 0; }
+.sheet { position: relative; }
+.page-guide { position: absolute; left: 0; right: 0; top: ${297 - pg.b}mm; border-top: 1.5px dashed #9aa3b2; pointer-events: none; }
+.page-guide span { position: absolute; right: 6px; top: 2px; color: #9aa3b2; font: 11px/1.2 "Microsoft YaHei", sans-serif; }
+.page-guide.over { border-top-color: #e0483e; }
+.page-guide.over span { color: #e0483e; }
+@media screen {
+  [data-loc] { cursor: pointer; border-radius: 3px; transition: background-color .15s, box-shadow .15s; }
+  [data-loc]:hover { box-shadow: 0 0 0 2px rgba(36, 88, 184, .18); }
+  .pf-focus { background-color: rgba(255, 214, 102, .35) !important; box-shadow: 0 0 0 2px rgba(255, 179, 0, .55) !important; }
+  /* 鼠标停在左边哪张卡片 / 哪个输入框上，右边对应那块描个蓝框 */
+  /* 字段还空着：虚线框指到它将来出现的地方 */
+  .pf-focus.pf-near { background-color: transparent !important; box-shadow: none !important; outline: 2px dashed rgba(255, 179, 0, .9); outline-offset: 2px; }
+  .pf-hover { box-shadow: 0 0 0 2px rgba(36, 88, 184, .55) !important; background-color: rgba(36, 88, 184, .06); }
+  /* HR 视角：没加粗的正文淡掉，只剩公司、岗位、小标题和加粗的字（只在屏幕上，打印不带） */
+  body.pf-skim li, body.pf-skim .skills-line, body.pf-skim .edu-line, body.pf-skim .project-title, body.pf-skim .company-meta { color: rgba(0, 0, 0, .16); }
+  body.pf-skim li strong, body.pf-skim .skills-line strong, body.pf-skim .edu-line strong { color: #151515; }
+  body.pf-skim li .code, body.pf-skim li .link { color: inherit; background: transparent; }
+  /* 刚改过的那一行闪一下：看得出“右边已经跟着变了” */
+  .pf-changed { animation: pf-changed .9s ease-out; }
+  @keyframes pf-changed { 0% { outline: 3px solid rgba(52, 168, 83, .85); outline-offset: 1px; } 100% { outline: 3px solid rgba(52, 168, 83, 0); outline-offset: 1px; } }
+  /* 预览里拖动排序：被拖的那块变淡，蓝线标出会落在哪 */
+  .drag-src { opacity: .4; }
+  body.dragging-order, body.dragging-order * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+  /* 手机上长按要点是拖动排序：别弹选字 / 复制菜单 */
+  li[data-loc], .skills-line[data-loc], .company[data-loc], .section-title[data-loc] { -webkit-touch-callout: none; }
+  .drop-line { position: absolute; height: 0; border-top: 3px solid #2458b8; border-radius: 2px; pointer-events: none; z-index: 5; box-shadow: 0 0 0 2px rgba(36, 88, 184, .18); }
+  /* 预览里照片可以拖：停上去显示虚线框和左下角的大小手柄 */
+  .profile-photo-slot[data-loc] { cursor: move; overflow: visible; touch-action: none; }
+  .profile-photo-slot[data-loc]:hover, .profile-photo-slot.dragging { outline: 1.5px dashed rgba(36, 88, 184, .8); outline-offset: 2px; box-shadow: none !important; }
+  .photo-grip { display: none; position: absolute; left: -6px; bottom: -6px; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 3px; background: #2458b8; box-shadow: 0 0 0 1px rgba(36, 88, 184, .5); cursor: nesw-resize; }
+  .profile-photo-slot[data-loc]:hover .photo-grip, .profile-photo-slot.dragging .photo-grip { display: block; }
+  .photo-tip { position: absolute; left: 50%; top: 100%; margin-top: 6px; transform: translateX(-50%); padding: 2px 6px; border-radius: 4px; background: rgba(31, 41, 55, .88); color: #fff; font: 11px/1.4 "Microsoft YaHei", sans-serif; white-space: nowrap; pointer-events: none; }
+}
+@media print { .page-guide, .photo-grip, .photo-tip, .drop-line { display: none !important; } .sheet { position: static; } }`;
+}
+
+/** 完整 HTML 文档：预览 iframe 与“导出 HTML”共用。 */
+function documentHtml(resume, opts) {
+  const title = esc(opts.mask ? maskedFileName(resume) : exportFileName(resume));
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${title}</title><style>${opts.css}\n</style><style id="extra">${extraCss(resume.layout)}</style></head><body data-page-mode="paged">${sheetHtml(resume, opts)}</body></html>`;
+}
+
+/* ---------- 文本导出 ---------- */
+function bulletText(b) {
+  return `${b.label ? `${b.label}：` : ''}${plain(b.text)}`;
+}
+
+function resumeMarkdown(resume, opts) {
+  const r = opts && opts.mask ? maskedResume(resume, { keepLinks: opts.keepLinks }) : resume;
+  const p = r.profile;
+  const out = [`# ${p.name}`, ''];
+  const contact = [p.phone, p.email, p.city, p.homepage].filter(Boolean).join(' | ');
+  if (contact && !(opts && opts.noContact)) out.push(contact);
+  if (p.identity) out.push(`**${p.identity}**`);
+  if (p.focus) out.push(`**${p.focus}**`);
+  r.sections.forEach((s) => {
+    if (s.kind === 'lines') {
+      const lines = s.lines.filter(shownItem);
+      if (!lines.length) return;
+      out.push('', `## ${s.title}`, '');
+      lines.forEach((l) => out.push(`- ${l.label ? `**${l.label}**：` : ''}${l.text}`));
+      return;
+    }
+    const entries = visibleEntries(s);
+    if (!entries.length) return;
+    out.push('', `## ${s.title}`);
+    entries.forEach((e) => {
+      out.push('', `### ${e.org}${e.role ? ` · ${e.role}` : ''}${dateText(e) ? `（${dateText(e)}）` : ''}`);
+      if (e.note) out.push('', e.note);
+      if (e.subtitle) out.push('', `*${e.subtitle}*`);
+      const bullets = e.bullets.filter(shownItem);
+      if (bullets.length) out.push('');
+      bullets.forEach((b) => out.push(`- ${b.label ? `**${b.label}**：` : ''}${b.text}`));
+    });
+  });
+  return `${out.join('\n')}\n`;
+}
+
+/** 网申表单常见字段：名称 / 岗位 / 时间 / 描述（纯文本、编号）。 */
+function applicationFields(resume) {
+  const items = [];
+  resume.sections.forEach((s, si) => {
+    if (s.kind === 'lines') {
+      const lines = s.lines.filter(shownItem);
+      if (lines.length) items.push({ section: s.title, title: s.title, fields: [{ label: '内容', value: lines.map((l) => `${l.label ? `${l.label}：` : ''}${plain(l.text)}`).join('\n') }], loc: `sections.${si}.title` });
+      return;
+    }
+    s.entries.forEach((e, j) => {
+      if (e.hidden) return;
+      const bullets = e.bullets.filter(shownItem);
+      const desc = [];
+      if (e.subtitle) desc.push(e.subtitle);
+      if (e.note) desc.push(plain(e.note));
+      bullets.forEach((b, k) => desc.push(`${k + 1}. ${bulletText(b)}`));
+      items.push({
+        section: s.title,
+        title: `${e.org}${e.role ? ` · ${e.role}` : ''}`,
+        loc: `sections.${si}.entries.${j}.org`,
+        fields: [
+          { label: '名称', value: e.org },
+          { label: '岗位 / 专业', value: e.role },
+          { label: '开始', value: e.start },
+          { label: '结束', value: e.end },
+          { label: '描述', value: desc.join('\n') },
+        ].filter((f) => f.value),
+      });
+    });
+  });
+  return items;
+}

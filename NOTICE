@@ -1,0 +1,8 @@
+素材说明
+
+- src/assets/asu-base.css 来自开发过程中使用的 ASu 简历模板样式（assets/frame/asu/base.css），公开版移除了工具栏 @import。
+- src/assets/photo.jpg 是仓库所有者明确允许保留的演示照片；不代表 src/seed.json 中的虚构人物。
+- phone.svg、envelope.svg、user.svg、star.svg、github.svg 为项目内联的简单界面图标。
+- 示例简历中的姓名、学校、公司、项目、联系方式、经历和数字均为虚构，仅用于展示功能。
+
+MIT 许可证不替代第三方素材本身可能适用的条款；重新分发第三方素材时请保留其原有权利说明。

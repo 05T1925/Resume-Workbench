@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "updatedAt": 0,
+  "layout": {
+    "fontSize": 10,
+    "density": "compact",
+    "accent": "blue",
+    "photoW": 25,
+    "photoY": 0,
+    "photoWrap": true,
+    "marginT": 7,
+    "marginB": 8,
+    "marginX": 10
+  },
+  "profile": {
+    "name": "张示例",
+    "phone": "13800000000",
+    "email": "demo@example.com",
+    "city": "示例市",
+    "homepage": "https://github.com/your-name",
+    "identity": "2028 届本科 · 求职方向：后端开发 / AI 应用开发",
+    "focus": "Java · Python · Agent 应用",
+    "photo": "default"
+  },
+  "target": {
+    "company": "",
+    "role": "后端开发实习生",
+    "jd": "",
+    "fileName": "张示例-后端开发实习生-示例大学"
+  },
+  "prep": {
+    "intro1": "面试官好，我是张示例，示例大学计算机专业 2028 届本科生。我主要做 Java 后端，也用 Python 做过资料检索助手。最近在校园任务协作平台里负责缓存与幂等设计，示例压测中把列表响应从 180 ms 降到 65 ms。我希望在实习里继续把后端工程能力和 AI 应用结合起来。",
+    "intro3": "",
+    "stories": {}
+  },
+  "sections": [
+    {
+      "id": "skills",
+      "title": "专业技能",
+      "kind": "lines",
+      "lines": [
+        { "id": "skill-backend", "label": "后端", "text": "Java、Spring Boot、MySQL、Redis；了解事务、索引、缓存与常见并发问题" },
+        { "id": "skill-ai", "label": "AI 应用", "text": "Python、FastAPI、RAG、Function Calling；了解 Prompt 设计与效果评估" },
+        { "id": "skill-tools", "label": "工具", "text": "Git、Linux、Docker；能编写单元测试和简单的压测脚本" }
+      ]
+    },
+    {
+      "id": "education",
+      "title": "教育经历",
+      "kind": "entries",
+      "entries": [
+        {
+          "id": "edu-demo",
+          "org": "示例大学",
+          "role": "计算机科学与技术 · 本科",
+          "start": "2024.09",
+          "end": "2028.06",
+          "logo": "",
+          "logoData": "",
+          "subtitle": "",
+          "note": "主修：数据结构、操作系统、计算机网络；GPA 3.6/4.0（示例数据）",
+          "memo": "",
+          "bullets": [],
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "id": "projects",
+      "title": "项目经历",
+      "kind": "entries",
+      "entries": [
+        {
+          "id": "project-tasks",
+          "org": "校园任务协作平台",
+          "role": "后端开发 · 课程项目",
+          "start": "2026.03",
+          "end": "2026.06",
+          "logo": "",
+          "logoData": "",
+          "subtitle": "Java · Spring Boot · MySQL · Redis",
+          "note": "",
+          "memo": "本项目及全部数字均为功能演示用虚构内容。",
+          "bullets": [
+            { "id": "tasks-intro", "label": "项目简介", "text": "面向课程小组的任务分配与进度跟踪工具，支持任务认领、截止提醒和成员进度汇总。", "memo": "" },
+            { "id": "tasks-cache", "label": "缓存优化", "text": "为热门任务列表增加 **Redis 缓存** 与过期策略，示例压测中平均响应由 **180 ms 降至 65 ms**。", "memo": "演示数据：正式使用时请换成自己可复核的压测口径。" },
+            { "id": "tasks-idempotency", "label": "可靠性", "text": "用唯一约束与幂等键避免重复提交，为核心接口补充 **26 项** 自动化测试。", "memo": "" }
+          ],
+          "hidden": false
+        },
+        {
+          "id": "project-rag",
+          "org": "资料检索助手",
+          "role": "独立开发 · 学习项目",
+          "start": "2026.07",
+          "end": "2026.09",
+          "logo": "",
+          "logoData": "",
+          "subtitle": "Python · FastAPI · RAG · Function Calling",
+          "note": "",
+          "memo": "本项目及全部数字均为功能演示用虚构内容。",
+          "bullets": [
+            { "id": "rag-intro", "label": "项目简介", "text": "把课程资料按段落切分并检索，回答时附带来源位置，支持通过工具调用查询课程表。", "memo": "" },
+            { "id": "rag-eval", "label": "效果评估", "text": "整理 **40 道** 带标准出处的问题，按“答案正确、引用可读、拒答合理”逐项复核，把无依据回答从 **12 次降到 3 次**。", "memo": "演示数据：正式使用时请保留自己的评测集和复核记录。" },
+            { "id": "rag-tools", "label": "工具调用", "text": "为课程表查询定义参数校验与异常返回，模型回答失败时给出明确提示，不编造课程安排。", "memo": "" }
+          ],
+          "hidden": false
+        }
+      ]
+    }
+  ]
+}

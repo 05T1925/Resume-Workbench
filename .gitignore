@@ -1,0 +1,27 @@
+# Git
+.git/
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 本机数据与备份：一律不进公开仓库
+*.local.*
+*.private.*
+/private/
+/backups/
+*.bak
+*.backup
+privacy-denylist.txt
+
+# 真实简历、投递和面试材料请放在仓库外；这些常见导出文件默认忽略
+*主版本*.json
+*备份*.json
+*投递记录*.csv
+*面试准备稿.md
