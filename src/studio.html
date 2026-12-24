@@ -6,18 +6,18 @@
 <title>简历工作台</title>
 <style>
   :root {
-    --blue:#2458b8; --blue-soft:#eaf0fb; --brand:#1c365c; --brand-hover:#254778;
-    --ink:#1e2430; --muted:#616b7c; --line:#e4e5e0; --line-strong:#cfd2cc;
-    --bg:#f2f2ef; --sidebar:#fafaf8; --surface:#ffffff; --subtle:#f3f3ef;
-    --hover:rgba(24,32,48,.055); --selected:#e9effa;
-    --danger:#c9362b; --warn:#a85d00; --ok:#1d7a3e; --memo:#fff9e6;
-    --gold-bg:#fff5d6; --gold-border:#ebd08a; --gold-ink:#7a4e00;
-    --shadow-sm:0 1px 2px rgba(15,23,42,.06);
-    --shadow-md:0 6px 20px rgba(15,23,42,.09);
-    --shadow-lg:0 16px 44px rgba(15,23,42,.18);
+    --blue:#1f6b5c; --blue-soft:#e8f3f0; --brand:#163832; --brand-hover:#1e4d45;
+    --ink:#1b2220; --muted:#5f6c68; --line:#e3e2dc; --line-strong:#cbcbc2;
+    --bg:#f2f1ec; --sidebar:#f9f8f4; --surface:#ffffff; --subtle:#f3f2ec;
+    --hover:rgba(22,56,50,.055); --selected:#e5f1ed;
+    --danger:#c4372c; --warn:#9c5808; --ok:#1d7a46; --memo:#fff9e8;
+    --gold-bg:#fdf4dc; --gold-border:#e6cb86; --gold-ink:#754b04;
+    --shadow-sm:0 1px 2px rgba(18,34,30,.06);
+    --shadow-md:0 6px 20px rgba(18,34,30,.09);
+    --shadow-lg:0 16px 44px rgba(18,34,30,.18);
     --radius-sm:6px; --radius-md:10px; --radius-lg:14px;
     --ease:cubic-bezier(.2,.75,.24,1);
-    --scroll-thumb:rgba(90,98,112,.26); --scroll-hover:rgba(90,98,112,.45);
+    --scroll-thumb:rgba(76,94,88,.25); --scroll-hover:rgba(76,94,88,.44);
   }
   * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
   ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -70,6 +70,8 @@
   .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 5px; min-width: 0; }
   .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
   .badge { padding: 2px 9px; border-radius: 999px; font-weight: 650; font-size: 12px; font-variant-numeric: tabular-nums; }
+  #fill { cursor: pointer; transition: filter .14s var(--ease), transform .1s var(--ease); }
+  #fill:hover { filter: brightness(.95); transform: translateY(-.5px); }
   .badge.ok { background: #e6f4ea; color: var(--ok); }
   .badge.low { background: #fff4e0; color: var(--warn); }
   .badge.warn { background: #fdecea; color: var(--danger); }
@@ -98,12 +100,20 @@
 
   /* 预览工作室列：顶部固定格式化工具条 + 下方微点阵 A4 画布 */
   .preview-wrap { flex: 1; min-width: 300px; display: flex; flex-direction: column; min-height: 0; background: var(--bg); position: relative; }
-  .preview-bar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 7px 14px; background: var(--sidebar); border-bottom: 1px solid var(--line); z-index: 18; }
+  .preview-bar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 6px 10px; background: var(--sidebar); border-bottom: 1px solid var(--line); z-index: 18; }
   .preview-bar .pb-group { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
-  .preview-bar select { flex: none; white-space: nowrap; height: 28px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 0 6px; font-size: 12px; cursor: pointer; }
+  .preview-bar select { flex: none; white-space: nowrap; height: 28px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 0 5px; font-size: 12px; cursor: pointer; }
   .preview-bar select:hover { border-color: #aeb5c0; }
-  .preview-bar .pb-sep { width: 1px; height: 18px; background: var(--line); margin: 0 2px; }
-  .preview-bar .pb-right { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; }
+  .preview-bar .pb-sep { width: 1px; height: 18px; background: var(--line); margin: 0 1px; }
+  .preview-bar .pb-right { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+  @media (max-width: 1620px) {
+    .preview-bar .pb-sep { display: none; }
+    #colorLabel { display: none; }
+    .color-dot-btn { padding: 0 6px; }
+    .zoom-inline input[type=range] { display: none; }
+    .zoom-inline .z-val { min-width: 44px; }
+    .preview-bar .btn.mini { padding: 0 6px; }
+  }
   .color-dot-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 6px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); cursor: pointer; font-size: 12px; color: var(--ink); }
   .color-dot-btn:hover { border-color: #aeb5c0; background: var(--subtle); }
   .color-dot { width: 15px; height: 15px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.16); flex: none; }
@@ -363,17 +373,19 @@
   .free-tbl-bar input { width: 42px; height: 25px; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--subtle); color: var(--ink); text-align: center; font-variant-numeric: tabular-nums; }
   .free-ats-note { padding: 8px 10px; border: 1px dashed var(--line-strong); border-radius: 9px; background: var(--sidebar); font-size: 11.5px; color: var(--muted); line-height: 1.5; }
   /* 底部悬浮胶囊 HUD（替代顶部双工具条，释放完整纸面高度） */
-  .free-canvas-bar { display: none; position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); align-items: center; gap: 5px; padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: rgba(255, 255, 255, .94); backdrop-filter: blur(10px); box-shadow: 0 8px 24px rgba(15, 23, 42, .16); z-index: 24; max-width: calc(100% - 24px); white-space: nowrap; }
+  .free-canvas-bar { display: none; position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: 999px; background: rgba(255, 255, 255, .94); backdrop-filter: blur(10px); box-shadow: 0 8px 24px rgba(15, 23, 42, .16); z-index: 24; max-width: calc(100% - 20px); overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+  .free-canvas-bar::-webkit-scrollbar { display: none; }
+  .free-canvas-bar > * { flex: none; }
   html[data-theme="dark"] .free-canvas-bar { background: rgba(24, 29, 40, .92); box-shadow: 0 10px 28px rgba(0, 0, 0, .45); }
   body.in-free-mode .free-canvas-bar { display: flex; }
   body.in-free-mode .preview-canvas { padding-bottom: 78px; }
   body.in-free-mode .toast { bottom: 68px; }
-  .free-canvas-bar .fcb-seg { display: inline-flex; align-items: center; padding: 2px; border-radius: 999px; background: var(--subtle); border: 1px solid var(--line); gap: 2px; }
-  .free-canvas-bar .fcb-seg button { height: 24px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+  .free-canvas-bar .fcb-seg { display: inline-flex; align-items: center; padding: 2px; border-radius: 999px; background: var(--subtle); border: 1px solid var(--line); gap: 1px; }
+  .free-canvas-bar .fcb-seg button { height: 24px; padding: 0 7px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
   .free-canvas-bar .fcb-seg button svg { width: 13px; height: 13px; }
   .free-canvas-bar .fcb-seg button.on { background: var(--blue); color: #fff; }
-  .free-canvas-bar .fcb-group { display: inline-flex; align-items: center; gap: 3px; }
-  .free-canvas-bar .btn.mini { border-radius: 999px; height: 24px; padding: 0 8px; font-size: 11.5px; }
+  .free-canvas-bar .fcb-group { display: inline-flex; align-items: center; gap: 2px; }
+  .free-canvas-bar .btn.mini { border-radius: 999px; height: 24px; padding: 0 6px; font-size: 11.5px; }
   .free-canvas-bar .fcb-sep { width: 1px; height: 16px; background: var(--line); margin: 0 2px; }
   .free-canvas-bar .fcb-stat { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; padding: 0 4px; }
   .fr-guard { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--sidebar); font-size: 11.5px; display: flex; flex-direction: column; gap: 6px; }
@@ -880,19 +892,52 @@
   .vbtn.on { background: var(--surface); color: var(--blue); box-shadow: var(--shadow-sm); }
   .narrow-only { display: none; }
 
-  /* 深色模式：暖炭石板调（简历纸面保持纯白） */
+  /* 精调菜单内的紧凑开关区 + A4 空间预算分析仪 + 极速裁切板 + 文件名快捷规则 */
+  .lm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 6px 0 8px; }
+  .lm-grid .btn { width: 100%; justify-content: center; }
+  .free-opt-box { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 8px 10px; }
+  .free-opt-box > summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--muted); display: flex; align-items: center; justify-content: space-between; list-style: none; }
+  .free-opt-box > summary::-webkit-details-marker { display: none; }
+  .free-opt-box[open] > summary { color: var(--ink); margin-bottom: 10px; padding-bottom: 7px; border-bottom: 1px dashed var(--line); }
+  .free-opt-body { display: flex; flex-direction: column; gap: 11px; }
+  .budget-card { margin-bottom: 12px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--sidebar); }
+  .budget-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 7px; font-size: 12.5px; }
+  .budget-head b { color: var(--ink); }
+  .budget-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--line); gap: 1.5px; margin-bottom: 7px; }
+  .budget-seg { height: 100%; border: 0; padding: 0; cursor: pointer; min-width: 4px; transition: opacity .15s; }
+  .budget-seg:hover { opacity: .82; }
+  .budget-legend { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .budget-leg { display: inline-flex; align-items: center; gap: 4px; padding: 1px 5px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; font-size: 11.5px; }
+  .budget-leg:hover { background: var(--hover); color: var(--ink); }
+  .budget-leg i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+  .budget-leg b { color: var(--ink); font-weight: 650; }
+  .budget-acts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .tailor-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--sidebar); font-size: 12.5px; }
+  .tailor-sec { margin-bottom: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+  .tailor-sec-h { display: flex; align-items: center; gap: 6px; padding: 8px 11px; background: var(--sidebar); border-bottom: 1px solid var(--line); font-weight: 700; font-size: 13px; color: var(--brand); }
+  .tailor-row { display: flex; align-items: center; gap: 8px; padding: 7px 11px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+  .tailor-row:last-child { border-bottom: 0; }
+  .tailor-row.is-off { opacity: .52; }
+  .tailor-row .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tailor-mm { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tailor-chk { width: 15px !important; height: 15px; accent-color: var(--blue); cursor: pointer; flex: none; }
+  .fn-presets { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+  .fn-presets button { height: 22px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 11px; cursor: pointer; }
+  .fn-presets button:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+
+  /* 深色模式：松墨炭石调（简历纸面保持纯白） */
   html[data-theme="dark"] {
-    --blue:#74a8ff; --blue-soft:#1d2b44; --brand:#e7ecf5; --brand-hover:#315ea8;
-    --ink:#eae8e2; --muted:#9ea5b2; --line:#2e333d; --line-strong:#414855;
-    --bg:#14161a; --sidebar:#1b1e24; --surface:#22262e; --subtle:#292e38;
-    --hover:rgba(255,255,255,.07); --selected:#253552;
+    --blue:#56c4a6; --blue-soft:#19312b; --brand:#e6efec; --brand-hover:#2b7f6b;
+    --ink:#e9ecea; --muted:#97a5a0; --line:#2c3432; --line-strong:#3f4a47;
+    --bg:#121515; --sidebar:#181c1c; --surface:#1f2524; --subtle:#262d2c;
+    --hover:rgba(255,255,255,.07); --selected:#203b34;
     --danger:#f38077; --warn:#f2b657; --ok:#5bc980; --memo:#2b2517;
     --gold-bg:#332914; --gold-border:#6a5321; --gold-ink:#f5d07d;
-    --scroll-thumb:rgba(190,198,214,.22); --scroll-hover:rgba(190,198,214,.4);
+    --scroll-thumb:rgba(182,202,196,.22); --scroll-hover:rgba(182,202,196,.4);
     color-scheme: dark;
   }
-  html[data-theme="dark"] .btn.primary { background: #2d62c4; border-color: #2d62c4; color: #fff; }
-  html[data-theme="dark"] .btn.primary:hover:not(:disabled) { background: #3b72d6; }
+  html[data-theme="dark"] .btn.primary { background: #267b67; border-color: #267b67; color: #fff; }
+  html[data-theme="dark"] .btn.primary:hover:not(:disabled) { background: #2f917a; }
   html[data-theme="dark"] .btn.ghost { color: #c4ccd9; }
   html[data-theme="dark"] .btn.ghost:hover:not(:disabled) { color: #fff; }
   html[data-theme="dark"] .preview-canvas { background-color: #16181d; background-image: radial-gradient(rgba(255,255,255,.09) 1px, transparent 1px); }
@@ -963,7 +1008,7 @@
 <body>
   <div class="topbar">
     <span class="brand" title="简历工作台 · 本地单文件求职工作台">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H15l4 4v13.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 19.5z"/><path d="M14.5 2.5V6.5H18.5"/><path d="M8.5 11.5h7M8.5 15.5h4.5"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/></svg>
       <span>简历工作台</span>
     </span>
     <div class="viewbar" id="viewbar" role="tablist" aria-label="切换编辑、预览或助手">
@@ -1027,7 +1072,8 @@
       <span class="menu-wrap narrow-only"><button class="btn ghost icon-only" data-menu="moreMenu" title="更多">⋯</button>
         <div class="menu" id="moreMenu">
           <button data-cmd="cmdPalette">快速命令面板（Ctrl+K）</button>
-          <button data-cmd="tplGallery">模板画廊（10 套皮肤）…</button>
+          <button data-cmd="quickTailor">极速裁切板（显隐 / 排分区）…</button>
+          <button data-cmd="tplGallery">模板画廊（13 套皮肤）…</button>
           <button data-cmd="typoModal">精细排版与正文色…</button>
           <button data-cmd="insights">评分趋势与成就勋章…</button>
           <button data-cmd="atsSim">ATS 机读解析模拟…</button>
@@ -1064,28 +1110,30 @@
     <div class="preview-wrap" id="previewWrap">
       <div class="preview-bar" id="previewBar" role="toolbar" aria-label="简历版式与预览工具条">
         <div class="pb-group">
-          <button class="btn mini" type="button" id="tplOpenBtn" data-cmd="tplGallery" title="打开可视化模板画廊（13 套皮肤，含 3 套极省空间排版）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="8" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span id="tplOpenLabel">ASu 经典</span></button>
+          <button class="btn mini" type="button" id="tplOpenBtn" data-cmd="tplGallery" title="打开可视化模板画廊（13 套皮肤，含 3 套极省空间排版）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="8" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span id="tplOpenLabel">经典单栏</span></button>
           <button class="color-dot-btn" type="button" id="colorTriggerBtn" title="切换简历主题色（支持自定义十六进制色）"><span class="color-dot" id="colorDot"></span><span id="colorLabel">经典蓝</span></button>
           <select id="tplSkin" hidden aria-hidden="true"></select>
           <select id="accent" hidden aria-hidden="true"></select>
         </div>
         <span class="pb-sep"></span>
         <div class="pb-group">
-          <select id="fontFace" title="切换跨平台系统字体栈"></select>
           <select id="fontSize" title="正文字号"><option value="9">9 pt</option><option value="9.5">9.5 pt</option><option value="10">10 pt</option><option value="10.5">10.5 pt</option><option value="11">11 pt</option></select>
           <select id="density" title="行距与段间距密度（含「极密」压页档）"></select>
           <select id="headerStyle" title="页头压缩样式：把多行个人信息整合为极简两行或单行，可多省 16–25mm 空间"></select>
           <select id="headerAlign" hidden aria-hidden="true"></select>
-          <button class="btn mini ghost" type="button" id="alignToggleBtn" data-cmd="toggleHeaderAlign" title="切换页头居中 / 靠左对齐">居中</button>
-          <button class="btn mini ghost" type="button" id="justifyToggleBtn" data-cmd="toggleJustify" title="切换正文两端对齐">两端</button>
-          <button class="btn mini ghost" type="button" id="typoBtn" data-cmd="typoModal" title="精细排版矩阵：独立调各元素字号、段间距与正文墨色">间距字号</button>
-          <button class="btn mini ghost" type="button" id="iconLibBtn" data-cmd="iconModal" title="插入原创矢量图标短码（:star:、:github: 等）">图标库</button>
-          <button class="btn mini ghost" type="button" id="paperModeBtn" data-cmd="togglePaperMode" title="切换 A4 分页 / 无限长纸模式">A4 分页</button>
-          <button class="btn mini ghost" type="button" id="langToggleBtn" data-cmd="toggleLang" title="切换中文 / 英文排版（自动适配冒号、Present 日期与西文字体栈）">中文</button>
-          <button class="btn mini" type="button" data-cmd="autofit" title="自动挑最易读又能放进一页的字号与间距">自动一页</button>
-          <span class="menu-wrap"><button class="btn mini ghost" type="button" data-menu="layoutMenu" title="页边距、行距微调、照片绕排与自定义 CSS">微调 ▾</button>
-            <div class="menu menu-form" id="layoutMenu">
-              <div class="margin-ctl" id="marginCtl" style="margin-top:0">
+          <button class="btn mini" type="button" data-cmd="autofit" title="自动挑最易读又能放进一页的字号、间距与页头组合">自动一页</button>
+          <span class="menu-wrap"><button class="btn mini ghost" type="button" data-menu="layoutMenu" title="字体、对齐、精细间距、中英排版、页边距、行距与自定义 CSS">精调 ▾</button>
+            <div class="menu menu-form" id="layoutMenu" style="min-width:272px">
+              <label class="ctl" style="margin-top:0"><span>字体风格</span><select id="fontFace" title="切换跨平台系统字体栈"></select></label>
+              <div class="lm-grid">
+                <button class="btn mini" type="button" id="alignToggleBtn" data-cmd="toggleHeaderAlign" title="切换页头居中 / 靠左对齐">页头居中</button>
+                <button class="btn mini" type="button" id="justifyToggleBtn" data-cmd="toggleJustify" title="切换正文两端对齐">两端对齐</button>
+                <button class="btn mini" type="button" id="langToggleBtn" data-cmd="toggleLang" title="切换中文 / 英文排版（自动适配冒号、Present 日期与西文字体栈）">中文</button>
+                <button class="btn mini" type="button" id="paperModeBtn" data-cmd="togglePaperMode" title="切换 A4 分页 / 无限长纸模式">A4 分页</button>
+                <button class="btn mini" type="button" id="typoBtn" data-cmd="typoModal" title="精细排版矩阵：独立调各元素字号、段间距与正文墨色">间距字号</button>
+                <button class="btn mini" type="button" id="iconLibBtn" data-cmd="iconModal" title="插入原创矢量图标短码（:star:、:github: 等）">图标短码</button>
+              </div>
+              <div class="margin-ctl" id="marginCtl">
                 <div class="mc-head"><b>页边距</b><button class="btn mini" type="button" id="marginReset" title="回到默认：上 7、下 8、左右 10 mm">复原</button></div>
                 <p class="mc-hint">上边距调小整页上移；左右调小每行多放几个字</p>
                 <label class="pl-row"><span class="ml">上</span><input type="range" data-margin="marginT" min="4" max="25" step="0.5"><span class="pl-val" data-margin-val="marginT"></span></label>
@@ -1105,7 +1153,6 @@
         </div>
         <div class="pb-right">
           <button class="btn mini ghost" type="button" id="skimTopBtn" data-cmd="skim" title="HR 6 秒扫读视角：淡化非加粗正文">HR 视角</button>
-          <button class="btn mini ghost" type="button" data-cmd="atsSim" title="ATS 机读解析模拟：查看招聘系统提取的字段与纯文本流">ATS</button>
           <button class="btn mini ghost" type="button" id="annToggleBtn" data-cmd="toggleAnnotate" title="在预览原稿右侧显示体检批注编号">批注</button>
           <div class="zoom-inline" id="zoomBar" role="group" aria-label="预览缩放控制">
             <button class="btn mini" type="button" data-zoom="out" title="缩小">−</button>
@@ -1127,7 +1174,7 @@
         </div>
         <span class="fcb-sep"></span>
         <div class="fcb-group">
-          <button class="btn mini ghost" type="button" id="ftCenter" data-ft-op="centerSheet" title="将选中元素水平居中到纸面">纸面居中</button>
+          <button class="btn mini ghost" type="button" id="ftCenter" data-ft-op="centerSheet" title="将选中元素水平居中到纸面">居中</button>
           <button class="btn mini ghost" type="button" id="ftDup" data-ft-op="dup" title="复制选中元素 (Ctrl+D)">复制</button>
           <button class="btn mini ghost" type="button" id="ftGroup" data-ft-op="group" title="编组多选元素 (Ctrl+G)">编组</button>
           <button class="btn mini ghost" type="button" id="ftUngroup" data-ft-op="ungroup" title="解组 (Ctrl+Shift+G)">解组</button>
@@ -1138,7 +1185,7 @@
         <label class="chk" title="显示 16px 辅助网格（不打印）"><input type="checkbox" id="ftGrid" checked>网格</label>
         <span class="fcb-sep"></span>
         <span class="fcb-stat" id="ftStatus">纸面就绪</span>
-        <button class="btn mini ghost" type="button" id="ftHelperToggle" data-ft-op="toggleHelper" title="右侧切换属性检查器 / 体检与 JD 助手">体检助手</button>
+        <button class="btn mini ghost" type="button" id="ftHelperToggle" data-ft-op="toggleHelper" title="右侧切换属性检查器 / 体检与 JD 助手">助手</button>
       </div>
     </div>
     <div class="pane-resizer" id="resizerRight" role="separator" aria-orientation="vertical" title="拖动调整助手栏宽度"></div>
@@ -1160,7 +1207,7 @@
             <label class="f">投递岗位<input data-path="target.role" placeholder="如：后端开发实习生"></label>
             <label class="f">求职阶段<select data-path="target.stage" id="targetStage"></select></label>
             <label class="f">AI 审阅语气<select data-path="target.tone" id="targetTone"></select></label>
-            <label class="f full">导出文件名<input data-path="target.fileName" id="tFile"></label>
+            <label class="f full">导出文件名<input data-path="target.fileName" id="tFile"><div class="fn-presets" id="fnPresets" aria-label="快捷命名规则"></div></label>
             <label class="f full">岗位描述（JD）<textarea data-path="target.jd" rows="6" placeholder="把招聘页的岗位职责和任职要求整段粘贴进来"></textarea></label>
           </div>
           <div id="jdResult"></div>
@@ -1273,6 +1320,11 @@
   <dialog id="offerCmpDlg" class="wide">
     <div class="dlg-head"><span class="grow">Offer 薪资与总包横向对比</span><button class="btn mini" data-cmd="closeTop">关闭</button></div>
     <div class="dlg-body" id="offerCmpBody"></div>
+  </dialog>
+
+  <dialog id="tailorDlg" class="wide">
+    <div class="dlg-head"><span class="grow">极速裁切板（显隐经历 · 重排分区 · 实时看一页占用）</span><button class="btn mini" type="button" data-cmd="autofit">自动一页</button><button class="btn mini" data-cmd="closeTop">关闭</button></div>
+    <div class="dlg-body" id="tailorBody"></div>
   </dialog>
 
   <dialog id="reviewDlg">
@@ -1421,7 +1473,7 @@
       <p class="hint" style="margin-top:0">按求职的顺序排：先把简历写好，再投、再准备、面完复盘。按 <b>?</b> 随时打开这份说明。</p>
       <h4>上手</h4>
       <ul>
-        <li><b>三栏</b>：左边改内容，中间是 ASu 单页模板实时预览（就是打印效果），右边是助手。左右是一一对应的：点进左边哪个输入框，中间对应那一行就高亮并滚到眼前，打字时那一行跟着变、闪一下绿框；还空着的输入框（比如没写的说明、主页），中间用虚线框指到它填上以后会出现的位置；鼠标停在左边哪张卡片上，中间对应那块描蓝框；左边滚到哪一段，中间跟到哪一段（反过来也一样，「版式」里可以关掉联动滚动）；点中间任意一行，会跳到左边对应的输入框。</li>
+        <li><b>三栏</b>：左边改内容，中间是单页模板实时预览（就是打印效果），右边是助手。左右是一一对应的：点进左边哪个输入框，中间对应那一行就高亮并滚到眼前，打字时那一行跟着变、闪一下绿框；还空着的输入框（比如没写的说明、主页），中间用虚线框指到它填上以后会出现的位置；鼠标停在左边哪张卡片上，中间对应那块描蓝框；左边滚到哪一段，中间跟到哪一段（反过来也一样，「精调」里可以关掉联动滚动）；点中间任意一行，会跳到左边对应的输入框。</li>
         <li><b>窄窗口</b>：放不下三栏时（比如在 IDE 或对话工具的侧边预览里打开），顶栏会多出「编辑 / 预览 / 助手」，一次看一块；点体检里的问题会自动跳回编辑并定位。查找、脱敏、更多导出收在「⋯」里。</li>
         <li><b>快捷键</b>：Ctrl+S 保存到文件、Ctrl+P 导出 PDF、Ctrl+F 查找；焦点不在输入框时 Ctrl+Z / Ctrl+Y 撤销重做（输入框里是浏览器自带的撤销）；窄窗口下 Ctrl+1 / 2 / 3 切编辑、预览、助手；Esc 关闭弹窗。</li>
       </ul>

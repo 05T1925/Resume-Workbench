@@ -224,6 +224,10 @@ function freeIconsGridHtml() {
 }
 
 function renderFreeEditor(stickyBar) {
+  const r = R();
+  const l = r.layout;
+  const hStyle = resolveHeaderStyle(l);
+  const tweakCount = l.blockTweaks ? Object.keys(l.blockTweaks).length : 0;
   const shapes = [
     ['text', '文本框', 'M4 7V4h16v3M9 20h6M12 4v16'],
     ['heading', '主标题', 'M4 6h16M4 12h10M4 18h14'],
@@ -237,43 +241,65 @@ function renderFreeEditor(stickyBar) {
   const cat = state.freeIconCat || 'all';
   const catBtns = [['all', '全部'], ['contact', '联系'], ['dev', '开发'], ['badge', '徽标']]
     .map(([k, lb]) => `<button type="button" class="${cat === k ? 'on' : ''}" data-icon-cat="${k}">${lb}</button>`).join('');
+  const optOpen = state.freeOptOpen ? ' open' : '';
   const bodyHtml = `
-    <div>
-      <div class="free-sec-title"><span>智能简历积木（读取当前正文）</span></div>
-      <div class="free-combo-list">
-        <button type="button" class="free-combo-btn featured" data-free-add="kpiStrip"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19h16M7 16v-5M12 16V7M17 16v-8"/></svg></span><div><b>数据亮点条</b><small>自动抓取 3 组量化成果，双击可微调</small></div></button>
-        <button type="button" class="free-combo-btn" data-free-add="skillPills"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="6" width="8" height="5" rx="2.5"/><rect x="13" y="6" width="8" height="5" rx="2.5"/><rect x="3" y="13" width="10" height="5" rx="2.5"/><rect x="15" y="13" width="6" height="5" rx="2.5"/></svg></span><div><b>技能标签胶囊组</b><small>提取技能栏关键词，成组可拖动或拆分</small></div></button>
-        <button type="button" class="free-combo-btn" data-free-add="topRibbon"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18v4H3zM3 14h18M3 18h12"/></svg></span><div><b>页眉主题彩条</b><small>贴顶置后 6px 主题色横幅，零遮挡提质感</small></div></button>
-        <div class="row" style="gap:6px">
-          <button type="button" class="free-combo-btn" style="flex:1;padding:7px 8px" data-free-add="expCard"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span><div><b>经历卡片</b><small>左竖条结构</small></div></button>
-          <button type="button" class="free-combo-btn" style="flex:1;padding:7px 8px" data-free-add="dualCol"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 4h18v16H3zM12 4v16"/></svg></span><div><b>双栏对照</b><small>左右分栏</small></div></button>
+    <div class="card" style="margin-bottom:0">
+      <div class="card-head"><span class="card-title">原稿段落直接微调</span><span class="tag">${tweakCount ? `已微调 ${tweakCount} 处` : '原稿完整'}</span></div>
+      <p class="hint" style="margin-top:6px">直接单击右侧纸面的任意段落（标题、经历栏、要点）：拖动左侧高亮竖条调位置，拖右侧竖条改宽度，或在右侧属性栏微调字号与底色。改动自动同步回表单与 Markdown，不破坏 ATS 文本顺序。</p>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="btn mini primary" data-cmd="quickTailor">极速裁切板</button>
+        <button type="button" class="btn mini" data-cmd="autofit">自动一页</button>
+        <button type="button" class="btn mini" data-cmd="typoModal">精细间距字号</button>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:0">
+      <div class="card-head"><span class="card-title">顶部压缩与压页快捷档</span></div>
+      <div class="lm-grid" style="margin-bottom:0">
+        <button type="button" class="btn mini${hStyle === 'compact' ? ' on' : ''}" data-budget-act="header-compact" title="页头居中整合成两行，去冗余图标">页头·整合</button>
+        <button type="button" class="btn mini${hStyle === 'inline' ? ' on' : ''}" data-budget-act="header-inline" title="姓名与联系信息压缩至单行">页头·单行</button>
+        <button type="button" class="btn mini${l.density === 'ultra' ? ' on' : ''}" data-budget-act="density-ultra" title="启用极密行距与段间距">极密间距</button>
+      </div>
+    </div>
+    <details class="free-opt-box" id="freeOptBox"${optOpen}>
+      <summary><span>可选：叠层图形、表格与矢量图标</span><span class="muted" style="font-weight:400">按需展开</span></summary>
+      <div class="free-opt-body">
+        <div>
+          <div class="free-sec-title"><span>基础图形与素材</span></div>
+          <div class="free-shape-grid">${shapes}</div>
+        </div>
+        <div>
+          <div class="free-sec-title"><span>二维矩阵表</span></div>
+          <div class="free-tbl-bar">
+            <input type="number" id="freeTblRows" min="1" max="12" value="3" aria-label="表格行数"><span>行 ×</span>
+            <input type="number" id="freeTblCols" min="1" max="8" value="2" aria-label="表格列数"><span>列</span>
+            <button type="button" class="btn mini primary" style="margin-left:auto" data-free-add="table">生成表格</button>
+          </div>
+        </div>
+        <div>
+          <div class="free-sec-title"><span>矢量图标（24）</span></div>
+          <div class="free-ico-bar">
+            <input type="search" id="freeIconSearch" value="${attr(state.freeIconQuery || '')}" placeholder="搜索图标（如：微信、GitHub、星标）…" autocomplete="off">
+            <div class="free-ico-cats">${catBtns}</div>
+          </div>
+          <div class="icon-grid-5" id="freeIconGrid">${freeIconsGridHtml()}</div>
+        </div>
+        <div>
+          <div class="free-sec-title"><span>快捷辅助模块</span></div>
+          <div class="row" style="gap:5px">
+            <button type="button" class="btn mini" data-free-add="kpiStrip">数据亮点条</button>
+            <button type="button" class="btn mini" data-free-add="skillPills">技能胶囊组</button>
+            <button type="button" class="btn mini" data-free-add="topRibbon">页眉彩条</button>
+            <button type="button" class="btn mini" data-free-add="expCard">经历卡片</button>
+            <button type="button" class="btn mini" data-free-add="dualCol">双栏对照</button>
+          </div>
         </div>
       </div>
-    </div>
-    <div>
-      <div class="free-sec-title"><span>二维矩阵表</span></div>
-      <div class="free-tbl-bar">
-        <input type="number" id="freeTblRows" min="1" max="12" value="3" aria-label="表格行数"><span>行 ×</span>
-        <input type="number" id="freeTblCols" min="1" max="8" value="2" aria-label="表格列数"><span>列</span>
-        <button type="button" class="btn mini primary" style="margin-left:auto" data-free-add="table">生成表格</button>
-      </div>
-    </div>
-    <div>
-      <div class="free-sec-title"><span>基础图形与素材</span></div>
-      <div class="free-shape-grid">${shapes}</div>
-    </div>
-    <div>
-      <div class="free-sec-title"><span>矢量图标（24）</span></div>
-      <div class="free-ico-bar">
-        <input type="search" id="freeIconSearch" value="${attr(state.freeIconQuery || '')}" placeholder="搜索图标（如：微信、GitHub、星标）…" autocomplete="off">
-        <div class="free-ico-cats">${catBtns}</div>
-      </div>
-      <div class="icon-grid-5" id="freeIconGrid">${freeIconsGridHtml()}</div>
-    </div>
-    <div class="free-ats-note">提示：单击纸面任意原稿段落可拖动左侧蓝条调位置、拉右侧竖条改宽度；右侧自动体检越界与文字遮挡。</div>`;
+    </details>`;
   const keepSearch = document.activeElement && document.activeElement.id === 'freeIconSearch';
   const pos = keepSearch ? document.activeElement.selectionStart : null;
   editorEl.innerHTML = `${stickyBar}<div class="free-panel">${bodyHtml}</div>`;
+  const optBox = $('freeOptBox');
+  if (optBox) optBox.addEventListener('toggle', () => { state.freeOptOpen = optBox.open; });
   if (keepSearch && $('freeIconSearch')) {
     $('freeIconSearch').focus();
     if (pos != null) try { $('freeIconSearch').setSelectionRange(pos, pos); } catch (e) { /* ignore */ }
@@ -491,7 +517,7 @@ function renderEditor() {
   const navBar = state.editorMode === 'form'
     ? `<div class="sec-nav" role="navigation" aria-label="章节快速跳转"><button type="button" data-sec-jump="profile">基本信息</button>${r.sections.map((s, si) => `<button type="button" data-sec-jump="${si}">${esc(s.title || `分区 ${si + 1}`)}</button>`).join('')}</div><div class="editor-stats" id="editorStats">${editorStatsHtml(r)}</div>`
     : '';
-  const stickyBar = `<div class="editor-sticky"><div class="editor-modebar"><div class="seg" role="tablist" aria-label="编辑模式"><button type="button" role="tab" class="${state.editorMode === 'form' ? 'on' : ''}" data-act="editor-mode" data-mode="form">表单</button><button type="button" role="tab" class="${state.editorMode === 'md' ? 'on' : ''}" data-act="editor-mode" data-mode="md">Markdown</button><button type="button" role="tab" class="${state.editorMode === 'free' ? 'on' : ''}" data-act="editor-mode" data-mode="free">自由画布</button></div>${state.editorMode === 'form' && entryIds.length ? `<button class="btn mini ghost" type="button" style="margin-left:auto" data-act="toggle-all-entries" title="一键展开或收起全部经历卡片">${anyClosed ? '全部展开' : '全部收起'}</button>` : ''}</div>${navBar}</div>`;
+  const stickyBar = `<div class="editor-sticky"><div class="editor-modebar"><div class="seg" role="tablist" aria-label="编辑模式"><button type="button" role="tab" class="${state.editorMode === 'form' ? 'on' : ''}" data-act="editor-mode" data-mode="form">表单</button><button type="button" role="tab" class="${state.editorMode === 'md' ? 'on' : ''}" data-act="editor-mode" data-mode="md">Markdown</button><button type="button" role="tab" class="${state.editorMode === 'free' ? 'on' : ''}" data-act="editor-mode" data-mode="free">版面微调</button></div>${state.editorMode === 'form' && entryIds.length ? `<div class="row" style="margin-left:auto;gap:4px"><button class="btn mini ghost" type="button" data-cmd="quickTailor" title="极速裁切板：一眼看每段占多高，快速开关经历与重排分区">裁切</button><button class="btn mini ghost" type="button" data-act="toggle-all-entries" title="一键展开或收起全部经历卡片">${anyClosed ? '全部展开' : '全部收起'}</button></div>` : ''}</div>${navBar}</div>`;
   if (state.editorMode === 'free') {
     state.mdDraft = null;
     renderFreeEditor(stickyBar);
@@ -642,6 +668,17 @@ function syncToolbar() {
     if (document.activeElement !== el) el.value = v == null ? '' : v;
   });
   $('tFile').placeholder = exportFileName(Object.assign({}, R(), { target: Object.assign({}, R().target, { fileName: '' }) }));
+  renderFnPresets();
+}
+
+function renderFnPresets() {
+  const box = $('fnPresets');
+  if (!box || !state.library) return;
+  const r = R();
+  box.innerHTML = `<span class="muted" style="font-size:11px">快捷命名：</span>${FILE_NAME_PRESETS.map((p) => {
+    const sample = buildFileNamePreset(r, p.key);
+    return `<button type="button" data-fn-preset="${p.key}" title="设为：${attr(sample)}.pdf">${esc(p.label)}</button>`;
+  }).join('')}`;
 }
 
 /* =================== 中文输入法 =================== */
@@ -2096,7 +2133,7 @@ function applyFreeBodyMode() {
   if ($('ftUngroup')) $('ftUngroup').disabled = !canUngroup;
   if ($('ftSnap')) $('ftSnap').checked = !!state.freeSnap;
   if ($('ftGrid')) $('ftGrid').checked = !!state.freeGrid;
-  if ($('ftHelperToggle')) $('ftHelperToggle').textContent = state.freeShowHelper ? '属性图层' : '体检助手';
+  if ($('ftHelperToggle')) $('ftHelperToggle').textContent = state.freeShowHelper ? '属性' : '助手';
   if ($('ftStatus')) {
     if (state.freeOrigLoc && !selIds.length) {
       const tw = (state.library && R().layout.blockTweaks && R().layout.blockTweaks[state.freeOrigLoc]) || {};
@@ -2226,11 +2263,52 @@ function sheetGeom(ratio) {
   sheet.querySelectorAll('img').forEach((img) => {
     if (img.complete && img.naturalWidth === 0) brokenImgs.push(img.alt || '自定义图片');
   });
+  // A4 空间预算拆解：实时测量页头、每个分区与每段经历在纸面上的真实毫米高度与占比
+  const totalMm = printable / PX_PER_MM;
+  const toMm = (px) => Math.max(0, Math.round((px / PX_PER_MM) * 10) / 10);
+  const toPct = (px) => Math.max(0, Math.round((px / printable) * 1000) / 10);
+  const hdr = sheet.querySelector('.header-grid');
+  const headerPx = hdr ? hdr.getBoundingClientRect().height : 0;
+  const secBudgets = [];
+  sheet.querySelectorAll('section.section').forEach((sec) => {
+    const h2 = sec.querySelector('.section-title[data-loc]');
+    const m = h2 ? h2.dataset.loc.match(/^sections\.(\d+)\.title$/) : null;
+    if (!m) return;
+    const si = Number(m[1]);
+    const sr = sec.getBoundingClientRect();
+    const entries = [];
+    const kids = [...sec.children];
+    for (let i = 0; i < kids.length; i += 1) {
+      const k = kids[i];
+      if (!k.classList.contains('company') || !k.dataset.loc) continue;
+      const em = k.dataset.loc.match(/^sections\.(\d+)\.entries\.(\d+)\.org$/);
+      if (!em) continue;
+      const ei = Number(em[2]);
+      const eTop = k.getBoundingClientRect().top;
+      let eBot = k.getBoundingClientRect().bottom;
+      let j = i + 1;
+      while (j < kids.length && !kids[j].classList.contains('company')) {
+        eBot = Math.max(eBot, kids[j].getBoundingClientRect().bottom);
+        j += 1;
+      }
+      const ePx = Math.max(0, eBot - eTop);
+      entries.push({ ei, loc: k.dataset.loc, mm: toMm(ePx), pct: toPct(ePx) });
+    }
+    secBudgets.push({ si, title: h2.textContent.trim(), loc: h2.dataset.loc, mm: toMm(sr.height), pct: toPct(sr.height), entries });
+  });
   return {
     ratio,
     widows: widowLines(doc),
     overflows,
     brokenImgs,
+    budget: {
+      totalMm: Math.round(totalMm * 10) / 10,
+      usedMm: Math.round(ratio * totalMm * 10) / 10,
+      overMm: ratio > 1 ? Math.round((ratio - 1) * totalMm * 10) / 10 : 0,
+      headerMm: toMm(headerPx),
+      headerPct: toPct(headerPx),
+      sections: secBudgets,
+    },
     pages: Math.max(1, Math.ceil(ratio - 1e-6)),
     firstThirdMm: Math.round(printable / PX_PER_MM / 3),
     firstItems: inFirst.length,
@@ -2304,7 +2382,7 @@ function measureRaw() {
   }
   // 窄屏顶栏只有一行宽，只留数字，完整说明放 title
   badge.textContent = isNarrow() && ratio <= 1.0 ? `一页 ${Math.round(ratio * 100)}%` : full;
-  badge.title = full;
+  badge.title = `${full}（点击打开极速裁切板，按毫米精调一页占用）`;
   if ($('pageBadge')) {
     const pages = Math.max(1, Math.ceil(ratio - 1e-6));
     const l = R().layout;
@@ -2316,6 +2394,7 @@ function measureRaw() {
       : `<b>第 1 页 / 共 ${pages} 页</b> · ${paperTag}`;
   }
   setPreviewHeight();
+  if ($('tailorDlg') && $('tailorDlg').open) renderTailorDlg();
 }
 
 let zoom = 1;
@@ -4178,6 +4257,88 @@ function healthCardHtml(issues) {
   return `<div class="health-card"><div class="health-top"><div class="gauge-wrap" title="本地综合健康度：${h.total}/100"><svg viewBox="0 0 66 66"><circle class="gauge-bg" cx="33" cy="33" r="28"/><circle class="gauge-fg ${cls(h.total)}" cx="33" cy="33" r="28" stroke-dasharray="${circ}" stroke-dashoffset="${offset}"/></svg><div class="gauge-num">${h.total}<small>健康度</small></div></div><div class="health-meta"><b>${esc(statusTitle)}</b><span class="muted">${esc(statusSub)}</span><div class="health-acts"><button class="btn mini${state.annotate ? ' on' : ''}" type="button" data-cmd="toggleAnnotate" title="在预览原稿右侧标出批注编号">${state.annotate ? '隐藏批注' : '原稿批注'}</button><button class="btn mini" type="button" data-cmd="atsSim" title="查看招聘系统 ATS 抽取的字段与纯文本流">ATS 模拟</button><button class="btn mini" type="button" data-cmd="reportHtml" title="导出独立离线杂志风 HTML 诊断报告">导出报告</button></div></div></div><div class="health-rows">${rows}</div>${scoreSparklineHtml(hist)}${badgeHtml}</div>`;
 }
 
+const BUDGET_PALETTE = ['#1f6b5c', '#2d7a9c', '#5b7290', '#9c6c2d', '#7c5c8a', '#3f7d58', '#a35d4b'];
+function budgetBarHtml(b) {
+  if (!b) return '';
+  const segs = [{ label: '页头', loc: 'profile.name', mm: b.headerMm, pct: b.headerPct, col: BUDGET_PALETTE[0] }]
+    .concat((b.sections || []).map((s, idx) => ({ label: s.title || `分区${s.si + 1}`, loc: s.loc, mm: s.mm, pct: s.pct, col: BUDGET_PALETTE[(idx + 1) % BUDGET_PALETTE.length] })))
+    .filter((x) => x.mm > 0.5);
+  const sum = Math.max(1, segs.reduce((acc, x) => acc + x.mm, 0));
+  const totalBase = Math.max(b.totalMm || 282, sum);
+  return `<div class="budget-bar" role="img" aria-label="A4 纵向空间分配">${segs.map((x) => `<button type="button" class="budget-seg" data-budget-jump="${attr(x.loc)}" style="width:${(x.mm / totalBase * 100).toFixed(2)}%;background:${x.col}" title="${attr(`${x.label}：${x.mm} mm（占一页 ${x.pct}%），点击跳去编辑`)}"></button>`).join('')}</div>
+    <div class="budget-legend">${segs.map((x) => `<button type="button" class="budget-leg" data-budget-jump="${attr(x.loc)}" title="跳到「${attr(x.label)}」"><i style="background:${x.col}"></i><span>${esc(x.label)}</span><b>${x.mm}mm</b><span>(${x.pct}%)</span></button>`).join('')}</div>`;
+}
+function budgetCardHtml() {
+  const b = state.geom && state.geom.budget;
+  if (!b) return '';
+  const r = R();
+  const l = r.layout;
+  const hStyle = resolveHeaderStyle(l);
+  const pct = Math.round((state.fill || 0) * 100);
+  const over = b.overMm > 0;
+  const acts = [];
+  if (hStyle === 'standard' && b.headerMm >= 22) {
+    acts.push(`<button class="btn mini" type="button" data-budget-act="header-compact" title="整合页头：约省 ${Math.max(8, Math.round(b.headerMm - 15))}mm">整合页头</button>`);
+    acts.push(`<button class="btn mini" type="button" data-budget-act="header-inline" title="单行页头：约省 ${Math.max(12, Math.round(b.headerMm - 9))}mm">单行页头</button>`);
+  } else if (hStyle === 'compact' && (over || pct > 94)) {
+    acts.push('<button class="btn mini" type="button" data-budget-act="header-inline" title="压至单行页头再省约 6–8mm">切单行页头</button>');
+  }
+  if (l.density !== 'ultra' && (over || pct > 94)) acts.push('<button class="btn mini" type="button" data-budget-act="density-ultra">开极密间距</button>');
+  acts.push('<button class="btn mini" type="button" data-cmd="quickTailor">极速裁切板…</button>');
+  if (over) acts.push('<button class="btn mini primary" type="button" data-cmd="autofit">一键压回一页</button>');
+  const stat = over
+    ? `<span class="badge warn">超出 ${b.overMm} mm</span>`
+    : `<span class="badge ${pct < 82 ? 'low' : 'ok'}">${b.usedMm} / ${b.totalMm} mm · ${pct}%</span>`;
+  return `<div class="budget-card" id="budgetCard"><div class="budget-head"><b>A4 空间预算</b>${stat}</div>${budgetBarHtml(b)}<div class="budget-acts">${acts.join('')}</div></div>`;
+}
+
+function applyBudgetQuickAct(act) {
+  if (refuseReadonly()) return;
+  const l = R().layout;
+  if (act === 'header-compact') { l.headerStyle = 'compact'; changed(false); toast('已切换「页头·整合」压缩页头（Ctrl+Z 可撤销）'); }
+  else if (act === 'header-inline') { l.headerStyle = 'inline'; changed(false); toast('已切换「页头·单行」极限页头（Ctrl+Z 可撤销）'); }
+  else if (act === 'density-ultra') { l.density = 'ultra'; delete l.lineHeight; changed(false); toast('已开启「极密」间距档（Ctrl+Z 可撤销）'); }
+  if (state.editorMode === 'free') renderEditor();
+}
+
+function renderTailorDlg() {
+  const body = $('tailorBody');
+  if (!body || !state.library) return;
+  const r = R();
+  const l = r.layout;
+  const b = state.geom && state.geom.budget;
+  const pct = state.fill != null ? Math.round(state.fill * 100) : 0;
+  const over = b && b.overMm > 0;
+  const hStyle = resolveHeaderStyle(l);
+  const secMap = new Map();
+  const entryMap = new Map();
+  if (b && b.sections) {
+    b.sections.forEach((sb) => {
+      secMap.set(sb.si, sb);
+      sb.entries.forEach((eb) => entryMap.set(`${sb.si}:${eb.ei}`, eb));
+    });
+  }
+  const bar = `<div class="tailor-bar"><div><b>当前 A4 占用：</b><span class="badge ${over ? 'warn' : pct < 82 ? 'low' : 'ok'}">${over ? `超出一页 ${b.overMm} mm（${pct}%）` : `${pct}%（${b ? `${b.usedMm}/${b.totalMm} mm` : '—'}）`}</span></div><div class="row"><button type="button" class="btn mini${hStyle === 'compact' ? ' on' : ''}" data-budget-act="header-compact">页头·整合</button><button type="button" class="btn mini${hStyle === 'inline' ? ' on' : ''}" data-budget-act="header-inline">页头·单行</button><button type="button" class="btn mini${l.density === 'ultra' ? ' on' : ''}" data-budget-act="density-ultra">极密</button></div></div>${b ? `<div style="margin-bottom:12px">${budgetBarHtml(b)}</div>` : ''}`;
+  const secs = r.sections.map((s, si) => {
+    const sb = secMap.get(si);
+    const secStat = sb ? `<span class="tailor-mm">${sb.mm} mm · ${sb.pct}%</span>` : '<span class="tailor-mm">未渲染</span>';
+    const moveBtns = `<button type="button" class="btn mini ghost" data-tailor-sec-move="${si}:-1" ${si === 0 ? 'disabled' : ''}>↑</button><button type="button" class="btn mini ghost" data-tailor-sec-move="${si}:1" ${si === r.sections.length - 1 ? 'disabled' : ''}>↓</button>`;
+    if (s.kind === 'lines') {
+      const shownN = s.lines.filter(shownItem).length;
+      return `<div class="tailor-sec"><div class="tailor-sec-h"><span class="grow">${esc(s.title)}</span>${secStat}${moveBtns}</div><div class="tailor-row"><span class="grow muted">共 ${s.lines.length} 行技能 / 清单（当前显示 ${shownN} 行）</span><button type="button" class="btn mini" data-tailor-jump="sections.${si}.title">去编辑</button></div></div>`;
+    }
+    const rows = s.entries.map((e, ei) => {
+      const eb = entryMap.get(`${si}:${ei}`);
+      const shownB = e.bullets.filter(shownItem).length;
+      const label = [e.org || '未命名', e.role].filter(Boolean).join(' · ');
+      const mmTag = e.hidden ? '<span class="tailor-mm">已隐藏（不印）</span>' : eb ? `<span class="tailor-mm">${eb.mm} mm · ${eb.pct}%</span>` : '<span class="tailor-mm">空白</span>';
+      return `<label class="tailor-row${e.hidden ? ' is-off' : ''}"><input type="checkbox" class="tailor-chk" data-tailor-entry="${si}:${ei}" ${e.hidden ? '' : 'checked'}><span class="grow"><b>${esc(label)}</b>${e.bullets.length ? ` <span class="muted">(${shownB}/${e.bullets.length} 条要点)</span>` : ''}</span>${mmTag}<button type="button" class="btn mini ghost" data-tailor-jump="sections.${si}.entries.${ei}.org">编辑</button></label>`;
+    }).join('');
+    return `<div class="tailor-sec"><div class="tailor-sec-h"><span class="grow">${esc(s.title)}</span>${secStat}${moveBtns}</div>${rows || '<div class="tailor-row muted">暂无经历</div>'}</div>`;
+  }).join('');
+  body.innerHTML = `${bar}${secs}<p class="hint" style="margin-top:4px">勾选取消隐藏只影响本份简历的打印与导出，内容与面试备注会完整保留；所有操作均支持 Ctrl+Z 撤销。</p>`;
+}
+
 function renderLint(issues) {
   const n = (lv) => issues.filter((i) => i.level === lv).length;
   const openN = issues.filter((i) => !state.checkedIssues.has(`${i.level}|${i.loc}|${i.msg}`)).length;
@@ -4195,7 +4356,7 @@ function renderLint(issues) {
     : '';
   const batchBar = fixableN >= 2 ? `<div class="batch-fix"><span>检测到 <b>${fixableN}</b> 处可自动修正的机械格式问题</span><button class="btn mini primary" type="button" data-batch-fix="1">一键修复</button></div>` : '';
   const filters = issues.length ? `<div class="lint-filters" role="group" aria-label="按级别筛选体检项">${[['all', `全部 ${issues.length}`], ['error', `必改 ${n('error')}`], ['warn', `建议 ${n('warn')}`], ['info', `提醒 ${n('info')}`], ['open', `未核对 ${openN}`]].map(([k, lb]) => `<button type="button" class="lf-btn${f === k ? ' on' : ''}" data-lint-filter="${k}">${lb}</button>`).join('')}</div>` : '';
-  $('pane-lint').innerHTML = `${todayHtml()}${healthCardHtml(issues)}<div class="sub-title" style="margin-top:0">简历体检</div><div class="summary"><span><b>${n('error')}</b>必改</span><span><b>${n('warn')}</b>建议</span><span><b>${n('info')}</b>提醒</span></div>
+  $('pane-lint').innerHTML = `${todayHtml()}${healthCardHtml(issues)}${budgetCardHtml()}<div class="sub-title" style="margin-top:0">简历体检</div><div class="summary"><span><b>${n('error')}</b>必改</span><span><b>${n('warn')}</b>建议</span><span><b>${n('info')}</b>提醒</span></div>
     ${widowBox}${batchBar}${filters}
     ${shown.length ? issueList(shown, true) : issues.length ? '<p class="hint">当前筛选条件下没有条目，点「全部」查看其余项。</p>' : '<p class="hint">没有发现问题。这里只查格式和明显问题，内容是否真实、能否经得起追问，还要靠你自己和「面试准备」。</p>'}
     ${skimHtml()}
@@ -4389,6 +4550,19 @@ document.querySelector('.tabs').addEventListener('click', (ev) => {
 });
 
 $('panel').addEventListener('click', async (ev) => {
+  const bAct = ev.target.closest('[data-budget-act]');
+  if (bAct) { applyBudgetQuickAct(bAct.dataset.budgetAct); return; }
+  const bJump = ev.target.closest('[data-budget-jump]');
+  if (bJump) { locate(bJump.dataset.budgetJump); return; }
+  const fnPre = ev.target.closest('[data-fn-preset]');
+  if (fnPre) {
+    if (refuseReadonly()) return;
+    const nextName = buildFileNamePreset(R(), fnPre.dataset.fnPreset);
+    R().target.fileName = nextName;
+    changed(false);
+    toast(`导出文件名已设为「${nextName}.pdf」（Ctrl+Z 可撤销）`);
+    return;
+  }
   // 投递话术：复制正文 / 标题；JD 要求的简历命名 → 导出文件名
   const pc = ev.target.closest('[data-pitch-copy]');
   if (pc) {
@@ -5631,6 +5805,7 @@ const commands = {
   undo,
   redo,
   autofit: autoFit,
+  quickTailor: () => { renderTailorDlg(); if (!$('tailorDlg').open) $('tailorDlg').showModal(); },
   mask: () => { state.mask = !state.mask; savePrefs(); syncToolbar(); schedulePreview(); toast(state.mask ? '已脱敏：预览和导出隐去姓名、电话、邮箱、照片、主页' : '已关闭脱敏'); },
   // HR 视角：预览里没加粗的正文淡掉（只改屏幕显示，打印、导出不受影响）
   skim: () => {
@@ -5759,6 +5934,7 @@ function cmdItems() {
     { cat: '版式', label: '页头压缩：整合极简（居中/两行，省约 18mm）', kw: 'header compact 页头 压缩 整合 省空间', run: () => { if (refuseReadonly()) return; R().layout.headerStyle = 'compact'; changed(false); toast('已切换为「整合极简」压缩页头'); } },
     { cat: '版式', label: '页头压缩：单行极省（姓名与联系同行，省约 25mm）', kw: 'header inline oneliner 页头 单行 极限 压缩', run: () => { if (refuseReadonly()) return; R().layout.headerStyle = 'inline'; changed(false); toast('已切换为「单行极省」压缩页头'); } },
     { cat: '版式', label: '切换主题色 / 自定义十六进制色', kw: 'color accent hex 颜色 配色', run: () => toggleColorPopover() },
+    { cat: '版式', label: '打开 极速裁切板（按毫米查看各段高度，快速显隐与排分区）', kw: 'tailor budget cut hide reorder 裁切 空间 预算 隐藏 排序', run: () => commands.quickTailor() },
     { cat: '版式', label: '自动一页（智能调字号与间距）', kw: 'autofit onepage 自动 一页', run: () => commands.autofit() },
     { cat: '版式', label: '切换页头居中 / 靠左对齐', kw: 'align center header 对齐 居中', run: () => commands.toggleHeaderAlign() },
     { cat: '版式', label: '切换正文两端对齐', kw: 'justify 两端 对齐', run: () => commands.toggleJustify() },
@@ -5790,7 +5966,7 @@ function cmdItems() {
     { cat: '版式', label: '切换 中文 / EN 双语简历排版模式', kw: 'lang english zh en 英文 双语', run: () => commands.toggleLang() },
     { cat: '视图', label: '显示 / 隐藏打印页边距安全线', kw: 'safe margin guide 安全线 页边距', run: () => { state.safeGuide = !state.safeGuide; syncToolbar(); applySafeGuide(); } },
     { cat: '版式', label: '将当前版式保存为「我的样式预设」', kw: 'preset save style 样式 预设', run: () => commands.saveStylePreset() },
-    { cat: '编辑', label: '切换到 自由画布模式（矢量装饰 / 图形 / 编组）', kw: 'free canvas figma 自由 画布', run: () => { state.editorMode = state.editorMode === 'free' ? 'form' : 'free'; state.mdDraft = null; renderEditor(); syncToolbar(); } },
+    { cat: '编辑', label: '切换到 版面微调模式（直接拖动原稿段落 / 纸张规格）', kw: 'free canvas layout 微调 自由 画布 拖动', run: () => { state.editorMode = state.editorMode === 'free' ? 'form' : 'free'; state.mdDraft = null; renderEditor(); syncToolbar(); } },
     { cat: '视图', label: '收起 / 展开左侧编辑区', kw: 'collapse editor sidebar 折叠 编辑区', run: () => commands.toggleEditor() },
     { cat: '视图', label: '查看 评分迭代趋势与成就勋章墙', kw: 'trend medal insights 趋势 勋章', run: () => commands.insights() },
     { cat: '导出', label: '导出 高清 PNG 图片（2x DPI）', kw: 'png image 图片 导出', run: () => commands.exportPng() },
@@ -6028,6 +6204,48 @@ function renderInsightsDlg() {
   const medalsHtml = `<div class="medal-grid">${badges.map((b) => `<div class="medal-card${b.earned ? ' earned' : ''}"><div class="medal-ico">${b.earned ? '✓' : '○'}</div><div><b>${esc(b.title)}</b><small>${esc(b.desc)}</small></div></div>`).join('')}</div>`;
   $('insightsBody').innerHTML = `<div class="sub-title" style="margin-top:0">当前健康度：${h.total} / 100 · 已达成 ${earnedN} / ${badges.length} 枚客观勋章</div>${trendBlock}<div class="sub-title">客观里程碑勋章墙</div>${medalsHtml}`;
 }
+
+$('fill').addEventListener('click', () => commands.quickTailor());
+editorEl.addEventListener('click', (ev) => {
+  const bAct = ev.target.closest('[data-budget-act]');
+  if (bAct) { applyBudgetQuickAct(bAct.dataset.budgetAct); }
+});
+$('tailorBody').addEventListener('click', (ev) => {
+  const bAct = ev.target.closest('[data-budget-act]');
+  if (bAct) { applyBudgetQuickAct(bAct.dataset.budgetAct); return; }
+  const bJump = ev.target.closest('[data-budget-jump]');
+  if (bJump) { $('tailorDlg').close(); locate(bJump.dataset.budgetJump); return; }
+  const jmp = ev.target.closest('[data-tailor-jump]');
+  if (jmp) { $('tailorDlg').close(); locate(jmp.dataset.tailorJump); return; }
+  const mv = ev.target.closest('[data-tailor-sec-move]');
+  if (mv) {
+    if (refuseReadonly()) return;
+    const [siStr, dStr] = mv.dataset.tailorSecMove.split(':');
+    const si = Number(siStr);
+    const delta = Number(dStr);
+    const secs = R().sections;
+    const next = si + delta;
+    if (next < 0 || next >= secs.length) return;
+    const [moved] = secs.splice(si, 1);
+    secs.splice(next, 0, moved);
+    changed(true);
+    renderTailorDlg();
+    toast(`已调整「${moved.title}」顺序（Ctrl+Z 可撤销）`);
+  }
+});
+$('tailorBody').addEventListener('change', (ev) => {
+  const chk = ev.target.closest('[data-tailor-entry]');
+  if (!chk) return;
+  if (refuseReadonly()) { renderTailorDlg(); return; }
+  const [si, ei] = chk.dataset.tailorEntry.split(':').map(Number);
+  const s = R().sections[si];
+  const e = s && s.entries && s.entries[ei];
+  if (!e) return;
+  e.hidden = !chk.checked;
+  changed(true);
+  renderTailorDlg();
+  toast(e.hidden ? `已隐藏「${e.org || '该段经历'}」（内容与备注保留，Ctrl+Z 可撤销）` : `已重新显示「${e.org || '该段经历'}」`);
+});
 
 function renderAll() {
   renderEditor();
