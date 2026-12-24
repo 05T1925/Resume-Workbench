@@ -1499,6 +1499,10 @@ function measureRaw() {
       : `<b>第 1 页 / 共 ${pages} 页</b> · ${paperTag}`;
   }
   setPreviewHeight();
+  if ($('tplFillBadge')) {
+    $('tplFillBadge').className = badge.className;
+    $('tplFillBadge').textContent = full;
+  }
   if ($('tailorDlg') && $('tailorDlg').open) renderTailorDlg();
 }
 
