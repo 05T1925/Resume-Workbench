@@ -10,7 +10,7 @@ const code = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage']
 const seed = JSON.parse(fs.readFileSync(path.join(src, 'seed.json'), 'utf8'));
 const ctx = vm.createContext({ console, TextDecoder, DecompressionStream });
 vm.runInContext(`${code}\nthis.api = {
-  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, resolveHeaderStyle, buildFileNamePreset, FILE_NAME_PRESETS, polishTextLine, polishResumeText, syncProfileToDocs, packLibrary, unpackLibrary, auditLibraryIntegrity, pruneOrphanSnaps, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
+  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, resolveHeaderStyle, buildFileNamePreset, FILE_NAME_PRESETS, polishTextLine, polishResumeText, syncProfileToDocs, buildVersionMatrix, toggleMatrixCell, packLibrary, unpackLibrary, auditLibraryIntegrity, pruneOrphanSnaps, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
   resolveAccent, TEMPLATES, ACCENTS, DENSITIES, HEADER_STYLES, INLINE_ICONS, TYPO_SPEC, TEXT_COLORS, UI_THEMES, resolveUiTheme,
   sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, resumeMetrics, atsSimulate, pitchDrafts, cnNumText,
   fillerStats, pauseStats, rehearseReport, normRehearsals, lastRehearsal,
@@ -601,6 +601,39 @@ test('工作台外观主题引擎支持 6 套画风、深/浅活动栏、跟随�
   const tFollow = A.resolveUiTheme({ uiTheme: 'pine', themeMode: 'light', uiFollowResume: true }, r.layout, false);
   assert.strictEqual(tFollow.accent, '#b8326a');
   assert.strictEqual(tFollow.vars['--blue'], '#b8326a');
+});
+
+test('多版本经历矩阵可准确汇总跨版本状态、一键切换显隐与跨版本复制导入', () => {
+  const r1 = fresh();
+  const r2 = fresh();
+  // 在 r2 中移除第二个项目，把第一个项目设为隐藏
+  r2.sections[2].entries.splice(1, 1);
+  r2.sections[2].entries[0].hidden = true;
+  const lib = {
+    activeId: 'd1',
+    docs: [
+      { id: 'd1', name: '主简历', updatedAt: 1, resume: r1 },
+      { id: 'd2', name: '精简版', updatedAt: 1, resume: r2 },
+    ],
+  };
+  const mx = A.buildVersionMatrix(lib);
+  assert.strictEqual(mx.docs.length, 2);
+  const p1 = mx.rows.find((x) => x.org.includes('校园任务协作平台'));
+  const p2 = mx.rows.find((x) => x.org.includes('资料检索助手'));
+  assert.ok(p1 && p2);
+  assert.strictEqual(p1.cells[0].status, 'shown');
+  assert.strictEqual(p1.cells[1].status, 'hidden');
+  assert.strictEqual(p2.cells[0].status, 'shown');
+  assert.strictEqual(p2.cells[1].status, 'missing');
+  // 切换 p1 在 d2 的隐藏 -> 显示
+  const t1 = A.toggleMatrixCell(lib, p1, 'd2');
+  assert.strictEqual(t1.action, 'shown');
+  assert.strictEqual(r2.sections[2].entries[0].hidden, false);
+  // 将 p2 从 d1 导入 d2
+  const t2 = A.toggleMatrixCell(lib, p2, 'd2');
+  assert.strictEqual(t2.action, 'copied');
+  assert.strictEqual(r2.sections[2].entries.length, 2);
+  assert.ok(r2.sections[2].entries[1].org.includes('资料检索助手'));
 });
 
 console.log(`${passed} passed, ${failed.length} failed`);

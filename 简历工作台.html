@@ -1008,6 +1008,29 @@
   .preflight-bar .pf-k { color: var(--muted); flex: none; }
   .preflight-bar .pf-v { font-weight: 650; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .preflight-bar .pf-v.warn { color: var(--danger); }
+  .docs-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+  .docs-bar input { flex: 1; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--subtle); color: var(--ink); font-size: 12.5px; }
+  .mx-wrap { overflow: auto; max-height: 52vh; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  .mx-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .mx-tbl th, .mx-tbl td { padding: 7px 9px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); text-align: center; vertical-align: middle; }
+  .mx-tbl th:last-child, .mx-tbl td:last-child { border-right: 0; }
+  .mx-tbl tr:last-child td { border-bottom: 0; }
+  .mx-tbl th { position: sticky; top: 0; background: var(--sidebar); color: var(--ink); font-weight: 650; white-space: nowrap; z-index: 2; }
+  .mx-tbl th.mx-cur { color: var(--blue); background: var(--blue-soft); }
+  .mx-tbl td.mx-exp, .mx-tbl th.mx-exp { position: sticky; left: 0; text-align: left; min-width: 190px; max-width: 260px; background: var(--surface); z-index: 1; }
+  .mx-tbl th.mx-exp { background: var(--sidebar); z-index: 3; }
+  .mx-exp b { display: block; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mx-exp small { display: block; color: var(--muted); font-size: 11px; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mx-cell { height: 24px; padding: 0 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap; border: 1px solid transparent; }
+  .mx-cell.shown { background: #e6f4ea; color: var(--ok); border-color: #b7d9c2; }
+  .mx-cell.shown:hover { filter: brightness(.95); }
+  .mx-cell.hidden { background: #fff4e0; color: var(--warn); border-color: #ebd08a; }
+  .mx-cell.hidden:hover { filter: brightness(.95); }
+  .mx-cell.missing { background: transparent; color: var(--muted); border: 1px dashed var(--line-strong); font-weight: 500; }
+  .mx-cell.missing:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+  html[data-theme="dark"] .mx-cell.shown { background: #193625; color: #6ed892; border-color: #2b5d40; }
+  html[data-theme="dark"] .mx-cell.hidden { background: #382a13; color: #f4be67; border-color: #6a5321; }
+  .diff-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
   html[data-ui-compact="1"] .topbar { min-height: 44px; padding: 4px 12px; }
   html[data-ui-compact="1"] .card { padding: 10px 11px; margin-bottom: 9px; }
   html[data-ui-compact="1"] .item { padding: 7px; margin-top: 6px; }
@@ -1385,9 +1408,9 @@
     </div>
   </div>
 
-  <dialog id="docsDlg">
+  <dialog id="docsDlg" class="wide">
     <div class="dlg-head"><span class="grow">我的简历</span><button class="btn mini" data-cmd="syncProfileAll" title="把当前简历的联系方式与证件照一键同步到全部版本">同步基本信息</button><button class="btn mini primary" data-cmd="docCopyCurrent">复制当前这份</button><button class="btn mini" data-cmd="docNew" title="选一个和你最接近的骨架：技术岗、产品 / 运营、设计、社招、转行，或完全空白">新建简历</button><button class="btn mini" data-cmd="importOpen">导入旧简历</button><button class="btn mini" data-cmd="closeDlg">关闭</button></div>
-    <div class="dlg-body"><p class="hint" style="margin-top:0">建议按方向或公司各存一份：复制当前这份 → 改名 → 隐藏不相关经历、调整顺序和措辞，再对照 JD 检查。</p><input id="docsSearch" type="search" placeholder="筛选简历名称、目标公司或岗位…" autocomplete="off" style="width:100%;height:30px;padding:0 10px;margin:0 0 10px;border:1px solid var(--line);border-radius:8px;background:var(--subtle);color:var(--ink);font-size:12.5px"><div id="docsBody"></div></div>
+    <div class="dlg-body"><p class="hint" style="margin-top:0">按方向或公司各存一份简历；切到「经历矩阵」可在一张表里统一查看和开关每段经历在各个版本中的显示状态。</p><div class="docs-bar"><div class="app-seg" id="docsViewSeg" role="tablist" aria-label="简历库视图"><button type="button" class="on" data-docs-view="list">版本列表</button><button type="button" data-docs-view="matrix">经历矩阵</button></div><input id="docsSearch" type="search" placeholder="筛选简历名称、目标公司或经历…" autocomplete="off"></div><div id="docsBody"></div></div>
   </dialog>
 
   <dialog id="entryImportDlg" class="wide">
@@ -2689,6 +2712,101 @@ function resolveUiTheme(prefs, resumeLayout, systemDark) {
     '--rail-sep': isLightRail ? (isDark ? base.darkLine : base.line) : 'rgba(255,255,255,.14)',
   };
   return { key, mode, isDark, railStyle, accent, vars };
+}
+
+function entryMatrixKey(e) {
+  const org = str(e && e.org).trim().toLowerCase();
+  const role = str(e && e.role).trim().toLowerCase();
+  return org ? `${org}|${role}` : str(e && e.id);
+}
+
+/**
+ * 构建「多版本经历矩阵」：按公司/项目名称归并全库唯一经历，展示每一段在各份简历中的状态（shown / hidden / missing）。
+ */
+function buildVersionMatrix(library) {
+  const docs = library && Array.isArray(library.docs) ? library.docs : [];
+  const rowMap = new Map();
+  const rows = [];
+  docs.forEach((d) => {
+    const secs = d && d.resume && Array.isArray(d.resume.sections) ? d.resume.sections : [];
+    secs.forEach((s, si) => {
+      if (!s || s.kind !== 'entries' || !Array.isArray(s.entries)) return;
+      s.entries.forEach((e, ei) => {
+        if (!e || !(e.org || e.role || (e.bullets && e.bullets.length))) return;
+        const key = entryMatrixKey(e);
+        if (!key) return;
+        let row = rowMap.get(key);
+        if (!row) {
+          row = {
+            key,
+            secTitle: s.title || '经历',
+            org: e.org || '未命名',
+            role: e.role || '',
+            bulletsN: Array.isArray(e.bullets) ? e.bullets.length : 0,
+            srcDocId: d.id,
+            srcSecIdx: si,
+            srcEntryIdx: ei,
+            byDoc: {},
+          };
+          rowMap.set(key, row);
+          rows.push(row);
+        }
+        if (!row.byDoc[d.id]) {
+          row.byDoc[d.id] = { status: e.hidden ? 'hidden' : 'shown', secIdx: si, entryIdx: ei };
+        }
+      });
+    });
+  });
+  return {
+    docs: docs.map((d) => ({ id: d.id, name: d.name, active: d.id === library.activeId })),
+    rows: rows.map((row) => ({
+      key: row.key,
+      secTitle: row.secTitle,
+      org: row.org,
+      role: row.role,
+      bulletsN: row.bulletsN,
+      srcDocId: row.srcDocId,
+      srcSecIdx: row.srcSecIdx,
+      srcEntryIdx: row.srcEntryIdx,
+      cells: docs.map((d) => Object.assign({ docId: d.id }, row.byDoc[d.id] || { status: 'missing', secIdx: -1, entryIdx: -1 })),
+    })),
+  };
+}
+
+/** 在多版本经历矩阵中切换某段经历在指定简历里的显隐，或从源简历完整复制导入（含要点与备注）。 */
+function toggleMatrixCell(library, row, targetDocId) {
+  const docs = library && Array.isArray(library.docs) ? library.docs : [];
+  const doc = docs.find((d) => d && d.id === targetDocId);
+  if (!doc || !doc.resume || !row) return { action: 'none' };
+  const cell = (row.cells || []).find((c) => c.docId === targetDocId);
+  const now = Date.now();
+  if (cell && cell.status !== 'missing') {
+    const sec = doc.resume.sections[cell.secIdx];
+    const entry = sec && sec.entries && sec.entries[cell.entryIdx];
+    if (!entry) return { action: 'none' };
+    entry.hidden = !entry.hidden;
+    doc.updatedAt = now;
+    doc.resume.updatedAt = now;
+    return { action: entry.hidden ? 'hidden' : 'shown', docName: doc.name };
+  }
+  const srcDoc = docs.find((d) => d && d.id === row.srcDocId);
+  const srcSec = srcDoc && srcDoc.resume && srcDoc.resume.sections[row.srcSecIdx];
+  const srcEntry = srcSec && srcSec.entries && srcSec.entries[row.srcEntryIdx];
+  if (!srcEntry) return { action: 'none' };
+  let dstSec = doc.resume.sections.find((s) => s.kind === 'entries' && s.title === row.secTitle);
+  if (!dstSec) dstSec = doc.resume.sections.find((s) => s.kind === 'entries');
+  if (!dstSec) {
+    dstSec = { id: uid('s'), kind: 'entries', title: row.secTitle || '经历', entries: [] };
+    doc.resume.sections.push(dstSec);
+  }
+  const copy = clone(srcEntry);
+  copy.id = uid('e');
+  copy.hidden = false;
+  copy.bullets = (copy.bullets || []).map((b) => Object.assign({}, b, { id: uid('b') }));
+  dstSec.entries.push(copy);
+  doc.updatedAt = now;
+  doc.resume.updatedAt = now;
+  return { action: 'copied', docName: doc.name, secTitle: dstSec.title };
 }
 
 function templateResume(key, profile, layout) {
@@ -11109,11 +11227,13 @@ function entryEditor(e, si, ei, count) {
   const open = state.openEntries.has(e.id);
   const name = e.role ? `${e.org || '未命名'} · ${e.role}` : (e.org || '未命名');
   const memos = e.bullets.filter((b) => b.memo.trim()).length;
+  const shownB = e.bullets.filter(shownItem).length;
   return `<div class="entry${e.hidden ? ' hidden-entry' : ''}${open ? ' open' : ''}">
     <div class="entry-head" data-act="toggle-open" data-id="${e.id}" data-anchor="${base}.org" tabindex="0" role="button" aria-expanded="${open ? 'true' : 'false'}" title="${open ? '收起' : '展开'}这段经历（Enter）">
       <span class="caret">${open ? '▾' : '▸'}</span>
       <span class="entry-name">${esc(name)}</span>
       ${e.hidden ? '<span class="tag">本份隐藏</span>' : ''}
+      ${e.bullets.length ? `<span class="tag" title="当前显示 / 全部要点数">${shownB === e.bullets.length ? `${shownB} 条` : `${shownB}/${e.bullets.length} 条`}</span>` : ''}
       ${memos || e.memo.trim() ? `<span class="tag" title="已写面试备注的要点数${e.memo.trim() ? '；这段经历还写了经历备注（整段经历的口径）' : ''}">备注 ${memos}${e.memo.trim() ? ' + 经历' : ''}</span>` : ''}
       <span class="entry-date">${esc(dateText(e))}</span>
       <button class="btn mini" data-act="move" data-path="sections.${si}.entries" data-index="${ei}" data-delta="-1" ${ei === 0 ? 'disabled' : ''} title="上移">↑</button>
@@ -15837,9 +15957,31 @@ $('entryImportBody').addEventListener('click', (ev) => {
 
 function renderDocs() {
   const q = str(state.docsQuery).trim().toLowerCase();
+  const mode = state.docsView === 'matrix' ? 'matrix' : 'list';
+  if ($('docsViewSeg')) $('docsViewSeg').querySelectorAll('[data-docs-view]').forEach((b) => b.classList.toggle('on', b.dataset.docsView === mode));
+  if ($('docsSearch') && document.activeElement !== $('docsSearch')) $('docsSearch').value = state.docsQuery || '';
+  if (mode === 'matrix') {
+    const mx = buildVersionMatrix(state.library);
+    const rows = q ? mx.rows.filter((r) => `${r.org} ${r.role} ${r.secTitle}`.toLowerCase().includes(q)) : mx.rows;
+    state._docsMatrix = rows;
+    if (!rows.length) {
+      $('docsBody').innerHTML = '<div class="empty">没有匹配的经历条目。</div>';
+      return;
+    }
+    const ths = mx.docs.map((d) => `<th class="${d.active ? 'mx-cur' : ''}" title="${attr(d.name)}">${esc(trimText(d.name, 12))}${d.active ? '<div style="font-size:10px;font-weight:500">当前</div>' : ''}</th>`).join('');
+    const trs = rows.map((r, ri) => {
+      const tds = r.cells.map((c) => {
+        const lbl = c.status === 'shown' ? '✓ 显示' : c.status === 'hidden' ? '隐 隐藏' : '＋ 导入';
+        const tip = c.status === 'shown' ? '点击在此版本中隐藏该经历' : c.status === 'hidden' ? '点击在此版本中重新显示' : '点击将该经历（含要点与备注）复制导入此版本';
+        return `<td><button type="button" class="mx-cell ${c.status}" data-mx-row="${ri}" data-mx-doc="${attr(c.docId)}" title="${tip}">${lbl}</button></td>`;
+      }).join('');
+      return `<tr><td class="mx-exp"><b>${esc(r.org)}</b><small>${esc(r.secTitle)}${r.role ? ` · ${esc(r.role)}` : ''}${r.bulletsN ? ` · ${r.bulletsN} 条` : ''}</small></td>${tds}</tr>`;
+    }).join('');
+    $('docsBody').innerHTML = `<div class="mx-wrap"><table class="mx-tbl"><thead><tr><th class="mx-exp">经历（${rows.length} 段）</th>${ths}</tr></thead><tbody>${trs}</tbody></table></div><p class="hint">点击任意格即可在该版本中切换显隐，或把其他版本的经历一键导入；所有改动实时保存。</p>`;
+    return;
+  }
   const appsByDoc = new Map();
   (lib().apps || []).forEach((a) => { if (a.docId) appsByDoc.set(a.docId, (appsByDoc.get(a.docId) || 0) + 1); });
-  if ($('docsSearch') && document.activeElement !== $('docsSearch')) $('docsSearch').value = state.docsQuery || '';
   const list = state.library.docs.filter((d) => {
     if (!q) return true;
     const t = d.resume && d.resume.target ? `${d.resume.target.company} ${d.resume.target.role}` : '';
@@ -15868,6 +16010,14 @@ function renderDocs() {
   }).join('') : '<p class="hint">没有匹配的简历版本。</p>';
 }
 $('docsSearch').addEventListener('input', (ev) => { state.docsQuery = ev.target.value; renderDocs(); });
+if ($('docsViewSeg')) {
+  $('docsViewSeg').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-docs-view]');
+    if (!b) return;
+    state.docsView = b.dataset.docsView;
+    renderDocs();
+  });
+}
 
 function addDoc(name, resume, activate, keepId) {
   const doc = newDoc(uniqueName(state.library, name), resume);
@@ -15881,6 +16031,25 @@ function addDoc(name, resume, activate, keepId) {
 }
 
 $('docsBody').addEventListener('click', async (ev) => {
+  const mxBtn = ev.target.closest('[data-mx-row]');
+  if (mxBtn) {
+    if (refuseReadonly()) return;
+    const row = (state._docsMatrix || [])[Number(mxBtn.dataset.mxRow)];
+    const docId = mxBtn.dataset.mxDoc;
+    if (!row || !docId) return;
+    const res = toggleMatrixCell(state.library, row, docId);
+    if (res.action === 'none') return;
+    if (docId === state.library.activeId) changed(true);
+    else persist();
+    renderDocs();
+    const msg = res.action === 'copied'
+      ? `已将「${row.org}」导入「${res.docName}」（${res.secTitle}）`
+      : res.action === 'hidden'
+        ? `已在「${res.docName}」隐藏「${row.org}」`
+        : `已在「${res.docName}」重新显示「${row.org}」`;
+    toast(msg);
+    return;
+  }
   const b = ev.target.closest('[data-doc]');
   if (!b || b.disabled) return;
   const doc = state.library.docs.find((d) => d.id === b.dataset.id);
@@ -17223,7 +17392,8 @@ function cmdItems() {
     { cat: '文档', label: '立即保存一版带名称的里程碑快照', kw: 'snapshot milestone backup history 快照 里程碑 存档', run: () => commands.manualSnap() },
     { cat: '文档', label: '同步基本信息与证件照到全部简历版本', kw: 'sync profile photo multi docs 同步 基本信息 证件照 多版本', run: () => commands.syncProfileAll() },
     { cat: '文档', label: '运行 工作台健康与数据完整性自检', kw: 'diagnostics storage health audit 自检 诊断 存储', run: () => commands.diagnostics() },
-    { cat: '文档', label: '管理我的简历（切换 / 复制 / 新建）', kw: 'docs resume 简历 多版本', run: () => commands.docs() },
+    { cat: '文档', label: '管理我的简历（切换 / 复制 / 新建）', kw: 'docs resume 简历 多版本', run: () => { state.docsView = 'list'; commands.docs(); } },
+    { cat: '文档', label: '打开 多版本经历矩阵（跨版本一键开关或导入经历）', kw: 'matrix multi version experience 矩阵 经历 多版本', run: () => { state.docsView = 'matrix'; commands.docs(); } },
     { cat: '文档', label: '导入旧简历（Word / PDF / 文本）', kw: 'import docx pdf 导入', run: () => commands.importOpen() },
     { cat: '版式', label: '打开精细排版与正文墨色矩阵', kw: 'typo spacing margin ink 间距 字号 颜色', run: () => commands.typoModal() },
     { cat: '版式', label: '打开原创矢量图标库（:star: / :github:）', kw: 'icon svg 图标', run: () => commands.iconModal() },
@@ -18095,14 +18265,39 @@ function diffHtml(d) {
   return `<div class="diff-row"><div class="diff-where"><span class="pill tone-${tone}">${tag}</span>${esc(d.where)}</div><div class="diff-body">${body}</div></div>`;
 }
 
+function renderDiffBody() {
+  const list = state._diffList || [];
+  const filter = state._diffFilter || 'all';
+  if (!list.length) {
+    $('diffBody').innerHTML = '<div class="empty">两份打印出来的内容完全一致。</div>';
+    return;
+  }
+  const cnt = (t) => list.filter((x) => x.type === t).length;
+  const shown = filter === 'all' ? list : list.filter((x) => x.type === filter);
+  const pills = [
+    ['all', `全部 ${list.length}`],
+    ['added', `新增 ${cnt('added')}`],
+    ['changed', `修改 ${cnt('changed')}`],
+    ['removed', `删除 ${cnt('removed')}`],
+    ['note', `调整 ${cnt('note')}`],
+  ].filter(([k]) => k === 'all' || cnt(k) > 0)
+    .map(([k, lb]) => `<button type="button" class="lf-btn${filter === k ? ' on' : ''}" data-diff-filter="${k}">${lb}</button>`).join('');
+  $('diffBody').innerHTML = `<p class="hint" style="margin-top:0">共 ${list.length} 处不同（只比较打印可见内容，备注和隐藏经历内部改动不算；<del>红色</del>是旧版，<ins>绿色</ins>是新版）。</p><div class="diff-bar">${pills}</div>${shown.map(diffHtml).join('')}`;
+}
+
 function showDiff(a, b, labelA, labelB) {
-  const list = diffResumes(a, b);
+  state._diffList = diffResumes(a, b);
+  state._diffFilter = 'all';
   $('diffTitle').textContent = `${labelA} → ${labelB}`;
-  $('diffBody').innerHTML = list.length
-    ? `<p class="hint" style="margin-top:0">共 ${list.length} 处不同。只比较打印出来能看到的内容，备注和隐藏经历内部的改动不算。<del>红色</del>是旧的，<ins>绿色</ins>是新的。</p>${list.map(diffHtml).join('')}`
-    : '<div class="empty">两份打印出来的内容完全一致。</div>';
+  renderDiffBody();
   if (!$('diffDlg').open) $('diffDlg').showModal();
 }
+$('diffBody').addEventListener('click', (ev) => {
+  const f = ev.target.closest('[data-diff-filter]');
+  if (!f) return;
+  state._diffFilter = f.dataset.diffFilter;
+  renderDiffBody();
+});
 
 /* =================== 历史版本与最近删除 =================== */
 const histMark = {}; // docId → { at, text }：最近一次历史快照
@@ -18233,6 +18428,10 @@ $('histBody').addEventListener('click', async (ev) => {
     toast(state.saveFailed ? `「${activeDoc().name}」已打开，但本机空间满了没存进去；「最近删除」里那份先留着` : `已恢复「${activeDoc().name}」`);
   }
 });
+
+
+/* ===== ui-prep.js ===== */
+/* ui-prep.js — 面试准备、自我介绍、口述演练、练习卡、AI 教练、证据账本导入、行为面故事库与面完速记。依赖 app.js / ui-journey.js / journey.js。 */
 
 /* =================== 面试准备 =================== */
 function introRange(which) {

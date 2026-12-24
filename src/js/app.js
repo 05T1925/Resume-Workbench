@@ -170,11 +170,13 @@ function entryEditor(e, si, ei, count) {
   const open = state.openEntries.has(e.id);
   const name = e.role ? `${e.org || '未命名'} · ${e.role}` : (e.org || '未命名');
   const memos = e.bullets.filter((b) => b.memo.trim()).length;
+  const shownB = e.bullets.filter(shownItem).length;
   return `<div class="entry${e.hidden ? ' hidden-entry' : ''}${open ? ' open' : ''}">
     <div class="entry-head" data-act="toggle-open" data-id="${e.id}" data-anchor="${base}.org" tabindex="0" role="button" aria-expanded="${open ? 'true' : 'false'}" title="${open ? '收起' : '展开'}这段经历（Enter）">
       <span class="caret">${open ? '▾' : '▸'}</span>
       <span class="entry-name">${esc(name)}</span>
       ${e.hidden ? '<span class="tag">本份隐藏</span>' : ''}
+      ${e.bullets.length ? `<span class="tag" title="当前显示 / 全部要点数">${shownB === e.bullets.length ? `${shownB} 条` : `${shownB}/${e.bullets.length} 条`}</span>` : ''}
       ${memos || e.memo.trim() ? `<span class="tag" title="已写面试备注的要点数${e.memo.trim() ? '；这段经历还写了经历备注（整段经历的口径）' : ''}">备注 ${memos}${e.memo.trim() ? ' + 经历' : ''}</span>` : ''}
       <span class="entry-date">${esc(dateText(e))}</span>
       <button class="btn mini" data-act="move" data-path="sections.${si}.entries" data-index="${ei}" data-delta="-1" ${ei === 0 ? 'disabled' : ''} title="上移">↑</button>

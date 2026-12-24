@@ -98,9 +98,31 @@ $('entryImportBody').addEventListener('click', (ev) => {
 
 function renderDocs() {
   const q = str(state.docsQuery).trim().toLowerCase();
+  const mode = state.docsView === 'matrix' ? 'matrix' : 'list';
+  if ($('docsViewSeg')) $('docsViewSeg').querySelectorAll('[data-docs-view]').forEach((b) => b.classList.toggle('on', b.dataset.docsView === mode));
+  if ($('docsSearch') && document.activeElement !== $('docsSearch')) $('docsSearch').value = state.docsQuery || '';
+  if (mode === 'matrix') {
+    const mx = buildVersionMatrix(state.library);
+    const rows = q ? mx.rows.filter((r) => `${r.org} ${r.role} ${r.secTitle}`.toLowerCase().includes(q)) : mx.rows;
+    state._docsMatrix = rows;
+    if (!rows.length) {
+      $('docsBody').innerHTML = '<div class="empty">没有匹配的经历条目。</div>';
+      return;
+    }
+    const ths = mx.docs.map((d) => `<th class="${d.active ? 'mx-cur' : ''}" title="${attr(d.name)}">${esc(trimText(d.name, 12))}${d.active ? '<div style="font-size:10px;font-weight:500">当前</div>' : ''}</th>`).join('');
+    const trs = rows.map((r, ri) => {
+      const tds = r.cells.map((c) => {
+        const lbl = c.status === 'shown' ? '✓ 显示' : c.status === 'hidden' ? '隐 隐藏' : '＋ 导入';
+        const tip = c.status === 'shown' ? '点击在此版本中隐藏该经历' : c.status === 'hidden' ? '点击在此版本中重新显示' : '点击将该经历（含要点与备注）复制导入此版本';
+        return `<td><button type="button" class="mx-cell ${c.status}" data-mx-row="${ri}" data-mx-doc="${attr(c.docId)}" title="${tip}">${lbl}</button></td>`;
+      }).join('');
+      return `<tr><td class="mx-exp"><b>${esc(r.org)}</b><small>${esc(r.secTitle)}${r.role ? ` · ${esc(r.role)}` : ''}${r.bulletsN ? ` · ${r.bulletsN} 条` : ''}</small></td>${tds}</tr>`;
+    }).join('');
+    $('docsBody').innerHTML = `<div class="mx-wrap"><table class="mx-tbl"><thead><tr><th class="mx-exp">经历（${rows.length} 段）</th>${ths}</tr></thead><tbody>${trs}</tbody></table></div><p class="hint">点击任意格即可在该版本中切换显隐，或把其他版本的经历一键导入；所有改动实时保存。</p>`;
+    return;
+  }
   const appsByDoc = new Map();
   (lib().apps || []).forEach((a) => { if (a.docId) appsByDoc.set(a.docId, (appsByDoc.get(a.docId) || 0) + 1); });
-  if ($('docsSearch') && document.activeElement !== $('docsSearch')) $('docsSearch').value = state.docsQuery || '';
   const list = state.library.docs.filter((d) => {
     if (!q) return true;
     const t = d.resume && d.resume.target ? `${d.resume.target.company} ${d.resume.target.role}` : '';
@@ -129,6 +151,14 @@ function renderDocs() {
   }).join('') : '<p class="hint">没有匹配的简历版本。</p>';
 }
 $('docsSearch').addEventListener('input', (ev) => { state.docsQuery = ev.target.value; renderDocs(); });
+if ($('docsViewSeg')) {
+  $('docsViewSeg').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-docs-view]');
+    if (!b) return;
+    state.docsView = b.dataset.docsView;
+    renderDocs();
+  });
+}
 
 function addDoc(name, resume, activate, keepId) {
   const doc = newDoc(uniqueName(state.library, name), resume);
@@ -142,6 +172,25 @@ function addDoc(name, resume, activate, keepId) {
 }
 
 $('docsBody').addEventListener('click', async (ev) => {
+  const mxBtn = ev.target.closest('[data-mx-row]');
+  if (mxBtn) {
+    if (refuseReadonly()) return;
+    const row = (state._docsMatrix || [])[Number(mxBtn.dataset.mxRow)];
+    const docId = mxBtn.dataset.mxDoc;
+    if (!row || !docId) return;
+    const res = toggleMatrixCell(state.library, row, docId);
+    if (res.action === 'none') return;
+    if (docId === state.library.activeId) changed(true);
+    else persist();
+    renderDocs();
+    const msg = res.action === 'copied'
+      ? `已将「${row.org}」导入「${res.docName}」（${res.secTitle}）`
+      : res.action === 'hidden'
+        ? `已在「${res.docName}」隐藏「${row.org}」`
+        : `已在「${res.docName}」重新显示「${row.org}」`;
+    toast(msg);
+    return;
+  }
   const b = ev.target.closest('[data-doc]');
   if (!b || b.disabled) return;
   const doc = state.library.docs.find((d) => d.id === b.dataset.id);

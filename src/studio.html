@@ -329,9 +329,9 @@
     </div>
   </div>
 
-  <dialog id="docsDlg">
+  <dialog id="docsDlg" class="wide">
     <div class="dlg-head"><span class="grow">我的简历</span><button class="btn mini" data-cmd="syncProfileAll" title="把当前简历的联系方式与证件照一键同步到全部版本">同步基本信息</button><button class="btn mini primary" data-cmd="docCopyCurrent">复制当前这份</button><button class="btn mini" data-cmd="docNew" title="选一个和你最接近的骨架：技术岗、产品 / 运营、设计、社招、转行，或完全空白">新建简历</button><button class="btn mini" data-cmd="importOpen">导入旧简历</button><button class="btn mini" data-cmd="closeDlg">关闭</button></div>
-    <div class="dlg-body"><p class="hint" style="margin-top:0">建议按方向或公司各存一份：复制当前这份 → 改名 → 隐藏不相关经历、调整顺序和措辞，再对照 JD 检查。</p><input id="docsSearch" type="search" placeholder="筛选简历名称、目标公司或岗位…" autocomplete="off" style="width:100%;height:30px;padding:0 10px;margin:0 0 10px;border:1px solid var(--line);border-radius:8px;background:var(--subtle);color:var(--ink);font-size:12.5px"><div id="docsBody"></div></div>
+    <div class="dlg-body"><p class="hint" style="margin-top:0">按方向或公司各存一份简历；切到「经历矩阵」可在一张表里统一查看和开关每段经历在各个版本中的显示状态。</p><div class="docs-bar"><div class="app-seg" id="docsViewSeg" role="tablist" aria-label="简历库视图"><button type="button" class="on" data-docs-view="list">版本列表</button><button type="button" data-docs-view="matrix">经历矩阵</button></div><input id="docsSearch" type="search" placeholder="筛选简历名称、目标公司或经历…" autocomplete="off"></div><div id="docsBody"></div></div>
   </dialog>
 
   <dialog id="entryImportDlg" class="wide">

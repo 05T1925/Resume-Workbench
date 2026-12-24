@@ -1029,6 +1029,101 @@ function resolveUiTheme(prefs, resumeLayout, systemDark) {
   return { key, mode, isDark, railStyle, accent, vars };
 }
 
+function entryMatrixKey(e) {
+  const org = str(e && e.org).trim().toLowerCase();
+  const role = str(e && e.role).trim().toLowerCase();
+  return org ? `${org}|${role}` : str(e && e.id);
+}
+
+/**
+ * 构建「多版本经历矩阵」：按公司/项目名称归并全库唯一经历，展示每一段在各份简历中的状态（shown / hidden / missing）。
+ */
+function buildVersionMatrix(library) {
+  const docs = library && Array.isArray(library.docs) ? library.docs : [];
+  const rowMap = new Map();
+  const rows = [];
+  docs.forEach((d) => {
+    const secs = d && d.resume && Array.isArray(d.resume.sections) ? d.resume.sections : [];
+    secs.forEach((s, si) => {
+      if (!s || s.kind !== 'entries' || !Array.isArray(s.entries)) return;
+      s.entries.forEach((e, ei) => {
+        if (!e || !(e.org || e.role || (e.bullets && e.bullets.length))) return;
+        const key = entryMatrixKey(e);
+        if (!key) return;
+        let row = rowMap.get(key);
+        if (!row) {
+          row = {
+            key,
+            secTitle: s.title || '经历',
+            org: e.org || '未命名',
+            role: e.role || '',
+            bulletsN: Array.isArray(e.bullets) ? e.bullets.length : 0,
+            srcDocId: d.id,
+            srcSecIdx: si,
+            srcEntryIdx: ei,
+            byDoc: {},
+          };
+          rowMap.set(key, row);
+          rows.push(row);
+        }
+        if (!row.byDoc[d.id]) {
+          row.byDoc[d.id] = { status: e.hidden ? 'hidden' : 'shown', secIdx: si, entryIdx: ei };
+        }
+      });
+    });
+  });
+  return {
+    docs: docs.map((d) => ({ id: d.id, name: d.name, active: d.id === library.activeId })),
+    rows: rows.map((row) => ({
+      key: row.key,
+      secTitle: row.secTitle,
+      org: row.org,
+      role: row.role,
+      bulletsN: row.bulletsN,
+      srcDocId: row.srcDocId,
+      srcSecIdx: row.srcSecIdx,
+      srcEntryIdx: row.srcEntryIdx,
+      cells: docs.map((d) => Object.assign({ docId: d.id }, row.byDoc[d.id] || { status: 'missing', secIdx: -1, entryIdx: -1 })),
+    })),
+  };
+}
+
+/** 在多版本经历矩阵中切换某段经历在指定简历里的显隐，或从源简历完整复制导入（含要点与备注）。 */
+function toggleMatrixCell(library, row, targetDocId) {
+  const docs = library && Array.isArray(library.docs) ? library.docs : [];
+  const doc = docs.find((d) => d && d.id === targetDocId);
+  if (!doc || !doc.resume || !row) return { action: 'none' };
+  const cell = (row.cells || []).find((c) => c.docId === targetDocId);
+  const now = Date.now();
+  if (cell && cell.status !== 'missing') {
+    const sec = doc.resume.sections[cell.secIdx];
+    const entry = sec && sec.entries && sec.entries[cell.entryIdx];
+    if (!entry) return { action: 'none' };
+    entry.hidden = !entry.hidden;
+    doc.updatedAt = now;
+    doc.resume.updatedAt = now;
+    return { action: entry.hidden ? 'hidden' : 'shown', docName: doc.name };
+  }
+  const srcDoc = docs.find((d) => d && d.id === row.srcDocId);
+  const srcSec = srcDoc && srcDoc.resume && srcDoc.resume.sections[row.srcSecIdx];
+  const srcEntry = srcSec && srcSec.entries && srcSec.entries[row.srcEntryIdx];
+  if (!srcEntry) return { action: 'none' };
+  let dstSec = doc.resume.sections.find((s) => s.kind === 'entries' && s.title === row.secTitle);
+  if (!dstSec) dstSec = doc.resume.sections.find((s) => s.kind === 'entries');
+  if (!dstSec) {
+    dstSec = { id: uid('s'), kind: 'entries', title: row.secTitle || '经历', entries: [] };
+    doc.resume.sections.push(dstSec);
+  }
+  const copy = clone(srcEntry);
+  copy.id = uid('e');
+  copy.hidden = false;
+  copy.bullets = (copy.bullets || []).map((b) => Object.assign({}, b, { id: uid('b') }));
+  dstSec.entries.push(copy);
+  doc.updatedAt = now;
+  doc.resume.updatedAt = now;
+  return { action: 'copied', docName: doc.name, secTitle: dstSec.title };
+}
+
 function templateResume(key, profile, layout) {
   const t = RESUME_TEMPLATES[key];
   return normalize({
