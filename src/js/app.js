@@ -382,7 +382,7 @@ function renderFreeRightPane() {
     const editableText = origBlockText(r, origLoc);
     inspHtml = `<div class="fr-card">
       <div class="fr-sec-h"><span>原稿：${origBlockLabel(origLoc)}</span><div class="row"><button class="btn mini" type="button" data-free-op="resetOrig" ${Object.keys(tw).length ? '' : 'disabled'}>复原此块</button><button class="btn mini ghost" type="button" data-free-op="deselectOrig">取消选中</button></div></div>
-      <p class="hint" style="margin:0">修改内容同步回「表单 / Markdown」；拖左侧蓝色竖条移位置，拖右侧竖条改块宽。</p>
+      <p class="hint" style="margin:0">修改内容同步回「表单 / Markdown」；拖左侧高亮竖条移位置，拖右侧竖条改块宽。</p>
       ${editableText !== null ? `<label class="f">原稿文字（支持 **加粗** / ==高亮== / \`代码\`）<textarea data-orig-text="1" rows="3">${esc(editableText)}</textarea></label>` : ''}
       <div class="fr-xy-grid">
         <label>X 偏移<input type="number" min="-400" max="400" data-orig-prop="dx" value="${tw.dx || 0}"></label>
@@ -758,11 +758,16 @@ function replaceResume(text) {
   activeDoc().updatedAt = value.updatedAt;
   state.focusLoc = '';
   state.editLoc = '';
+  // 撤销 / 重做后清理可能已失效的选中引用，防止悬空句柄
+  const validIds = new Set(((value.layout && value.layout.freeItems) || []).map((x) => x.id));
+  [...state.freeSelected].forEach((id) => { if (!validIds.has(id)) state.freeSelected.delete(id); });
+  if (state.freeOrigLoc && !(value.layout && value.layout.blockTweaks && value.layout.blockTweaks[state.freeOrigLoc])) state.freeOrigLoc = '';
   // 基线必须和 recordHistory 用同一种格式（不含故事库），否则下一次撤销会把刚恢复的版本又压回栈里
   state.lastHistory = snapshotText(value);
   renderAll();
   persist();
   updateUndoButtons();
+  if ($('tailorDlg') && $('tailorDlg').open) renderTailorDlg();
 }
 
 function undo() {
@@ -842,12 +847,19 @@ function showBanner(text) {
   $('banner').classList.add('show');
 }
 
-/** 文件菜单里的存储用量与备份时间；空间用到七成、或一周没备份，给出提醒。 */
+/** 文件菜单里的存储用量、图片去重数与备份时间；空间用到七成、或一周没备份，给出提醒。 */
 function updateStoreHint() {
-  const used = storageUsage(STORE) / STORAGE_QUOTA_CHARS;
+  const bytes = storageUsage(STORE);
+  const used = bytes / STORAGE_QUOTA_CHARS;
+  const kb = Math.max(1, Math.round(bytes / 1024));
+  let assetsN = 0;
+  try {
+    const raw = STORE.getItem(LIB_KEY);
+    if (raw) { const p = JSON.parse(raw); if (p && p.assets) assetsN = Object.keys(p.assets).length; }
+  } catch (e) { /* ignore */ }
   const last = state.prefs.lastBackupAt;
   const days = last ? Math.floor((Date.now() - last) / 86400000) : null;
-  $('storeHint').textContent = `本机存储已用 ${Math.max(1, Math.round(used * 100))}% · 上次备份：${last ? (days ? `${days} 天前` : '今天') : '还没有'}`;
+  $('storeHint').textContent = `本机存储 ${kb} KB（${Math.max(1, Math.round(used * 100))}%）${assetsN ? ` · 去重图片 ${assetsN} 张` : ''} · 上次备份：${last ? (days ? `${days} 天前` : '今天') : '还没有'}`;
   // 认不出时留存的原始数据一直占着空间：有就在「文件」菜单里给出下载并清理的入口
   const corrupt = listCorrupt(STORE);
   $('corruptBtn').hidden = !corrupt.length;
@@ -4750,9 +4762,24 @@ async function copyAndTell(text, okMsg, source) {
 }
 
 /* =================== 多份简历 =================== */
+/** 若当前在 Markdown 模式且有未应用草稿，在切文档/保存/导出前自动安全同步，避免丢稿或导出旧版。 */
+async function ensureMdSynced(askUser) {
+  if (state.editorMode !== 'md' || state.mdDraft == null) return true;
+  if (state.mdDraft.trim() === resumeMarkdown(R()).trim()) return true;
+  if (askUser) {
+    const ok = await askConfirm('Markdown 草稿有未同步的改动，要先同步到当前简历再继续吗？（选取消将放弃未同步草稿）', '同步并继续');
+    if (!ok) { state.mdDraft = null; return true; }
+  }
+  return !!applyMarkdownEditor();
+}
+
 async function switchDoc(id) {
   if (id === state.library.activeId && activeDoc()) return;
-  if (activeDoc()) { persist(); await flushFile(); }
+  if (activeDoc()) {
+    if (!(await ensureMdSynced(true))) return;
+    persist();
+    await flushFile();
+  }
   state.library.activeId = id;
   state.openEntries = new Set();
   state.openMemos = new Set();
@@ -4841,10 +4868,18 @@ function renderDocs() {
     return `${d.name} ${t}`.toLowerCase().includes(q);
   });
   $('docsBody').innerHTML = list.length ? list.map((d) => {
-    const t = d.resume && d.resume.target ? [d.resume.target.company, d.resume.target.role].filter(Boolean).join(' · ') : '';
+    const res = d.resume || {};
+    const t = res.target ? [res.target.company, res.target.role].filter(Boolean).join(' · ') : '';
     const appN = appsByDoc.get(d.id) || 0;
+    const chars = resumeMetrics(res).totalChars;
+    const entryN = (res.sections || []).reduce((n, s) => n + (s.kind === 'entries' ? s.entries.filter((e) => !e.hidden).length : 0), 0);
+    const tplLbl = (TEMPLATES[res.layout && res.layout.template] || TEMPLATES.asu).label;
+    const hLbl = (HEADER_STYLES[resolveHeaderStyle(res.layout)] || HEADER_STYLES.standard).label;
     return `<div class="doc-row">
-    <span class="doc-name">${esc(d.name)}${d.id === state.library.activeId ? ' <span class="tag">当前</span>' : ''}${t ? ` <span class="tag" title="目标公司 / 岗位">${esc(trimText(t, 18))}</span>` : ''}${appN ? ` <span class="tag">投递 ${appN}</span>` : ''}</span>
+    <div class="doc-info">
+      <span class="doc-name">${esc(d.name)}${d.id === state.library.activeId ? ' <span class="tag">当前</span>' : ''}${t ? ` <span class="tag" title="目标公司 / 岗位">${esc(trimText(t, 18))}</span>` : ''}${appN ? ` <span class="tag">投递 ${appN}</span>` : ''}</span>
+      <span class="doc-meta">${chars} 字 · ${entryN} 段经历 · ${esc(tplLbl)} · ${esc(hLbl)}</span>
+    </div>
     <span class="doc-time">${fmtTime(d.updatedAt)}</span>
     <button class="btn mini" data-doc="open" data-id="${attr(d.id)}" ${d.id === state.library.activeId ? 'disabled' : ''}>打开</button>
     <button class="btn mini" data-doc="diff" data-id="${attr(d.id)}" ${d.id === state.library.activeId ? 'disabled' : ''} title="看这一份和当前这份打印出来有什么不同">对比</button>
@@ -5327,6 +5362,7 @@ function refuseReadonly() {
 
 async function save() {
   if (refuseReadonly()) return;
+  if (!(await ensureMdSynced(false))) return;
   persist();
   if (!state.fileHandle) return saveAs();
   try {
@@ -5432,6 +5468,7 @@ async function printBlockedHere() {
 
 async function exportPdf() {
   if (await printBlockedHere()) return;
+  if (!(await ensureMdSynced(false))) return;
   if (!reviewIssues().length) { printNow(); return; }
   renderReview(true);
   $('reviewDlg').showModal();
@@ -5807,6 +5844,29 @@ const commands = {
   redo,
   autofit: autoFit,
   quickTailor: () => { renderTailorDlg(); if (!$('tailorDlg').open) $('tailorDlg').showModal(); },
+  polishText: () => {
+    if (refuseReadonly()) return;
+    const r = R();
+    const cleaned = polishResumeText(r);
+    let lintFixed = 0;
+    for (let pass = 0; pass < 3; pass += 1) {
+      const issues = lintResume(r, { fill: state.fill, mask: state.mask, geom: state.geom }).filter((i) => i.fix);
+      const touched = new Set();
+      let step = 0;
+      issues.forEach((it) => {
+        if (touched.has(it.fix.loc) || getPath(r, it.fix.loc) !== it.fix.before) return;
+        setPath(r, it.fix.loc, it.fix.after);
+        touched.add(it.fix.loc);
+        step += 1;
+        lintFixed += 1;
+      });
+      if (!step) break;
+    }
+    const total = cleaned + lintFixed;
+    if (!total) { toast('正文排版已经很规整，无需清洗'); return; }
+    changed(true);
+    toast(`已清洗 ${total} 处标点/空格/格式瑕疵（未改动任何数字与事实，Ctrl+Z 可撤销）`, { label: '撤销', run: () => commands.undo() });
+  },
   mask: () => { state.mask = !state.mask; savePrefs(); syncToolbar(); schedulePreview(); toast(state.mask ? '已脱敏：预览和导出隐去姓名、电话、邮箱、照片、主页' : '已关闭脱敏'); },
   // HR 视角：预览里没加粗的正文淡掉（只改屏幕显示，打印、导出不受影响）
   skim: () => {
@@ -5940,8 +6000,8 @@ function cmdItems() {
     { cat: '版式', label: '切换页头居中 / 靠左对齐', kw: 'align center header 对齐 居中', run: () => commands.toggleHeaderAlign() },
     { cat: '版式', label: '切换正文两端对齐', kw: 'justify 两端 对齐', run: () => commands.toggleJustify() },
     { cat: '版式', label: '自定义 CSS（高级样式微调）', kw: 'css style 自定义', run: () => commands.customCss() },
-    { cat: '编辑', label: '切换 表单编辑 / Markdown 直编', kw: 'markdown md form 模式', run: () => { state.editorMode = state.editorMode === 'md' ? 'form' : 'md'; state.mdDraft = state.editorMode === 'md' ? resumeMarkdown(R()) : null; renderEditor(); } },
-    { cat: '编辑', label: '一键修复全部机械格式问题', kw: 'fix lint format 格式 批量 修复', run: () => batchFixLint() },
+    { cat: '编辑', label: '切换 表单编辑 / Markdown 直编', kw: 'markdown md form 模式', run: async () => { if (!(await ensureMdSynced(true))) return; state.editorMode = state.editorMode === 'md' ? 'form' : 'md'; state.mdDraft = state.editorMode === 'md' ? resumeMarkdown(R()) : null; renderEditor(); syncToolbar(); } },
+    { cat: '编辑', label: '一键全文排版清洗（标点空格 / 箭头 / 机械格式）', kw: 'polish clean fix lint format 清洗 标点 空格 格式', run: () => commands.polishText() },
     { cat: '编辑', label: '在简历与备注中查找', kw: 'find search 查找 搜索', kbd: 'Ctrl+F', run: () => commands.find() },
     { cat: '视图', label: '切换 专注模式（隐藏右侧助手栏）', kw: 'zen focus 专注 全屏', run: () => commands.toggleZen() },
     { cat: '视图', label: '切换 浅色 / 深色界面主题', kw: 'dark light theme 深色 暗色 浅色', run: () => commands.toggleTheme() },
@@ -5967,7 +6027,7 @@ function cmdItems() {
     { cat: '版式', label: '切换 中文 / EN 双语简历排版模式', kw: 'lang english zh en 英文 双语', run: () => commands.toggleLang() },
     { cat: '视图', label: '显示 / 隐藏打印页边距安全线', kw: 'safe margin guide 安全线 页边距', run: () => { state.safeGuide = !state.safeGuide; syncToolbar(); applySafeGuide(); } },
     { cat: '版式', label: '将当前版式保存为「我的样式预设」', kw: 'preset save style 样式 预设', run: () => commands.saveStylePreset() },
-    { cat: '编辑', label: '切换到 版面微调模式（直接拖动原稿段落 / 纸张规格）', kw: 'free canvas layout 微调 自由 画布 拖动', run: () => { state.editorMode = state.editorMode === 'free' ? 'form' : 'free'; state.mdDraft = null; renderEditor(); syncToolbar(); } },
+    { cat: '编辑', label: '切换到 版面微调模式（直接拖动原稿段落 / 纸张规格）', kw: 'free canvas layout 微调 拖动', run: async () => { if (!(await ensureMdSynced(true))) return; state.editorMode = state.editorMode === 'free' ? 'form' : 'free'; state.mdDraft = null; renderEditor(); syncToolbar(); } },
     { cat: '视图', label: '收起 / 展开左侧编辑区', kw: 'collapse editor sidebar 折叠 编辑区', run: () => commands.toggleEditor() },
     { cat: '视图', label: '查看 评分迭代趋势与成就勋章墙', kw: 'trend medal insights 趋势 勋章', run: () => commands.insights() },
     { cat: '导出', label: '导出 高清 PNG 图片（2x DPI）', kw: 'png image 图片 导出', run: () => commands.exportPng() },
@@ -6164,7 +6224,7 @@ $('iconDlgGrid').addEventListener('click', async (ev) => {
   if (!b) return;
   const k = b.dataset.pickIcon;
   $('iconDlg').close();
-  if (state.editorMode === 'free') { addFreeItem('icon', k); toast(`已添加「${INLINE_ICONS[k].label}」图标到自由画布`); return; }
+  if (state.editorMode === 'free') { addFreeItem('icon', k); toast(`已添加「${INLINE_ICONS[k].label}」图标到纸面`); return; }
   const token = `:${k}: `;
   const ta = state.lastFocusedPath ? editorEl.querySelector(`[data-path="${state.lastFocusedPath}"]`) : null;
   if (ta && !refuseReadonly()) {

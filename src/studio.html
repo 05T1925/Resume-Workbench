@@ -636,8 +636,10 @@
   .dlg-head .grow { flex: 1; }
   .dlg-body { max-height: 66vh; overflow: auto; padding: 14px 18px 18px; }
   .dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--sidebar); border-radius: 0 0 14px 14px; }
-  .doc-row { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-  .doc-name { flex: 1; min-width: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .doc-row { display: flex; align-items: center; gap: 6px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .doc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .doc-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .doc-meta { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .doc-time { color: var(--muted); font-size: 12px; white-space: nowrap; }
   .help li { margin: 5px 0; }
   .help h4 { margin: 14px 0 2px; color: var(--blue); font-size: 13px; }
@@ -1147,6 +1149,7 @@
               <label class="chk" style="margin:6px 0 4px" title="页头文字比照片矮时，下面正文自动排到照片旁边不留空"><input type="checkbox" id="photoWrapMenu" checked>正文绕开照片</label>
               <label class="chk" style="margin:2px 0 4px" title="在预览屏幕上画出页边距虚线框（打印与导出不带）"><input type="checkbox" id="safeGuideChk">显示页边距安全线</label>
               <label class="chk" style="margin:2px 0 6px" title="仅在表单模式下生效：左边滚到哪一段，中间预览跟着滚；版面微调下左右独立滚动"><input type="checkbox" id="syncScroll" checked>左右联动滚动（表单）</label>
+              <button class="btn mini" type="button" data-cmd="polishText" style="width:100%;justify-content:center;margin-bottom:5px" title="一键清理全角标点多余空格、汉字间误敲空格与 ASCII 箭头，不改数字和事实（Ctrl+Z 可撤销）">一键全文排版清洗</button>
               <button class="btn mini" type="button" data-cmd="customCss" id="customCssBtn" style="width:100%;justify-content:center">高级：自定义 CSS…</button>
             </div>
           </span>
@@ -1166,7 +1169,7 @@
         <div class="canvas-meta"><span class="page-pill" id="pageBadge"><b>第 1 页</b> · A4 分页</span><span class="canvas-tip" id="canvasTip">提示：单击跳到对应格 · 双击纸面文字可直接就地修改</span></div>
         <div class="preview-scale" id="previewScale"><iframe id="preview" title="简历预览"></iframe></div>
       </div>
-      <div class="free-canvas-bar" id="freeCanvasBar" role="toolbar" aria-label="自由画布悬浮控制条">
+      <div class="free-canvas-bar" id="freeCanvasBar" role="toolbar" aria-label="版面微调悬浮控制条">
         <div class="fcb-seg" role="group" aria-label="画布工具">
           <button type="button" id="ftSelect" class="on" data-ft-tool="select" title="指针与框选 (V)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-7 1.8L9 21z"/></svg>指针</button>
           <button type="button" id="ftPen" data-ft-tool="pen" title="手绘矢量线 / 签名 (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>手绘</button>
@@ -1270,7 +1273,7 @@
   <dialog id="iconDlg">
     <div class="dlg-head"><span class="grow">原创矢量图标库（点击复制或插入到当前光标）</span><button class="btn mini" data-cmd="closeTop">关闭</button></div>
     <div class="dlg-body">
-      <p class="hint" style="margin-top:0">零外链纯 SVG 图标：在要点或技能行里输入如 <code>:star:</code>、<code>:github:</code>、<code>:bolt:</code> 即可在纸面渲染图标（纯文本与 ATS 解析自动忽略，不污染提取）。在「自由画布」模式中也可直接拖放到纸面任意位置。</p>
+      <p class="hint" style="margin-top:0">零外链纯 SVG 图标：在要点或技能行里输入如 <code>:star:</code>、<code>:github:</code>、<code>:bolt:</code> 即可在纸面渲染图标（纯文本与 ATS 解析自动忽略，不污染提取）。在「版面微调」模式中也可按需放置在纸面任意位置。</p>
       <div class="icon-grid" id="iconDlgGrid" style="margin-top:10px"></div>
     </div>
   </dialog>

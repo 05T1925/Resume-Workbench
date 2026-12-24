@@ -636,8 +636,10 @@
   .dlg-head .grow { flex: 1; }
   .dlg-body { max-height: 66vh; overflow: auto; padding: 14px 18px 18px; }
   .dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--sidebar); border-radius: 0 0 14px 14px; }
-  .doc-row { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-  .doc-name { flex: 1; min-width: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .doc-row { display: flex; align-items: center; gap: 6px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .doc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .doc-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .doc-meta { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .doc-time { color: var(--muted); font-size: 12px; white-space: nowrap; }
   .help li { margin: 5px 0; }
   .help h4 { margin: 14px 0 2px; color: var(--blue); font-size: 13px; }
@@ -1147,6 +1149,7 @@
               <label class="chk" style="margin:6px 0 4px" title="页头文字比照片矮时，下面正文自动排到照片旁边不留空"><input type="checkbox" id="photoWrapMenu" checked>正文绕开照片</label>
               <label class="chk" style="margin:2px 0 4px" title="在预览屏幕上画出页边距虚线框（打印与导出不带）"><input type="checkbox" id="safeGuideChk">显示页边距安全线</label>
               <label class="chk" style="margin:2px 0 6px" title="仅在表单模式下生效：左边滚到哪一段，中间预览跟着滚；版面微调下左右独立滚动"><input type="checkbox" id="syncScroll" checked>左右联动滚动（表单）</label>
+              <button class="btn mini" type="button" data-cmd="polishText" style="width:100%;justify-content:center;margin-bottom:5px" title="一键清理全角标点多余空格、汉字间误敲空格与 ASCII 箭头，不改数字和事实（Ctrl+Z 可撤销）">一键全文排版清洗</button>
               <button class="btn mini" type="button" data-cmd="customCss" id="customCssBtn" style="width:100%;justify-content:center">高级：自定义 CSS…</button>
             </div>
           </span>
@@ -1166,7 +1169,7 @@
         <div class="canvas-meta"><span class="page-pill" id="pageBadge"><b>第 1 页</b> · A4 分页</span><span class="canvas-tip" id="canvasTip">提示：单击跳到对应格 · 双击纸面文字可直接就地修改</span></div>
         <div class="preview-scale" id="previewScale"><iframe id="preview" title="简历预览"></iframe></div>
       </div>
-      <div class="free-canvas-bar" id="freeCanvasBar" role="toolbar" aria-label="自由画布悬浮控制条">
+      <div class="free-canvas-bar" id="freeCanvasBar" role="toolbar" aria-label="版面微调悬浮控制条">
         <div class="fcb-seg" role="group" aria-label="画布工具">
           <button type="button" id="ftSelect" class="on" data-ft-tool="select" title="指针与框选 (V)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-7 1.8L9 21z"/></svg>指针</button>
           <button type="button" id="ftPen" data-ft-tool="pen" title="手绘矢量线 / 签名 (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>手绘</button>
@@ -1270,7 +1273,7 @@
   <dialog id="iconDlg">
     <div class="dlg-head"><span class="grow">原创矢量图标库（点击复制或插入到当前光标）</span><button class="btn mini" data-cmd="closeTop">关闭</button></div>
     <div class="dlg-body">
-      <p class="hint" style="margin-top:0">零外链纯 SVG 图标：在要点或技能行里输入如 <code>:star:</code>、<code>:github:</code>、<code>:bolt:</code> 即可在纸面渲染图标（纯文本与 ATS 解析自动忽略，不污染提取）。在「自由画布」模式中也可直接拖放到纸面任意位置。</p>
+      <p class="hint" style="margin-top:0">零外链纯 SVG 图标：在要点或技能行里输入如 <code>:star:</code>、<code>:github:</code>、<code>:bolt:</code> 即可在纸面渲染图标（纯文本与 ATS 解析自动忽略，不污染提取）。在「版面微调」模式中也可按需放置在纸面任意位置。</p>
       <div class="icon-grid" id="iconDlgGrid" style="margin-top:10px"></div>
     </div>
   </dialog>
@@ -2408,6 +2411,54 @@ function auditFreeCanvas(layout) {
   return { outOfBounds, coveringText, bounds: { left: mx, top: mt, right: pw - mx, bottom: ph - mb, pw, ph } };
 }
 
+/** 安全清洗单行简历文本中的机械排版瑕疵（保留网址、行内代码与全部数字事实不变）。 */
+function polishTextLine(raw) {
+  const s = str(raw);
+  if (!s.trim()) return s.trim();
+  const kept = [];
+  const hold = (m) => { const idx = kept.push(m) - 1; return `\uE000${idx}\uE001`; };
+  let t = s.replace(/`[^`]+`|https?:\/\/[^\s)）\]】]+/g, hold);
+  t = t.replace(/\u00A0/g, ' ').replace(/[ \t]{2,}/g, ' ').trim();
+  // 全角中文标点两侧多余空格
+  t = t.replace(/\s+([，。；：、！？）】》」])/g, '$1').replace(/([，。；：、！？（【《「])\s+/g, '$1');
+  // 两个汉字之间的误敲空格（可能连续出现）
+  let prev;
+  do { prev = t; t = t.replace(/([\u4e00-\u9fa5])[ \t]+([\u4e00-\u9fa5])/g, '$1$2'); } while (t !== prev);
+  // ASCII 箭头规范为 →
+  t = t.replace(/\s*--?>\s*/g, ' → ');
+  t = t.replace(/\uE000(\d+)\uE001/g, (_, i) => kept[Number(i)]);
+  return t.trim();
+}
+
+/** 一键清洗整份简历的机械排版瑕疵（不改事实、数字与面试备注），返回清洗的字段数。 */
+function polishResumeText(r) {
+  let count = 0;
+  const cleanField = (obj, k, isLabel) => {
+    if (!obj || typeof obj[k] !== 'string') return;
+    const before = obj[k];
+    let after = polishTextLine(before);
+    if (isLabel) after = after.replace(/[：:]\s*$/, '').trim();
+    if (after !== before) { obj[k] = after; count += 1; }
+  };
+  cleanField(r.profile, 'identity', false);
+  cleanField(r.profile, 'focus', false);
+  (r.sections || []).forEach((s) => {
+    cleanField(s, 'title', true);
+    if (s.kind === 'lines') {
+      (s.lines || []).forEach((it) => { cleanField(it, 'label', true); cleanField(it, 'text', false); });
+    } else {
+      (s.entries || []).forEach((e) => {
+        cleanField(e, 'org', false);
+        cleanField(e, 'role', false);
+        cleanField(e, 'subtitle', false);
+        cleanField(e, 'note', false);
+        (e.bullets || []).forEach((b) => { cleanField(b, 'label', true); cleanField(b, 'text', false); });
+      });
+    }
+  });
+  return count;
+}
+
 function templateResume(key, profile, layout) {
   const t = RESUME_TEMPLATES[key];
   return normalize({
@@ -2844,36 +2895,36 @@ ${typoCss}
   body.dragging-order, body.dragging-order * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
   /* 手机上长按要点是拖动排序：别弹选字 / 复制菜单 */
   li[data-loc], .skills-line[data-loc], .company[data-loc], .section-title[data-loc] { -webkit-touch-callout: none; }
-  .drop-line { position: absolute; height: 0; border-top: 3px solid #2458b8; border-radius: 2px; pointer-events: none; z-index: 5; box-shadow: 0 0 0 2px rgba(36, 88, 184, .18); }
+  .drop-line { position: absolute; height: 0; border-top: 3px solid #1f6b5c; border-radius: 2px; pointer-events: none; z-index: 5; box-shadow: 0 0 0 2px rgba(31, 107, 92, .18); }
   /* 预览里照片可以拖：停上去显示虚线框和左下角的大小手柄 */
   .profile-photo-slot[data-loc] { cursor: move; overflow: visible; touch-action: none; }
-  .profile-photo-slot[data-loc]:hover, .profile-photo-slot.dragging { outline: 1.5px dashed rgba(36, 88, 184, .8); outline-offset: 2px; box-shadow: none !important; }
-  .photo-grip { display: none; position: absolute; left: -6px; bottom: -6px; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 3px; background: #2458b8; box-shadow: 0 0 0 1px rgba(36, 88, 184, .5); cursor: nesw-resize; }
+  .profile-photo-slot[data-loc]:hover, .profile-photo-slot.dragging { outline: 1.5px dashed rgba(31, 107, 92, .82); outline-offset: 2px; box-shadow: none !important; }
+  .photo-grip { display: none; position: absolute; left: -6px; bottom: -6px; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 3px; background: #1f6b5c; box-shadow: 0 0 0 1px rgba(31, 107, 92, .5); cursor: nesw-resize; }
   .profile-photo-slot[data-loc]:hover .photo-grip, .profile-photo-slot.dragging .photo-grip { display: block; }
-  .photo-tip { position: absolute; left: 50%; top: 100%; margin-top: 6px; transform: translateX(-50%); padding: 2px 6px; border-radius: 4px; background: rgba(31, 41, 55, .88); color: #fff; font: 11px/1.4 "Microsoft YaHei", sans-serif; white-space: nowrap; pointer-events: none; }
-  /* 自由画布模式：网格底纹、原稿块选中拖动与 8 点缩放 + 旋转 */
-  body.free-mode .sheet.free-grid { background-image: linear-gradient(to right, rgba(36, 88, 184, .09) 1px, transparent 1px), linear-gradient(to bottom, rgba(36, 88, 184, .09) 1px, transparent 1px); background-size: 16px 16px; }
-  body.free-mode [data-loc]:not(.profile-photo-slot):hover { outline: 1px dashed rgba(36, 88, 184, .6); outline-offset: 2px; cursor: grab; }
-  body.free-mode [data-loc].fl-orig-sel { outline: 1.5px solid #2458b8 !important; outline-offset: 2px; position: relative !important; z-index: 9 !important; box-shadow: none !important; }
-  .fl-orig-rail { position: absolute; left: -11px; top: -2px; bottom: -2px; width: 6px; border-radius: 3px; background: #2458b8; cursor: grab; z-index: 26; opacity: .88; box-shadow: 0 1px 4px rgba(36, 88, 184, .32); }
+  .photo-tip { position: absolute; left: 50%; top: 100%; margin-top: 6px; transform: translateX(-50%); padding: 2px 6px; border-radius: 4px; background: rgba(22, 56, 50, .92); color: #fff; font: 11px/1.4 "Microsoft YaHei", sans-serif; white-space: nowrap; pointer-events: none; }
+  /* 版面微调模式：辅助网格、原稿块选中拖动与 8 点缩放 + 旋转 */
+  body.free-mode .sheet.free-grid { background-image: linear-gradient(to right, rgba(31, 107, 92, .085) 1px, transparent 1px), linear-gradient(to bottom, rgba(31, 107, 92, .085) 1px, transparent 1px); background-size: 16px 16px; }
+  body.free-mode [data-loc]:not(.profile-photo-slot):hover { outline: 1px dashed rgba(31, 107, 92, .62); outline-offset: 2px; cursor: grab; }
+  body.free-mode [data-loc].fl-orig-sel { outline: 1.5px solid #1f6b5c !important; outline-offset: 2px; position: relative !important; z-index: 9 !important; box-shadow: none !important; }
+  .fl-orig-rail { position: absolute; left: -11px; top: -2px; bottom: -2px; width: 6px; border-radius: 3px; background: #1f6b5c; cursor: grab; z-index: 26; opacity: .88; box-shadow: 0 1px 4px rgba(31, 107, 92, .32); }
   .fl-orig-rail:hover { opacity: 1; width: 7px; }
   .fl-orig-rail:active { cursor: grabbing; }
-  .fl-orig-tip { position: absolute; left: 0; bottom: -22px; padding: 1px 6px; border-radius: 4px; background: rgba(15, 23, 42, .88); color: #fff; font: 600 10.5px/16px Consolas, monospace; white-space: nowrap; pointer-events: none; z-index: 28; }
-  .fl-orig-rw { position: absolute; right: -6px; top: 50%; transform: translateY(-50%); width: 8px; height: 22px; border: 2px solid #fff; border-radius: 4px; background: #2458b8; box-shadow: 0 0 0 1px rgba(36, 88, 184, .55); cursor: ew-resize; z-index: 26; }
+  .fl-orig-tip { position: absolute; left: 0; bottom: -22px; padding: 1px 6px; border-radius: 4px; background: rgba(22, 56, 50, .92); color: #fff; font: 600 10.5px/16px Consolas, monospace; white-space: nowrap; pointer-events: none; z-index: 28; }
+  .fl-orig-rw { position: absolute; right: -6px; top: 50%; transform: translateY(-50%); width: 8px; height: 22px; border: 2px solid #fff; border-radius: 4px; background: #1f6b5c; box-shadow: 0 0 0 1px rgba(31, 107, 92, .55); cursor: ew-resize; z-index: 26; }
   body.free-mode .fl-item { pointer-events: auto; cursor: move; user-select: none; }
-  body.free-mode .fl-item:hover { outline: 1.5px dashed rgba(36, 88, 184, .75); outline-offset: 2px; }
-  body.free-mode .fl-item.fl-sel { outline: 2px solid #2458b8; outline-offset: 2px; z-index: 10; }
+  body.free-mode .fl-item:hover { outline: 1.5px dashed rgba(31, 107, 92, .75); outline-offset: 2px; }
+  body.free-mode .fl-item.fl-sel { outline: 2px solid #1f6b5c; outline-offset: 2px; z-index: 10; }
   body.free-mode .fl-item.fl-grouped { outline-style: dashed; }
   body.free-mode .fl-item.fl-locked { cursor: default; }
   body.free-mode.tool-pen, body.free-mode.tool-pen * { cursor: crosshair !important; }
   body.free-mode.tool-pan, body.free-mode.tool-pan * { cursor: grab !important; }
   body.free-mode.tool-pan:active, body.free-mode.tool-pan:active * { cursor: grabbing !important; }
-  .fl-marquee { position: absolute; border: 1.5px solid #2458b8; background: rgba(36, 88, 184, .12); pointer-events: none; z-index: 20; }
-  .fl-guide { position: absolute; pointer-events: none; z-index: 21; background: #e11d48; }
+  .fl-marquee { position: absolute; border: 1.5px solid #1f6b5c; background: rgba(31, 107, 92, .12); pointer-events: none; z-index: 20; }
+  .fl-guide { position: absolute; pointer-events: none; z-index: 21; background: #d9483b; }
   .fl-guide.v { width: 1px; top: 0; bottom: 0; }
   .fl-guide.h { height: 1px; left: 0; right: 0; }
   .fl-pen-preview { position: absolute; inset: 0; pointer-events: none; z-index: 22; }
-  .fl-h { display: none; position: absolute; width: 8px; height: 8px; border: 1.5px solid #2458b8; border-radius: 2px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .25); z-index: 24; }
+  .fl-h { display: none; position: absolute; width: 8px; height: 8px; border: 1.5px solid #1f6b5c; border-radius: 2px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .25); z-index: 24; }
   .fl-h.nw { left: -5px; top: -5px; cursor: nwse-resize; }
   .fl-h.n { left: 50%; top: -5px; transform: translateX(-50%); cursor: ns-resize; }
   .fl-h.ne { right: -5px; top: -5px; cursor: nesw-resize; }
@@ -2882,14 +2933,14 @@ ${typoCss}
   .fl-h.s { left: 50%; bottom: -5px; transform: translateX(-50%); cursor: ns-resize; }
   .fl-h.sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
   .fl-h.w { left: -5px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
-  .fl-rot { display: none; position: absolute; left: 50%; top: -22px; transform: translateX(-50%); width: 11px; height: 11px; border: 2px solid #2458b8; border-radius: 50%; background: #fff; cursor: grab; z-index: 24; box-shadow: 0 1px 3px rgba(15, 23, 42, .25); }
-  .fl-rot::after { content: ""; position: absolute; left: 50%; top: 9px; width: 1.5px; height: 11px; background: #2458b8; transform: translateX(-50%); pointer-events: none; }
+  .fl-rot { display: none; position: absolute; left: 50%; top: -22px; transform: translateX(-50%); width: 11px; height: 11px; border: 2px solid #1f6b5c; border-radius: 50%; background: #fff; cursor: grab; z-index: 24; box-shadow: 0 1px 3px rgba(15, 23, 42, .25); }
+  .fl-rot::after { content: ""; position: absolute; left: 50%; top: 9px; width: 1.5px; height: 11px; background: #1f6b5c; transform: translateX(-50%); pointer-events: none; }
   body.free-mode .fl-item.fl-sel > .fl-h, body.free-mode .fl-item.fl-sel > .fl-rot { display: block; }
   /* 纸面双击就地编辑状态 + 页边距安全线（仅屏幕） */
-  .pf-inline-edit { outline: 2px solid #2458b8 !important; background: #fff !important; border-radius: 3px; cursor: text !important; box-shadow: 0 0 0 4px rgba(36, 88, 184, .18) !important; }
-  body.pf-safe-guide .sheet::after { content: ""; position: absolute; top: ${pg.t}mm; right: ${pg.x}mm; bottom: ${pg.b}mm; left: ${pg.x}mm; border: 1px dashed rgba(36, 88, 184, .38); pointer-events: none; z-index: 7; }
+  .pf-inline-edit { outline: 2px solid #1f6b5c !important; background: #fff !important; border-radius: 3px; cursor: text !important; box-shadow: 0 0 0 4px rgba(31, 107, 92, .18) !important; }
+  body.pf-safe-guide .sheet::after { content: ""; position: absolute; top: ${pg.t}mm; right: ${pg.x}mm; bottom: ${pg.b}mm; left: ${pg.x}mm; border: 1px dashed rgba(31, 107, 92, .42); pointer-events: none; z-index: 7; }
 }
-@media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin, .fl-h, .fl-rot, .fl-orig-rail, .fl-orig-tip, .fl-orig-rw, .fl-lock-dot, .fl-marquee, .fl-guide, .fl-pen-preview { display: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
+@media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin, .fl-h, .fl-rot, .fl-orig-rail, .fl-orig-tip, .fl-orig-rw, .fl-lock-dot, .fl-marquee, .fl-guide, .fl-pen-preview { display: none !important; } body.free-mode .sheet.free-grid { background-image: none !important; } body.pf-safe-guide .sheet::after { display: none !important; } .fl-orig-sel, .fl-sel, .pf-inline-edit, [data-loc]:hover { outline: none !important; box-shadow: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
 }
 
 /** 完整 HTML 文档：预览 iframe 与“导出 HTML”共用。 */
@@ -10207,8 +10258,8 @@ const HISTORY_KEEP = 40;
 const LIB_VERSION = 1;
 const TRASH_KEEP = 20;
 
-/* ---------- 图片去重：同一张照片 / 图标在多份简历和快照里只存一份 ---------- */
-const IMAGE_KEYS = new Set(['photo', 'logoData']);
+/* ---------- 图片去重：同一张照片 / 图标 / 画布插图在多份简历和快照里只存一份 ---------- */
+const IMAGE_KEYS = new Set(['photo', 'logoData', 'imgData']);
 
 /** 序列化简历库：图片换成 asset:键，图片本体放进 assets。内存里的数据不变。 */
 function packLibrary(library) {
@@ -10235,6 +10286,10 @@ function unpackLibrary(text) {
     (Array.isArray(r.sections) ? r.sections : []).forEach((s) => (s && Array.isArray(s.entries) ? s.entries : []).forEach((e) => {
       if (e && typeof e.logoData === 'string' && e.logoData.startsWith('asset:')) e.logoData = assets[e.logoData.slice(6)] || '';
     }));
+    const fl = r.layout && Array.isArray(r.layout.freeItems) ? r.layout.freeItems : [];
+    fl.forEach((it) => {
+      if (it && typeof it.imgData === 'string' && it.imgData.startsWith('asset:')) it.imgData = assets[it.imgData.slice(6)] || '';
+    });
   };
   (Array.isArray(raw.lib.docs) ? raw.lib.docs : []).forEach((d) => fix(d && d.resume));
   if (raw.lib.snaps && typeof raw.lib.snaps === 'object') Object.values(raw.lib.snaps).forEach(fix);
@@ -10980,7 +11035,7 @@ function renderFreeRightPane() {
     const editableText = origBlockText(r, origLoc);
     inspHtml = `<div class="fr-card">
       <div class="fr-sec-h"><span>原稿：${origBlockLabel(origLoc)}</span><div class="row"><button class="btn mini" type="button" data-free-op="resetOrig" ${Object.keys(tw).length ? '' : 'disabled'}>复原此块</button><button class="btn mini ghost" type="button" data-free-op="deselectOrig">取消选中</button></div></div>
-      <p class="hint" style="margin:0">修改内容同步回「表单 / Markdown」；拖左侧蓝色竖条移位置，拖右侧竖条改块宽。</p>
+      <p class="hint" style="margin:0">修改内容同步回「表单 / Markdown」；拖左侧高亮竖条移位置，拖右侧竖条改块宽。</p>
       ${editableText !== null ? `<label class="f">原稿文字（支持 **加粗** / ==高亮== / \`代码\`）<textarea data-orig-text="1" rows="3">${esc(editableText)}</textarea></label>` : ''}
       <div class="fr-xy-grid">
         <label>X 偏移<input type="number" min="-400" max="400" data-orig-prop="dx" value="${tw.dx || 0}"></label>
@@ -11356,11 +11411,16 @@ function replaceResume(text) {
   activeDoc().updatedAt = value.updatedAt;
   state.focusLoc = '';
   state.editLoc = '';
+  // 撤销 / 重做后清理可能已失效的选中引用，防止悬空句柄
+  const validIds = new Set(((value.layout && value.layout.freeItems) || []).map((x) => x.id));
+  [...state.freeSelected].forEach((id) => { if (!validIds.has(id)) state.freeSelected.delete(id); });
+  if (state.freeOrigLoc && !(value.layout && value.layout.blockTweaks && value.layout.blockTweaks[state.freeOrigLoc])) state.freeOrigLoc = '';
   // 基线必须和 recordHistory 用同一种格式（不含故事库），否则下一次撤销会把刚恢复的版本又压回栈里
   state.lastHistory = snapshotText(value);
   renderAll();
   persist();
   updateUndoButtons();
+  if ($('tailorDlg') && $('tailorDlg').open) renderTailorDlg();
 }
 
 function undo() {
@@ -11440,12 +11500,19 @@ function showBanner(text) {
   $('banner').classList.add('show');
 }
 
-/** 文件菜单里的存储用量与备份时间；空间用到七成、或一周没备份，给出提醒。 */
+/** 文件菜单里的存储用量、图片去重数与备份时间；空间用到七成、或一周没备份，给出提醒。 */
 function updateStoreHint() {
-  const used = storageUsage(STORE) / STORAGE_QUOTA_CHARS;
+  const bytes = storageUsage(STORE);
+  const used = bytes / STORAGE_QUOTA_CHARS;
+  const kb = Math.max(1, Math.round(bytes / 1024));
+  let assetsN = 0;
+  try {
+    const raw = STORE.getItem(LIB_KEY);
+    if (raw) { const p = JSON.parse(raw); if (p && p.assets) assetsN = Object.keys(p.assets).length; }
+  } catch (e) { /* ignore */ }
   const last = state.prefs.lastBackupAt;
   const days = last ? Math.floor((Date.now() - last) / 86400000) : null;
-  $('storeHint').textContent = `本机存储已用 ${Math.max(1, Math.round(used * 100))}% · 上次备份：${last ? (days ? `${days} 天前` : '今天') : '还没有'}`;
+  $('storeHint').textContent = `本机存储 ${kb} KB（${Math.max(1, Math.round(used * 100))}%）${assetsN ? ` · 去重图片 ${assetsN} 张` : ''} · 上次备份：${last ? (days ? `${days} 天前` : '今天') : '还没有'}`;
   // 认不出时留存的原始数据一直占着空间：有就在「文件」菜单里给出下载并清理的入口
   const corrupt = listCorrupt(STORE);
   $('corruptBtn').hidden = !corrupt.length;
@@ -15348,9 +15415,24 @@ async function copyAndTell(text, okMsg, source) {
 }
 
 /* =================== 多份简历 =================== */
+/** 若当前在 Markdown 模式且有未应用草稿，在切文档/保存/导出前自动安全同步，避免丢稿或导出旧版。 */
+async function ensureMdSynced(askUser) {
+  if (state.editorMode !== 'md' || state.mdDraft == null) return true;
+  if (state.mdDraft.trim() === resumeMarkdown(R()).trim()) return true;
+  if (askUser) {
+    const ok = await askConfirm('Markdown 草稿有未同步的改动，要先同步到当前简历再继续吗？（选取消将放弃未同步草稿）', '同步并继续');
+    if (!ok) { state.mdDraft = null; return true; }
+  }
+  return !!applyMarkdownEditor();
+}
+
 async function switchDoc(id) {
   if (id === state.library.activeId && activeDoc()) return;
-  if (activeDoc()) { persist(); await flushFile(); }
+  if (activeDoc()) {
+    if (!(await ensureMdSynced(true))) return;
+    persist();
+    await flushFile();
+  }
   state.library.activeId = id;
   state.openEntries = new Set();
   state.openMemos = new Set();
@@ -15439,10 +15521,18 @@ function renderDocs() {
     return `${d.name} ${t}`.toLowerCase().includes(q);
   });
   $('docsBody').innerHTML = list.length ? list.map((d) => {
-    const t = d.resume && d.resume.target ? [d.resume.target.company, d.resume.target.role].filter(Boolean).join(' · ') : '';
+    const res = d.resume || {};
+    const t = res.target ? [res.target.company, res.target.role].filter(Boolean).join(' · ') : '';
     const appN = appsByDoc.get(d.id) || 0;
+    const chars = resumeMetrics(res).totalChars;
+    const entryN = (res.sections || []).reduce((n, s) => n + (s.kind === 'entries' ? s.entries.filter((e) => !e.hidden).length : 0), 0);
+    const tplLbl = (TEMPLATES[res.layout && res.layout.template] || TEMPLATES.asu).label;
+    const hLbl = (HEADER_STYLES[resolveHeaderStyle(res.layout)] || HEADER_STYLES.standard).label;
     return `<div class="doc-row">
-    <span class="doc-name">${esc(d.name)}${d.id === state.library.activeId ? ' <span class="tag">当前</span>' : ''}${t ? ` <span class="tag" title="目标公司 / 岗位">${esc(trimText(t, 18))}</span>` : ''}${appN ? ` <span class="tag">投递 ${appN}</span>` : ''}</span>
+    <div class="doc-info">
+      <span class="doc-name">${esc(d.name)}${d.id === state.library.activeId ? ' <span class="tag">当前</span>' : ''}${t ? ` <span class="tag" title="目标公司 / 岗位">${esc(trimText(t, 18))}</span>` : ''}${appN ? ` <span class="tag">投递 ${appN}</span>` : ''}</span>
+      <span class="doc-meta">${chars} 字 · ${entryN} 段经历 · ${esc(tplLbl)} · ${esc(hLbl)}</span>
+    </div>
     <span class="doc-time">${fmtTime(d.updatedAt)}</span>
     <button class="btn mini" data-doc="open" data-id="${attr(d.id)}" ${d.id === state.library.activeId ? 'disabled' : ''}>打开</button>
     <button class="btn mini" data-doc="diff" data-id="${attr(d.id)}" ${d.id === state.library.activeId ? 'disabled' : ''} title="看这一份和当前这份打印出来有什么不同">对比</button>
@@ -15925,6 +16015,7 @@ function refuseReadonly() {
 
 async function save() {
   if (refuseReadonly()) return;
+  if (!(await ensureMdSynced(false))) return;
   persist();
   if (!state.fileHandle) return saveAs();
   try {
@@ -16030,6 +16121,7 @@ async function printBlockedHere() {
 
 async function exportPdf() {
   if (await printBlockedHere()) return;
+  if (!(await ensureMdSynced(false))) return;
   if (!reviewIssues().length) { printNow(); return; }
   renderReview(true);
   $('reviewDlg').showModal();
@@ -16405,6 +16497,29 @@ const commands = {
   redo,
   autofit: autoFit,
   quickTailor: () => { renderTailorDlg(); if (!$('tailorDlg').open) $('tailorDlg').showModal(); },
+  polishText: () => {
+    if (refuseReadonly()) return;
+    const r = R();
+    const cleaned = polishResumeText(r);
+    let lintFixed = 0;
+    for (let pass = 0; pass < 3; pass += 1) {
+      const issues = lintResume(r, { fill: state.fill, mask: state.mask, geom: state.geom }).filter((i) => i.fix);
+      const touched = new Set();
+      let step = 0;
+      issues.forEach((it) => {
+        if (touched.has(it.fix.loc) || getPath(r, it.fix.loc) !== it.fix.before) return;
+        setPath(r, it.fix.loc, it.fix.after);
+        touched.add(it.fix.loc);
+        step += 1;
+        lintFixed += 1;
+      });
+      if (!step) break;
+    }
+    const total = cleaned + lintFixed;
+    if (!total) { toast('正文排版已经很规整，无需清洗'); return; }
+    changed(true);
+    toast(`已清洗 ${total} 处标点/空格/格式瑕疵（未改动任何数字与事实，Ctrl+Z 可撤销）`, { label: '撤销', run: () => commands.undo() });
+  },
   mask: () => { state.mask = !state.mask; savePrefs(); syncToolbar(); schedulePreview(); toast(state.mask ? '已脱敏：预览和导出隐去姓名、电话、邮箱、照片、主页' : '已关闭脱敏'); },
   // HR 视角：预览里没加粗的正文淡掉（只改屏幕显示，打印、导出不受影响）
   skim: () => {
@@ -16538,8 +16653,8 @@ function cmdItems() {
     { cat: '版式', label: '切换页头居中 / 靠左对齐', kw: 'align center header 对齐 居中', run: () => commands.toggleHeaderAlign() },
     { cat: '版式', label: '切换正文两端对齐', kw: 'justify 两端 对齐', run: () => commands.toggleJustify() },
     { cat: '版式', label: '自定义 CSS（高级样式微调）', kw: 'css style 自定义', run: () => commands.customCss() },
-    { cat: '编辑', label: '切换 表单编辑 / Markdown 直编', kw: 'markdown md form 模式', run: () => { state.editorMode = state.editorMode === 'md' ? 'form' : 'md'; state.mdDraft = state.editorMode === 'md' ? resumeMarkdown(R()) : null; renderEditor(); } },
-    { cat: '编辑', label: '一键修复全部机械格式问题', kw: 'fix lint format 格式 批量 修复', run: () => batchFixLint() },
+    { cat: '编辑', label: '切换 表单编辑 / Markdown 直编', kw: 'markdown md form 模式', run: async () => { if (!(await ensureMdSynced(true))) return; state.editorMode = state.editorMode === 'md' ? 'form' : 'md'; state.mdDraft = state.editorMode === 'md' ? resumeMarkdown(R()) : null; renderEditor(); syncToolbar(); } },
+    { cat: '编辑', label: '一键全文排版清洗（标点空格 / 箭头 / 机械格式）', kw: 'polish clean fix lint format 清洗 标点 空格 格式', run: () => commands.polishText() },
     { cat: '编辑', label: '在简历与备注中查找', kw: 'find search 查找 搜索', kbd: 'Ctrl+F', run: () => commands.find() },
     { cat: '视图', label: '切换 专注模式（隐藏右侧助手栏）', kw: 'zen focus 专注 全屏', run: () => commands.toggleZen() },
     { cat: '视图', label: '切换 浅色 / 深色界面主题', kw: 'dark light theme 深色 暗色 浅色', run: () => commands.toggleTheme() },
@@ -16565,7 +16680,7 @@ function cmdItems() {
     { cat: '版式', label: '切换 中文 / EN 双语简历排版模式', kw: 'lang english zh en 英文 双语', run: () => commands.toggleLang() },
     { cat: '视图', label: '显示 / 隐藏打印页边距安全线', kw: 'safe margin guide 安全线 页边距', run: () => { state.safeGuide = !state.safeGuide; syncToolbar(); applySafeGuide(); } },
     { cat: '版式', label: '将当前版式保存为「我的样式预设」', kw: 'preset save style 样式 预设', run: () => commands.saveStylePreset() },
-    { cat: '编辑', label: '切换到 版面微调模式（直接拖动原稿段落 / 纸张规格）', kw: 'free canvas layout 微调 自由 画布 拖动', run: () => { state.editorMode = state.editorMode === 'free' ? 'form' : 'free'; state.mdDraft = null; renderEditor(); syncToolbar(); } },
+    { cat: '编辑', label: '切换到 版面微调模式（直接拖动原稿段落 / 纸张规格）', kw: 'free canvas layout 微调 拖动', run: async () => { if (!(await ensureMdSynced(true))) return; state.editorMode = state.editorMode === 'free' ? 'form' : 'free'; state.mdDraft = null; renderEditor(); syncToolbar(); } },
     { cat: '视图', label: '收起 / 展开左侧编辑区', kw: 'collapse editor sidebar 折叠 编辑区', run: () => commands.toggleEditor() },
     { cat: '视图', label: '查看 评分迭代趋势与成就勋章墙', kw: 'trend medal insights 趋势 勋章', run: () => commands.insights() },
     { cat: '导出', label: '导出 高清 PNG 图片（2x DPI）', kw: 'png image 图片 导出', run: () => commands.exportPng() },
@@ -16762,7 +16877,7 @@ $('iconDlgGrid').addEventListener('click', async (ev) => {
   if (!b) return;
   const k = b.dataset.pickIcon;
   $('iconDlg').close();
-  if (state.editorMode === 'free') { addFreeItem('icon', k); toast(`已添加「${INLINE_ICONS[k].label}」图标到自由画布`); return; }
+  if (state.editorMode === 'free') { addFreeItem('icon', k); toast(`已添加「${INLINE_ICONS[k].label}」图标到纸面`); return; }
   const token = `:${k}: `;
   const ta = state.lastFocusedPath ? editorEl.querySelector(`[data-path="${state.lastFocusedPath}"]`) : null;
   if (ta && !refuseReadonly()) {
@@ -19625,6 +19740,22 @@ try {
 
 /* ===== main.js ===== */
 /* main.js — 启动：读取偏好与简历库、迁移旧数据、挂载预览。放在所有模块之后执行。 */
+
+// 全局运行时异常护栏：防止偶发脚本异常中断编辑，必要时提示用户下载紧急备份
+let lastErrToastAt = 0;
+function handleGlobalRuntimeError(err) {
+  const now = Date.now();
+  if (now - lastErrToastAt < 5000) return;
+  lastErrToastAt = now;
+  const msg = err && err.message ? String(err.message).slice(0, 80) : '发生了未预期异常';
+  try {
+    if (typeof toast === 'function') {
+      toast(`工作台捕获到异常（数据仍安全）：${msg}`, typeof commands === 'object' && commands.backup ? { label: '下载备份', run: () => commands.backup() } : null);
+    }
+  } catch (e) { /* ignore */ }
+}
+window.addEventListener('error', (ev) => { if (ev && ev.error) handleGlobalRuntimeError(ev.error); });
+window.addEventListener('unhandledrejection', (ev) => { if (ev && ev.reason) handleGlobalRuntimeError(ev.reason); });
 
 /** 今天或明天的面试（打开工具时最该先看到的一件事）。 */
 function soonInterview() {
