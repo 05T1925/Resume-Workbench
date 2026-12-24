@@ -413,6 +413,28 @@
   .fbar-track i.ok { background: var(--ok); }
   .fbar-track i.warn { background: #d98200; }
   .fbar-num { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .widow-box { margin-bottom: 10px; padding: 9px 11px; border: 1px solid var(--gold-border); border-radius: 10px; background: var(--gold-bg); font-size: 12px; }
+  .widow-box b { color: var(--ink); }
+  .widow-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+  .widow-row .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+  .apply-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--sidebar); font-size: 12px; }
+  .apply-field.is-copied { opacity: .68; }
+  .apply-field .k { display: flex; flex-direction: column; gap: 1px; line-height: 1.35; }
+  .apply-field .btn.copied { border-color: #b7d9c2; background: #e8f6ec; color: #166534; }
+  .apply-chars { display: block; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .offer-box { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--sidebar); }
+  .offer-box summary { cursor: pointer; font-weight: 650; font-size: 13px; color: var(--ink); }
+  .offer-calc { margin-top: 8px; padding: 7px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); font-size: 12.5px; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 12px; }
+  .offer-calc b { color: var(--ok); }
+  .offer-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .offer-tbl th, .offer-tbl td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  .offer-tbl th { background: var(--sidebar); color: var(--muted); font-weight: 650; white-space: nowrap; }
+  .offer-tbl td.num, .offer-tbl th.num { text-align: right; white-space: nowrap; }
+  .offer-tbl td.best { color: var(--ok); font-weight: 700; }
+  .entry-pick-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--sidebar); margin-bottom: 6px; }
+  .entry-pick-row .grow { min-width: 0; }
+  .entry-pick-row small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html[data-theme="dark"] .apply-field .btn.copied { background: #193625; border-color: #2b5d40; color: #7ee2a8; }
   .tour-layer { position: fixed; inset: 0; z-index: 120; display: none; }
   .tour-layer.open { display: block; }
   .tour-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, .45); }
@@ -945,6 +967,7 @@
           <button data-cmd="wordDoc">Word 兼容版（.doc，可直接编辑）</button>
           <button data-cmd="html">单文件 HTML</button>
           <button data-cmd="md">Markdown（发给 AI 或做笔记）</button>
+          <button data-cmd="plainTxt">纯文本简历（.txt，无格式符号）</button>
           <button data-cmd="prepMd">面试准备稿（Markdown）</button>
           <button data-cmd="reportHtml">离线体检诊断报告（HTML）</button>
           <button data-cmd="atsSim">ATS 机读解析模拟…</button>
@@ -967,6 +990,7 @@
           <button data-cmd="wordDoc">导出 Word 兼容版（.doc）</button>
           <button data-cmd="html">导出单文件 HTML</button>
           <button data-cmd="md">导出 Markdown</button>
+          <button data-cmd="plainTxt">导出纯文本（.txt）</button>
           <button data-cmd="prepMd">导出面试准备稿</button>
           <button data-cmd="reportHtml">导出离线体检诊断报告（HTML）</button>
           <button data-cmd="pdfCheck">检查要投递的 PDF</button>
@@ -1188,7 +1212,17 @@
 
   <dialog id="docsDlg">
     <div class="dlg-head"><span class="grow">我的简历</span><button class="btn mini primary" data-cmd="docCopyCurrent">复制当前这份</button><button class="btn mini" data-cmd="docNew" title="选一个和你最接近的骨架：技术岗、产品 / 运营、设计、社招、转行，或完全空白">新建简历</button><button class="btn mini" data-cmd="importOpen">导入旧简历</button><button class="btn mini" data-cmd="closeDlg">关闭</button></div>
-    <div class="dlg-body"><p class="hint" style="margin-top:0">建议按方向或公司各存一份：复制当前这份 → 改名 → 隐藏不相关经历、调整顺序和措辞，再对照 JD 检查。</p><div id="docsBody"></div></div>
+    <div class="dlg-body"><p class="hint" style="margin-top:0">建议按方向或公司各存一份：复制当前这份 → 改名 → 隐藏不相关经历、调整顺序和措辞，再对照 JD 检查。</p><input id="docsSearch" type="search" placeholder="筛选简历名称、目标公司或岗位…" autocomplete="off" style="width:100%;height:30px;padding:0 10px;margin:0 0 10px;border:1px solid var(--line);border-radius:8px;background:var(--subtle);color:var(--ink);font-size:12.5px"><div id="docsBody"></div></div>
+  </dialog>
+
+  <dialog id="entryImportDlg" class="wide">
+    <div class="dlg-head"><span class="grow" id="entryImportTitle">从其他简历导入经历</span><button class="btn mini" data-cmd="closeTop">关闭</button></div>
+    <div class="dlg-body" id="entryImportBody"></div>
+  </dialog>
+
+  <dialog id="offerCmpDlg" class="wide">
+    <div class="dlg-head"><span class="grow">Offer 薪资与总包横向对比</span><button class="btn mini" data-cmd="closeTop">关闭</button></div>
+    <div class="dlg-body" id="offerCmpBody"></div>
   </dialog>
 
   <dialog id="reviewDlg">

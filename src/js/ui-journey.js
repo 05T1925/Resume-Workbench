@@ -36,12 +36,15 @@ function renderApps() {
   const asked = lib().apps.reduce((n, a) => n + appQuestionCount(a), 0);
   const f = appFunnel(apps);
   const rate = Math.round(f.interviewRate * 100);
-  // 拿到的 Offer：标 Offer 时记下的条件（答复截止、薪资、入职）放在一起看；两个以上给一张比较顺序
-  const offers = apps.filter((a) => a.status === 'offer');
-  const offerHtml = offers.length ? `<div class="due offers"><b>${offers.length} 个 Offer${offers.length > 1 ? '：放在一起比，再定' : ''}</b>${offers.map((a) => {
+  // 拿到的 Offer：标 Offer 时记下的条件（答复截止、薪资、入职）放在一起看；支持结构化总包核算与横向对比
+  const offers = apps.filter((a) => a.status === 'offer' || !!a.offer);
+  const offerOnly = apps.filter((a) => a.status === 'offer');
+  const offerHtml = offerOnly.length ? `<div class="due offers"><div class="row"><b>${offerOnly.length} 个 Offer${offerOnly.length > 1 ? '：放在一起比，再定' : ''}</b><span class="grow"></span><button class="btn mini" type="button" data-cmd="offerCompare">总包对比表</button></div>${offerOnly.map((a) => {
+    const sum = offerSummary(a.offer);
+    const pkg = sum && sum.totalW ? `现金 ${sum.cashW} 万 · 总包 ${sum.totalW} 万${sum.city ? ` · ${sum.city}` : ''}${sum.deadline ? ` · ${sum.deadline} 截止` : ''}` : '';
     const line = (a.note.match(/【Offer[^】]*】[^\n]*/g) || []).pop() || '';
-    return `<div class="due-row" data-app="${attr(a.id)}">${esc(a.company || '未填公司')}${a.role ? ` · ${esc(a.role)}` : ''}<span class="muted">　${line ? esc(line.replace(/^【Offer[^】]*】/, '')) : '还没记答复截止和条件：点开在备注里写'}</span></div>`;
-  }).join('')}${offers.length > 1 ? '<div class="hint" style="margin:6px 0 0">先看答复截止日期；再比团队做什么、有没有人带、转正率和时间、技术栈和你的方向是否一致，薪资放最后。拿不准的，各问一次 HR。</div>' : ''}</div>` : '';
+    return `<div class="due-row" data-app="${attr(a.id)}">${esc(a.company || '未填公司')}${a.role ? ` · ${esc(a.role)}` : ''}<span class="muted">　${pkg ? esc(pkg) : line ? esc(line.replace(/^【Offer[^】]*】/, '')) : '还没记薪资或截止日期：点开在 Offer 总包栏填写'}</span></div>`;
+  }).join('')}${offerOnly.length > 1 ? '<div class="hint" style="margin:6px 0 0">先看答复截止日期；再比团队方向、转正率/成长空间、城市成本与现金总包。</div>' : ''}</div>` : '';
   const due = f.due.length ? `<div class="due"><b>${f.due.length} 条该跟进了</b>${f.due.slice(0, 5).map((d) => `<div class="due-row" data-app="${attr(d.app.id)}">${esc(d.app.company || '未填公司')}${d.app.role ? ` · ${esc(d.app.role)}` : ''}<span class="muted">　${esc(d.why)}</span></div>`).join('')}<div class="hint" style="margin:6px 0 0">问一句不丢人：没消息多半是流程慢，早问还能赶上补录。点开一条，「该发的消息」里有拼好的话，发完点「记下今天问过了」，过几天没回音再提醒。</div></div>` : '';
   const dueIds = new Set(f.due.map((d) => d.app.id));
   const fKey = state.appsFilter || 'all';
@@ -61,10 +64,10 @@ function renderApps() {
     ${f.firstDone ? `<div class="fbar" title="一面后约到二面的转化"><span>二面推进</span><div class="fbar-track"><i style="width:${Math.round((f.advanced / f.firstDone) * 100)}%"></i></div><span class="fbar-num">${f.advanced}/${f.firstDone}</span></div>` : ''}
     <div class="fbar"><span>Offer</span><div class="fbar-track"><i class="ok" style="width:${barPct(f.by.offer || 0)}%"></i></div><span class="fbar-num">${f.by.offer || 0}</span></div>
   </div>` : '';
-  const filterBar = apps.length ? `<div class="apps-bar"><input id="appsSearch" type="search" value="${attr(state.appsQuery || '')}" placeholder="筛选公司、岗位、渠道或备注…" autocomplete="off"><div class="lint-filters">${[['all', `全部 ${apps.length}`], ['active', `进行中 ${apps.filter((a) => ['applied', 'test', 'interview'].includes(a.status)).length}`], ['due', `待跟进 ${dueIds.size}`], ['offer', `Offer ${offers.length}`], ['closed', `已结束 ${apps.filter((a) => ['rejected', 'closed'].includes(a.status)).length}`]].map(([k, lb]) => `<button type="button" class="lf-btn${fKey === k ? ' on' : ''}" data-apps-filter="${k}">${lb}</button>`).join('')}</div></div>` : '';
+  const filterBar = apps.length ? `<div class="apps-bar"><input id="appsSearch" type="search" value="${attr(state.appsQuery || '')}" placeholder="筛选公司、岗位、渠道或备注…" autocomplete="off"><div class="lint-filters">${[['all', `全部 ${apps.length}`], ['active', `进行中 ${apps.filter((a) => ['applied', 'test', 'interview'].includes(a.status)).length}`], ['due', `待跟进 ${dueIds.size}`], ['offer', `Offer ${offerOnly.length}`], ['closed', `已结束 ${apps.filter((a) => ['rejected', 'closed'].includes(a.status)).length}`]].map(([k, lb]) => `<button type="button" class="lf-btn${fKey === k ? ' on' : ''}" data-apps-filter="${k}">${lb}</button>`).join('')}</div></div>` : '';
   const keepFocus = document.activeElement && document.activeElement.id === 'appsSearch';
   const selPos = keepFocus ? document.activeElement.selectionStart : null;
-  $('pane-apps').innerHTML = `<div class="row"><button class="btn mini primary" data-cmd="recordApp">＋ 记录一次投递</button><button class="btn mini" data-cmd="quickNote" ${apps.length ? '' : 'disabled'} title="面完趁热，整段写或粘贴，自动拆成问题">面完速记</button><button class="btn mini" data-cmd="appsCsv" ${apps.length ? '' : 'disabled'}>导出表格</button></div>
+  $('pane-apps').innerHTML = `<div class="row"><button class="btn mini primary" data-cmd="recordApp">＋ 记录一次投递</button><button class="btn mini" data-cmd="quickNote" ${apps.length ? '' : 'disabled'} title="面完趁热，整段写或粘贴，自动拆成问题">面完速记</button>${offers.length ? '<button class="btn mini" data-cmd="offerCompare" title="把拿到或谈过薪资的 Offer 放进同一张表核算现金与年总包">Offer 对比</button>' : ''}<button class="btn mini" data-cmd="appsCsv" ${apps.length ? '' : 'disabled'}>导出表格</button></div>
     ${apps.length <= 2 ? '<p class="hint">记录时会冻结当前这份简历和 JD。面试前点开，能看到对方手里是哪一版、投递后你又改了什么；面试后把被问到的问题记在对应要点上，「面试准备」会把它们排到前面。约好面试就在记录里加一轮、填上日期，这里会排出日程。</p>' : ''}
     ${agendaHtml(apps)}
     ${f.closing.length ? `<div class="due closing"><b>${closingTitle(f.closing)}</b>${f.closing.slice(0, 4).map((d) => `<div class="due-row" data-app="${attr(d.app.id)}">${esc(d.app.company || '未填公司')}${d.app.role ? ` · ${esc(d.app.role)}` : ''}<span class="muted">　${esc(d.app.deadline)} 截止</span> <span class="pill ${d.days <= 2 ? 'tone-red' : 'tone-amber'}">${daysLabel(d.days)}</span></div>`).join('')}</div>` : ''}
@@ -182,6 +185,25 @@ function renderAppDlg() {
     </div>`).join('');
   $('appHeadActions').innerHTML = `${state.appNew ? '<button class="btn mini danger" data-ap-act="cancelNew">不记了</button>' : ''}<button class="btn mini primary" data-ap-act="done">完成</button>`;
   const scroll = $('appBody').scrollTop;
+  const offer = a.offer || {};
+  const os = offerSummary(a.offer);
+  const offerCalcText = (s) => (s && (s.totalW || s.monthlyK)
+    ? `<span>月度现金（含房补）：<b>${s.monthlyK}k</b></span><span>税前现金年包：<b>${s.cashW} 万</b></span><span>税前年总包（含股票）：<b>${s.totalW} 万</b></span>`
+    : '<span class="muted">填写月薪与薪数后自动核算税前现金与年总包（万）</span>');
+  const offerBoxHtml = `<details class="offer-box"${a.status === 'offer' || a.offer ? ' open' : ''}>
+      <summary>Offer 薪资与总包核算（选填，用于多 Offer 横向对比）</summary>
+      <div class="grid" style="margin-top:8px">
+        <label class="f">月薪 Base（k）<input type="number" step="0.5" min="0" max="500" data-offer-field="base" value="${offer.base || ''}" placeholder="如：25"></label>
+        <label class="f">年薪月数<input type="number" step="0.5" min="1" max="36" data-offer-field="months" value="${offer.months || ''}" placeholder="如：15 或 16"></label>
+        <label class="f">月房补 / 餐补（k）<input type="number" step="0.1" min="0" max="50" data-offer-field="housing" value="${offer.housing || ''}" placeholder="如：1.5"></label>
+        <label class="f">签字费 / 一次性奖金（万）<input type="number" step="0.5" min="0" max="500" data-offer-field="signOn" value="${offer.signOn || ''}" placeholder="如：3"></label>
+        <label class="f">股票 / 期权年化（万）<input type="number" step="0.5" min="0" max="2000" data-offer-field="equity" value="${offer.equity || ''}" placeholder="如：5"></label>
+        <label class="f">城市<input data-offer-field="city" value="${attr(offer.city || '')}" placeholder="如：北京 / 上海 / 深圳"></label>
+        <label class="f">Offer 答复截止<input type="date" data-offer-field="deadline" value="${attr(offer.deadline || '')}"></label>
+        <label class="f">核心备注（组 / 强度 / 转正）<input data-offer-field="note" value="${attr(offer.note || '')}" placeholder="如：核心业务组、965、转正率高"></label>
+      </div>
+      <div class="offer-calc" id="appOfferCalc">${offerCalcText(os)}</div>
+    </details>`;
   $('appBody').innerHTML = `<div class="grid" style="margin-top:0">
       ${appInput('公司', 'company', a.company, { ph: '如：字节跳动' })}
       ${appInput('岗位', 'role', a.role, { ph: '如：后端开发实习生' })}
@@ -193,6 +215,7 @@ function renderAppDlg() {
       ${appInput('反问：我想问面试官的（一行一条）', 'askBack', a.askBack, { full: true, textarea: true, ph: '面试最后“你有什么想问的”时用；可以从右边插入常用问题' })}
       <label class="f full"><select class="ask-pick"><option value="">＋ 插入常用反问…</option>${ASK_BACK.map(([k, q], i) => `<option value="${i}">【${k}】${esc(q)}</option>`).join('')}</select></label>
     </div>
+    ${offerBoxHtml}
     <div class="follow-box">${followHtml(a)}</div>
     <div class="sub-title">投递的简历版本</div>${ver}
     <div class="sub-title">岗位描述（JD）</div>
@@ -253,16 +276,66 @@ $('appBody').addEventListener('input', (ev) => {
     persistSoon();
     return;
   }
+  const ofKey = el.dataset && el.dataset.offerField;
+  if (ofKey && a) {
+    const raw = Object.assign({}, a.offer || {});
+    raw[ofKey] = ['city', 'deadline', 'note'].includes(ofKey) ? el.value : Number(el.value);
+    const next = normOffer(raw);
+    if (next) a.offer = next; else delete a.offer;
+    const s = offerSummary(a.offer);
+    const box = $('appOfferCalc');
+    if (box) {
+      box.innerHTML = s && (s.totalW || s.monthlyK)
+        ? `<span>月度现金（含房补）：<b>${s.monthlyK}k</b></span><span>税前现金年包：<b>${s.cashW} 万</b></span><span>税前年总包（含股票）：<b>${s.totalW} 万</b></span>`
+        : '<span class="muted">填写月薪与薪数后自动核算税前现金与年总包（万）</span>';
+    }
+    persistSoon();
+    return;
+  }
   if (!path || !a) return;
   setPath(a, path, el.type === 'checkbox' ? el.checked : /\.score$/.test(path) ? Number(el.value) : el.value);
   if (el.tagName === 'TEXTAREA') autoGrow(el);
   if (path === 'jd') renderAppJd(a);
   if (path === 'status' && el.value === 'rejected') setTimeout(() => askRejectReason(a), 0);
-  if (path === 'status' && el.value === 'offer') setTimeout(() => askOffer(a), 0);
+  if (path === 'status' && el.value === 'offer') {
+    const ob = $('appBody').querySelector('.offer-box');
+    if (ob) { ob.open = true; ob.scrollIntoView({ block: 'nearest' }); }
+    toast('恭喜拿到 Offer！可在下方「Offer 薪资与总包核算」记录月薪、薪数和答复截止日期');
+  }
   // 状态变了，该发的消息跟着换（问进度 → 婉拒 / 请教反馈）；只换那一块，不重画整个对话框（不打断正在填的东西）
   if (path === 'status' || path === 'company' || path === 'role') refreshFollow(a);
   if (/\.bulletId$/.test(path)) { const btn = el.parentNode.querySelector('[data-ap-act="toMemo"]'); if (btn) btn.disabled = !el.value; }
   persistSoon();
+});
+
+function openOfferCompare() {
+  const rows = sortApps(lib().apps).filter((a) => a.status === 'offer' || !!a.offer).map((a) => ({ a, s: offerSummary(a.offer) }));
+  if (!rows.length) {
+    $('offerCmpBody').innerHTML = '<div class="empty">还没有状态为 Offer 或填写了薪资结构的投递记录。<br>在「投递」里点开任意一条记录，展开「Offer 薪资与总包核算」填入数据后即可横向对比。</div>';
+    $('offerCmpDlg').showModal();
+    return;
+  }
+  const maxCash = Math.max(...rows.map((r) => (r.s ? r.s.cashW : 0)));
+  const maxTotal = Math.max(...rows.map((r) => (r.s ? r.s.totalW : 0)));
+  $('offerCmpBody').innerHTML = `<p class="hint" style="margin-top:0">按「现金年包 = (月薪 × 月数 + 月房补 × 12) / 10 + 签字费」「年总包 = 现金年包 + 年化股票」统一口径核算（单位：税前万元）。绿色高亮为最高项。</p>
+    <div style="overflow:auto"><table class="offer-tbl"><thead><tr><th>公司 / 岗位</th><th>城市与截止</th><th class="num">薪资结构</th><th class="num">现金年包</th><th class="num">年总包</th><th>备注</th><th></th></tr></thead><tbody>
+    ${rows.map(({ a, s }) => `<tr>
+      <td><b>${esc(a.company || '未填公司')}</b>${a.role ? `<div class="muted">${esc(a.role)}</div>` : ''}</td>
+      <td>${esc((s && s.city) || '—')}${s && s.deadline ? `<div class="muted">${esc(s.deadline)} 截止</div>` : ''}</td>
+      <td class="num">${s && s.base ? `${s.base}k × ${s.months}${s.housing ? ` + 补 ${s.housing}k/月` : ''}${s.signOn ? `<div class="muted">签字 ${s.signOn}w</div>` : ''}${s.equity ? `<div class="muted">股票 ${s.equity}w/年</div>` : ''}` : '<span class="muted">未填</span>'}</td>
+      <td class="num${s && s.cashW && s.cashW === maxCash ? ' best' : ''}">${s && s.cashW ? `${s.cashW} 万` : '—'}</td>
+      <td class="num${s && s.totalW && s.totalW === maxTotal ? ' best' : ''}">${s && s.totalW ? `${s.totalW} 万` : '—'}</td>
+      <td>${esc((s && s.note) || '—')}</td>
+      <td><button class="btn mini" type="button" data-offer-edit="${attr(a.id)}">编辑</button></td>
+    </tr>`).join('')}
+    </tbody></table></div>`;
+  $('offerCmpDlg').showModal();
+}
+$('offerCmpBody').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-offer-edit]');
+  if (!b) return;
+  $('offerCmpDlg').close();
+  openApp(b.dataset.offerEdit, false);
 });
 
 $('appDlg').addEventListener('click', async (ev) => {

@@ -66,6 +66,9 @@ const state = {
   safeGuide: false, // 预览屏幕显示页边距安全线
   appsFilter: 'all', // 投递筛选：all | active | due | offer | closed
   appsQuery: '', // 投递搜索关键字
+  applyCopied: new Set(), // 本次网申已复制字段键
+  docsQuery: '', // 我的简历搜索关键字
+  entryImportTarget: '', // 从其他简历导入经历的目标路径
 };
 
 const activeDoc = () => state.library.docs.find((d) => d.id === state.library.activeId);
@@ -364,7 +367,9 @@ function renderEditor() {
     if (s.kind === 'lines') html += itemsHtml(s.lines, `sections.${si}.lines`, 'lines');
     else {
       html += s.entries.map((e, ei) => entryEditor(e, si, ei, s.entries.length)).join('');
-      html += `<button class="btn add" data-act="add-entry" data-path="sections.${si}.entries">＋ 添加一段经历</button>`;
+      html += lib().docs.length >= 2
+        ? `<div class="row" style="margin-top:8px"><button class="btn add" style="flex:1;margin-top:0" data-act="add-entry" data-path="sections.${si}.entries">＋ 添加一段经历</button><button class="btn add" style="flex:1;margin-top:0" data-act="import-entry" data-path="sections.${si}.entries" title="从其他简历版本直接导入一段写好的经历（含要点与面试备注）">＋ 从其他简历导入…</button></div>`
+        : `<button class="btn add" data-act="add-entry" data-path="sections.${si}.entries">＋ 添加一段经历</button>`;
     }
     html += '</div>';
   });
@@ -2556,6 +2561,8 @@ editorEl.addEventListener('click', async (ev) => {
     changed(true);
     locate(`${path}.${getPath(r, path).length - 1}.org`);
     selectAll(`${path}.${getPath(r, path).length - 1}.org`); // “新经历”整段选中：直接打字就替换掉
+  } else if (act === 'import-entry') {
+    openEntryImport(path);
   } else if (act === 'toggle-item') {
     const it = getPath(r, path);
     if (it.hidden) delete it.hidden; else it.hidden = true;
@@ -3433,10 +3440,15 @@ function renderLint(issues) {
     return i.level === f;
   });
   const fixableN = issues.filter((i) => i.fix).length;
+  const widows = (state.fill > 1.0 && state.geom && Array.isArray(state.geom.widows))
+    ? state.geom.widows.slice().sort((a, b) => a.chars - b.chars).slice(0, 3) : [];
+  const widowBox = widows.length
+    ? `<div class="widow-box"><div class="row"><b>一页压行建议（当前超出约 ${Math.ceil((state.fill - 1) * printableMm(R().layout))} mm）</b><span class="grow"></span><button class="btn mini" type="button" data-cmd="autofit">自动一页</button></div><div class="hint" style="margin-top:2px">以下条目最后一行只多出几个字，删掉即可直接省一整行，不必缩字号：</div>${widows.map((w) => `<div class="widow-row"><span class="grow" title="${attr(w.text)}">${esc(widowWhere(R(), w.loc))} · 末尾「${esc(w.text)}」</span><button class="btn mini primary" type="button" data-loc="${attr(w.loc)}" data-tail="${w.chars}">删 ${w.chars} 字省 1 行</button></div>`).join('')}</div>`
+    : '';
   const batchBar = fixableN >= 2 ? `<div class="batch-fix"><span>检测到 <b>${fixableN}</b> 处可自动修正的机械格式问题</span><button class="btn mini primary" type="button" data-batch-fix="1">一键修复</button></div>` : '';
   const filters = issues.length ? `<div class="lint-filters" role="group" aria-label="按级别筛选体检项">${[['all', `全部 ${issues.length}`], ['error', `必改 ${n('error')}`], ['warn', `建议 ${n('warn')}`], ['info', `提醒 ${n('info')}`], ['open', `未核对 ${openN}`]].map(([k, lb]) => `<button type="button" class="lf-btn${f === k ? ' on' : ''}" data-lint-filter="${k}">${lb}</button>`).join('')}</div>` : '';
   $('pane-lint').innerHTML = `${todayHtml()}${healthCardHtml(issues)}<div class="sub-title" style="margin-top:0">简历体检</div><div class="summary"><span><b>${n('error')}</b>必改</span><span><b>${n('warn')}</b>建议</span><span><b>${n('info')}</b>提醒</span></div>
-    ${batchBar}${filters}
+    ${widowBox}${batchBar}${filters}
     ${shown.length ? issueList(shown, true) : issues.length ? '<p class="hint">当前筛选条件下没有条目，点「全部」查看其余项。</p>' : '<p class="hint">没有发现问题。这里只查格式和明显问题，内容是否真实、能否经得起追问，还要靠你自己和「面试准备」。</p>'}
     ${skimHtml()}
     <p class="hint">点一条问题会跳到对应位置；勾选左侧复选框可记录本次核对进度。规则只在本机运行。</p>`;
@@ -3552,7 +3564,7 @@ function renderJd() {
   const showAvail = conds.some((c) => /每周天数|实习时长|到岗/.test(c.kind)) || /实习/.test(`${r.target.role}\n${r.target.jd}`) || av.days || av.months || av.start;
   const condHtml = conds.length || showAvail ? `<div class="sub-title">硬门槛（HR 先看这些）</div>${conds.map((c) => `<div class="cond cond-${c.status}"><span class="chip ${condTag[c.status][0]}">${condTag[c.status][1]}</span><b>${esc(c.kind)}</b><span class="grow">${esc(c.need)}<span class="muted">　${esc(c.why)}</span></span></div>`).join('')}${showAvail ? availRowHtml() : ''}` : '';
   const heroHtml = `<div class="jd-hero"><div class="jd-kpi ${pct >= 75 ? 'strong' : pct >= 50 ? '' : 'warn'}"><b>${m.total ? `${pct}%` : '—'}</b><span>表面覆盖 ${m.total ? `${m.covered}/${m.total}` : '无核心词'}</span></div><div class="jd-kpi ${m.evidenceScore >= 75 ? 'strong' : m.evidenceScore >= 50 ? '' : 'warn'}"><b>${m.total ? `${m.evidenceScore}%` : '—'}</b><span>经历印证度（按结果加权）</span></div></div>`;
-  box.innerHTML = `${heroHtml}${condHtml}${pitchHtml(r)}<div class="row" style="margin:8px 0 4px"><span class="sub-title" style="margin:0">证据深度进度</span><span class="grow"></span><button class="btn mini accent-soft" type="button" data-jd-ai="1" title="按这份 JD 生成定向改写提示词或直连改写">按此 JD 定向 AI 改写</button></div><div class="meter"><i style="width:${m.total ? m.evidenceScore : 0}%"></i></div>
+  box.innerHTML = `${heroHtml}${condHtml}${pitchHtml(r)}<div class="row" style="margin:8px 0 4px"><span class="sub-title" style="margin:0">证据深度进度</span><span class="grow"></span><button class="btn mini" type="button" data-jd-fork="1" title="复制当前简历为该岗位专属版本，并自动按此 JD 将最相关要点排到各段前面（原主简历不受影响）">派生专属版本</button><button class="btn mini accent-soft" type="button" data-jd-ai="1" title="按这份 JD 生成定向改写提示词或直连改写">按此 JD 定向 AI 改写</button></div><div class="meter"><i style="width:${m.total ? m.evidenceScore : 0}%"></i></div>
     <p class="hint" style="margin-top:2px">按证据深度加权：正文应用且带结果（100%）＞ 经历实际应用（75%）＞ 仅列在技能栏（25%）。${m.skillOnlyCount ? `有 <b>${m.skillOnlyCount}</b> 项核心技能只挂在技能栏，建议在真实用过的项目里补出动作与结果。` : ''}</p>
     <div class="sub-title">简历已写到</div>${chips(group(core, 'covered', 'alt'))}
     ${group(core, 'similar').length ? `<div class="sub-title">写了同类（面试讲异同、迁移成本）</div>${chips(group(core, 'similar'))}` : ''}
@@ -3592,12 +3604,25 @@ function renderApply() {
   // 网申要填真实信息：脱敏只管预览和导出，这里永远是原文（否则会把 155****7501 复制进网申表）
   const r = R();
   const p = r.profile;
+  const isoYm = (s) => (/^\d{4}\.\d{2}$/.test(s) ? s.replace('.', '-') : s);
   const school = (r.sections.find((s) => s.kind === 'entries' && /教育/.test(s.title)) || { entries: [] }).entries[0];
-  const basics = [['姓名', p.name], ['电话', p.phone], ['邮箱', p.email], ['城市', p.city], ['学校', school ? school.org : ''], ['专业 / 学历', school ? school.role : ''], ['在校时间', school ? dateText(school) : ''], ['主页', p.homepage]].filter(([, v]) => v);
-  const fieldRow = (k, v) => `<div class="apply-field"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span><button class="btn mini" data-copy="${attr(v)}">复制</button></div>`;
-  $('pane-apply').innerHTML = `<p class="hint" style="margin-top:0">网申表单一格一格填时用：每个字段单独复制，描述已去掉加粗标记、按序号排好。${state.mask ? '<b>脱敏开着，但这里复制的是真实信息。</b>' : ''}</p>
-    <div class="apply-item"><b>基本信息</b>${basics.map(([k, v]) => fieldRow(k, v)).join('')}</div>
-    ${applicationFields(r).map((it) => `<div class="apply-item"><b>${esc(it.section)}｜${esc(it.title)}</b>${it.fields.map((f) => fieldRow(f.label, f.value)).join('')}</div>`).join('')}`;
+  const basics = [
+    ['姓名', p.name], ['电话', p.phone], ['邮箱', p.email], ['城市', p.city],
+    ['学校', school ? school.org : ''], ['专业 / 学历', school ? school.role : ''],
+    ['入学时间', school ? isoYm(school.start) : ''], ['毕业时间', school ? isoYm(school.end) : ''],
+    ['主页', p.homepage],
+  ].filter(([, v]) => v);
+  const items = applicationFields(r);
+  const total = basics.length + items.reduce((n, it) => n + it.fields.length, 0);
+  const doneN = [...state.applyCopied].length;
+  const fieldRow = (key, k, v, chars) => {
+    const done = state.applyCopied.has(key);
+    return `<div class="apply-field${done ? ' is-copied' : ''}"><span class="k"><span>${esc(k)}</span>${chars ? `<small class="apply-chars">${chars} 字</small>` : ''}</span><span class="v">${esc(v)}</span><button class="btn mini${done ? ' copied' : ''}" data-copy="${attr(v)}" data-apply-key="${attr(key)}">${done ? '已复制 ✓' : '复制'}</button></div>`;
+  };
+  $('pane-apply').innerHTML = `<div class="apply-bar"><span>网申进度 <b>${Math.min(doneN, total)} / ${total}</b> 项</span><span class="grow"></span><button class="btn mini" type="button" data-apply-plain="1" title="复制无 Markdown 符号的整份纯文本简历">复制纯文本全文</button>${doneN ? '<button class="btn mini ghost" type="button" data-apply-reset="1">重置进度</button>' : ''}</div>
+    <p class="hint" style="margin-top:0">日期已转为常见网申格式（YYYY-MM），多行描述附带字数统计；点击复制后会标记「已复制 ✓」防止切窗漏填。${state.mask ? '<b>脱敏开着，但这里复制的是真实信息。</b>' : ''}</p>
+    <div class="apply-item"><b>基本信息</b>${basics.map(([k, v]) => fieldRow(`basic:${k}`, k, v, 0)).join('')}</div>
+    ${items.map((it, idx) => `<div class="apply-item"><b>${esc(it.section)}｜${esc(it.title)}</b>${it.fields.map((f) => fieldRow(`${idx}:${f.label}`, f.label, f.value, f.chars || 0)).join('')}</div>`).join('')}`;
 }
 
 function setTab(tab) {
@@ -3635,8 +3660,25 @@ $('panel').addEventListener('click', async (ev) => {
     toast(`导出 PDF 时用「${d.fileName}.pdf」（可撤销）`);
     return;
   }
+  if (ev.target.closest('[data-apply-plain]')) {
+    await copyAndTell(resumePlainText(R(), { mask: false }), '已复制整份纯文本简历（真实信息，无 Markdown 符号）');
+    return;
+  }
+  if (ev.target.closest('[data-apply-reset]')) {
+    state.applyCopied.clear();
+    renderApply();
+    toast('已重置本次网申复制进度');
+    return;
+  }
   const copy = ev.target.closest('[data-copy]');
-  if (copy) { await copyAndTell(copy.dataset.copy, '已复制'); return; }
+  if (copy) {
+    const ok = await copyAndTell(copy.dataset.copy, '已复制');
+    if (ok && copy.dataset.applyKey) {
+      state.applyCopied.add(copy.dataset.applyKey);
+      renderApply();
+    }
+    return;
+  }
   const next = ev.target.closest('[data-next]');
   if (next) { runNext(Number(next.dataset.next)); return; }
   const done = ev.target.closest('[data-rework-done]');
@@ -3666,6 +3708,7 @@ $('panel').addEventListener('click', async (ev) => {
   // 放在 data-app 之后：日程行里的「记录」带 data-app，点它开投递记录；点行的其他地方开速览
   const brief = ev.target.closest('[data-brief]');
   if (brief) { openBriefFor(brief.dataset.brief); return; }
+  if (ev.target.closest('[data-jd-fork]')) { forkResumeForJd(); return; }
   if (ev.target.closest('[data-jd-ai]')) {
     openAi('resume');
     if ($('aiTask') && !$('aiTask').querySelector('option[value="jd"]').disabled) { $('aiTask').value = 'jd'; refreshAiPrompt(); }
@@ -3792,6 +3835,7 @@ async function switchDoc(id) {
   state.openMemos = new Set();
   state.mdDraft = null;
   state.checkedIssues = new Set();
+  state.applyCopied = new Set();
   state.fileHandle = await recallHandle(id, false);
   state.fileDirty = false;
   resetHistory();
@@ -3800,17 +3844,92 @@ async function switchDoc(id) {
   ensureBaseline(id);
 }
 
+async function forkResumeForJd() {
+  if (refuseReadonly()) return;
+  const r = R();
+  const baseName = [r.target.company, r.target.role].filter(Boolean).join('-') || `${activeDoc().name}-JD定制`;
+  const name = await askText('基于当前 JD 派生专属简历版本（原主简历保持不动）', baseName);
+  if (!name) return;
+  const copy = clone(r);
+  const focus = jdFocus(copy, copy.target.jd);
+  let moved = 0;
+  if (focus.length) {
+    copy.sections.forEach((sec) => {
+      if (sec.kind !== 'entries') return;
+      sec.entries.forEach((e) => {
+        const rows = e.bullets.map((b, k) => ({ b, k, n: /简介/.test(b.label) ? 99 : jdHits(b, focus).length }));
+        const sorted = rows.slice().sort((x, y) => y.n - x.n || x.k - y.k);
+        if (sorted.some((x, i) => x.k !== i)) { e.bullets = sorted.map((x) => x.b); moved += 1; }
+      });
+    });
+  }
+  await addDoc(name, copy, true);
+  toast(`已派生专属版本「${activeDoc().name}」${moved ? `，并按 JD 重排了 ${moved} 段经历的要点顺序` : ''}（原版本未改动）`);
+}
+
+function openEntryImport(targetPath) {
+  if (refuseReadonly()) return;
+  state.entryImportTarget = targetPath;
+  const others = lib().docs.filter((d) => d.id !== lib().activeId);
+  const rows = [];
+  others.forEach((d) => {
+    (d.resume.sections || []).forEach((s, si) => {
+      if (s.kind !== 'entries') return;
+      (s.entries || []).forEach((e, ei) => {
+        rows.push({ docId: d.id, docName: d.name, secTitle: s.title, si, ei, e });
+      });
+    });
+  });
+  $('entryImportBody').innerHTML = rows.length
+    ? `<p class="hint" style="margin-top:0">选择任意一段其他简历里的经历导入当前分区（完整保留要点与面试备注，导入后可 Ctrl+Z 撤销）：</p>`
+      + rows.map((x, idx) => `<div class="entry-pick-row"><div class="grow"><b>${esc(x.e.org || '未命名')}${x.e.role ? ` · ${esc(x.e.role)}` : ''}</b> <span class="tag">${esc(x.docName)} · ${esc(x.secTitle)}</span><small>${esc(dateText(x.e) || '无日期')} · ${x.e.bullets.length} 条要点${x.e.bullets.some((b) => b.memo.trim()) || x.e.memo.trim() ? ' · 含面试备注' : ''}</small></div><button class="btn mini primary" type="button" data-pick-entry="${idx}">导入此段</button></div>`).join('')
+    : '<div class="empty">其他简历里还没有可导入的经历段落。</div>';
+  state._importEntries = rows;
+  $('entryImportDlg').showModal();
+}
+$('entryImportBody').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-pick-entry]');
+  if (!b || refuseReadonly()) return;
+  const item = (state._importEntries || [])[Number(b.dataset.pickEntry)];
+  if (!item || !state.entryImportTarget) return;
+  const copy = clone(item.e);
+  copy.id = uid('e');
+  copy.hidden = false;
+  copy.bullets = (copy.bullets || []).map((x) => Object.assign({}, x, { id: uid('b') }));
+  const arr = getPath(R(), state.entryImportTarget);
+  if (!Array.isArray(arr)) return;
+  arr.push(copy);
+  state.openEntries.add(copy.id);
+  $('entryImportDlg').close();
+  changed(true);
+  toast(`已从「${item.docName}」导入「${copy.org || '该段经历'}」（可撤销）`, { label: '撤销', run: () => commands.undo() });
+});
+
 function renderDocs() {
-  $('docsBody').innerHTML = state.library.docs.map((d) => `<div class="doc-row">
-    <span class="doc-name">${esc(d.name)}${d.id === state.library.activeId ? ' <span class="tag">当前</span>' : ''}</span>
+  const q = str(state.docsQuery).trim().toLowerCase();
+  const appsByDoc = new Map();
+  (lib().apps || []).forEach((a) => { if (a.docId) appsByDoc.set(a.docId, (appsByDoc.get(a.docId) || 0) + 1); });
+  if ($('docsSearch') && document.activeElement !== $('docsSearch')) $('docsSearch').value = state.docsQuery || '';
+  const list = state.library.docs.filter((d) => {
+    if (!q) return true;
+    const t = d.resume && d.resume.target ? `${d.resume.target.company} ${d.resume.target.role}` : '';
+    return `${d.name} ${t}`.toLowerCase().includes(q);
+  });
+  $('docsBody').innerHTML = list.length ? list.map((d) => {
+    const t = d.resume && d.resume.target ? [d.resume.target.company, d.resume.target.role].filter(Boolean).join(' · ') : '';
+    const appN = appsByDoc.get(d.id) || 0;
+    return `<div class="doc-row">
+    <span class="doc-name">${esc(d.name)}${d.id === state.library.activeId ? ' <span class="tag">当前</span>' : ''}${t ? ` <span class="tag" title="目标公司 / 岗位">${esc(trimText(t, 18))}</span>` : ''}${appN ? ` <span class="tag">投递 ${appN}</span>` : ''}</span>
     <span class="doc-time">${fmtTime(d.updatedAt)}</span>
     <button class="btn mini" data-doc="open" data-id="${attr(d.id)}" ${d.id === state.library.activeId ? 'disabled' : ''}>打开</button>
     <button class="btn mini" data-doc="diff" data-id="${attr(d.id)}" ${d.id === state.library.activeId ? 'disabled' : ''} title="看这一份和当前这份打印出来有什么不同">对比</button>
     <button class="btn mini" data-doc="copy" data-id="${attr(d.id)}">复制</button>
     <button class="btn mini" data-doc="rename" data-id="${attr(d.id)}">改名</button>
     <button class="btn mini danger" data-doc="delete" data-id="${attr(d.id)}" ${state.library.docs.length < 2 ? 'disabled' : ''}>删除</button>
-  </div>`).join('');
+  </div>`;
+  }).join('') : '<p class="hint">没有匹配的简历版本。</p>';
 }
+$('docsSearch').addEventListener('input', (ev) => { state.docsQuery = ev.target.value; renderDocs(); });
 
 function addDoc(name, resume, activate, keepId) {
   const doc = newDoc(uniqueName(state.library, name), resume);
@@ -4778,6 +4897,8 @@ const commands = {
   printAnyway: () => { $('reviewDlg').close(); printNow(); },
   html: () => { download(exportName('html'), documentHtml(R(), previewOpts({ locatable: false, guide: false })), 'text/html'); toast('已导出单文件 HTML'); },
   md: () => { download(exportName('md'), resumeMarkdown(R(), { mask: state.mask }), 'text/markdown'); toast('已导出 Markdown'); },
+  plainTxt: () => { download(exportName('txt'), resumePlainText(R(), { mask: state.mask }), 'text/plain;charset=utf-8'); toast('已导出纯文本简历（.txt，无 Markdown 符号）'); },
+  offerCompare: () => { if (typeof openOfferCompare === 'function') openOfferCompare(); },
   prepMd: () => { download(`${exportFileName(R())}-面试准备稿.md`, prepMarkdown(), 'text/markdown'); toast('已导出面试准备稿（含备注，只给自己看）'); },
   copyPrep: async () => { await copyAndTell(prepMarkdown(), '已复制面试准备稿'); },
   help: () => $('helpDlg').showModal(),
@@ -4905,6 +5026,8 @@ function cmdItems() {
     { cat: '导出', label: '导出 杂志风离线 HTML 诊断报告', kw: 'report html 诊断 报告', run: () => commands.reportHtml() },
     { cat: '导出', label: '导出 单文件 HTML 简历', kw: 'html 网页', run: () => commands.html() },
     { cat: '导出', label: '导出 Markdown 文本', kw: 'md markdown', run: () => commands.md() },
+    { cat: '导出', label: '导出 纯文本简历（.txt，无 Markdown 符号）', kw: 'txt plain text 纯文本 网申', run: () => commands.plainTxt() },
+    { cat: '投递', label: '打开 Offer 薪资与总包横向对比', kw: 'offer salary package compare 薪资 总包 对比', run: () => commands.offerCompare() },
     { cat: '导出', label: '下载全部数据备份（JSON）', kw: 'backup json 备份', run: () => commands.backup() },
     { cat: '助手', label: '切换到 体检 / JD 匹配 / 面试准备 / 投递 / 网申', kw: 'tab jd prep apps apply 助手', run: () => { showHelper(); setTab('jd'); savePrefs(); renderAssistant(); } },
     { cat: '文档', label: '管理我的简历（切换 / 复制 / 新建）', kw: 'docs resume 简历 多版本', run: () => commands.docs() },
