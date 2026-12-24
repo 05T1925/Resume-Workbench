@@ -261,6 +261,63 @@
   .mini-sheet.m-dualbar .ms-sec { border-bottom: 1px solid #d7dce4; }
   .mini-sheet.m-dualbar .ms-sec::before { width: 4px; height: 6px; border-radius: 1px; }
   .mini-sheet.m-dualbar .ms-band { background: var(--t-soft); }
+  .mini-sheet.m-timeline .ms-sec { border-bottom-width: 1px; }
+  .mini-sheet.m-timeline .ms-band { background: transparent; border-left: 2px solid var(--t-accent); border-radius: 0; position: relative; height: 6px; }
+  .mini-sheet.m-timeline .ms-band::before { content: ""; position: absolute; left: -4px; top: 1px; width: 5px; height: 5px; border-radius: 50%; background: var(--t-accent); }
+  .mini-sheet.m-timeline .ms-ln { margin-left: 4px; width: 86%; }
+  .mini-sheet.m-executive .ms-h { margin: -9px -9px 2px; padding: 7px 9px 6px; background: var(--t-soft); border-top: 3px solid var(--t-accent); border-bottom: 1px solid #d5dbe4; }
+  .mini-sheet.m-executive .ms-name { background: var(--t-accent); }
+  .mini-sheet.m-executive .ms-band { background: transparent; border-bottom: 1px solid #e2e6ee; border-radius: 0; height: 5px; }
+  .tpl-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .tpl-filter button { height: 27px; padding: 0 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--sidebar); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .tpl-filter button:hover { border-color: var(--blue); color: var(--blue); }
+  .tpl-filter button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+  /* 编辑器实时字数与扫读统计 + 体检筛选 + 批量修复 + 趋势图 */
+  .editor-stats { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .editor-stats b { color: var(--ink); font-weight: 650; }
+  .lint-filters { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
+  .lf-btn { height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 11.5px; cursor: pointer; }
+  .lf-btn:hover { border-color: var(--blue); color: var(--blue); }
+  .lf-btn.on { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); font-weight: 650; }
+  .batch-fix { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; padding: 7px 10px; border: 1px solid #b7d9c2; border-radius: 9px; background: #eef9f1; font-size: 12px; color: #166534; }
+  .score-trend { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .score-trend-head { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+  .score-trend-head b { color: var(--ink); font-weight: 650; }
+  .score-trend svg { display: block; width: 100%; height: 34px; }
+
+  /* 命令面板 (Ctrl+K) + ATS 机读模拟器 + 专注模式 + 交互引导 */
+  .cmd-trigger { gap: 6px; padding: 0 9px !important; background: var(--subtle) !important; border-color: var(--line) !important; color: var(--muted) !important; font-size: 12px; }
+  .cmd-trigger:hover { border-color: var(--line-strong) !important; color: var(--ink) !important; }
+  .cmd-kbd { display: inline-flex; align-items: center; padding: 0 5px; height: 18px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); font: 600 10.5px/1 Consolas, monospace; color: var(--muted); }
+  dialog.cmd-dlg { width: min(560px, 94vw); margin-top: 10vh; }
+  .cmd-head { display: flex; align-items: center; gap: 8px; padding: 11px 14px; border-bottom: 1px solid var(--line); }
+  .cmd-head input { flex: 1; border: 0 !important; background: transparent !important; font-size: 14px; box-shadow: none !important; padding: 2px 0; }
+  .cmd-list { max-height: 52vh; overflow: auto; padding: 6px; }
+  .cmd-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); text-align: left; cursor: pointer; font-size: 13px; }
+  .cmd-row:hover, .cmd-row.on { background: var(--blue-soft); color: var(--blue); }
+  .cmd-row .cmd-cat { padding: 1px 6px; border-radius: 5px; background: var(--subtle); color: var(--muted); font-size: 11px; flex: none; }
+  .cmd-row.on .cmd-cat { background: rgba(36,88,184,.14); color: var(--blue); }
+  .cmd-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+  .ats-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--sidebar); margin-bottom: 12px; }
+  .ats-score { font-size: 28px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .ats-score.ok { color: var(--ok); } .ats-score.warn { color: var(--warn); } .ats-score.bad { color: var(--danger); }
+  .ats-fields { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+  .ats-field { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 12px; }
+  .ats-field.bad { border-color: #f1c4c0; background: #fdf3f2; }
+  .ats-field b { display: block; color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+  .ats-pre { max-height: 260px; overflow: auto; margin: 6px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--subtle); font: 12px/1.65 Consolas, "PingFang SC", monospace; white-space: pre-wrap; word-break: break-word; }
+  body.zen-mode .panel, body.zen-mode #resizerRight { display: none !important; }
+  body.zen-mode .preview-wrap { margin-right: 0 !important; }
+  .tour-layer { position: fixed; inset: 0; z-index: 120; display: none; }
+  .tour-layer.open { display: block; }
+  .tour-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, .45); }
+  .tour-ring { position: absolute; border: 2.5px solid #f2b83d; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(15, 23, 42, .42), 0 0 0 4px rgba(242, 184, 61, .35); pointer-events: none; transition: all .22s var(--ease); }
+  .tour-card { position: absolute; width: min(340px, calc(100vw - 24px)); padding: 14px 16px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg); z-index: 2; }
+  .tour-step { font-size: 11px; font-weight: 700; color: var(--blue); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+  .tour-card h4 { margin: 0 0 6px; font-size: 15px; color: var(--ink); }
+  .tour-card p { margin: 0 0 12px; font-size: 12.5px; line-height: 1.65; color: var(--muted); }
+  .tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
   /* 助手面板 + SVG 环形仪表盘 + 成就徽章 */
   .pane input, .pane textarea, .pane select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--subtle); color: var(--ink); font-size: 13px; }
@@ -669,7 +726,8 @@
   html[data-theme="dark"] .badge.warn, html[data-theme="dark"] .chip.missing, html[data-theme="dark"] .lv.error, html[data-theme="dark"] .tone-red { background: #3b1d1d; color: #f6968e; }
   html[data-theme="dark"] .chip.ev-skill { background: #1c2c47; color: #8cb8ff; border-color: #35548a; }
   html[data-theme="dark"] .tempbar { background: #302614; color: #f4d38b; border-bottom-color: #5c471e; }
-  html[data-theme="dark"] .cond-no, html[data-theme="dark"] .prop.danger { background: #301b1c; }
+  html[data-theme="dark"] .cond-no, html[data-theme="dark"] .prop.danger, html[data-theme="dark"] .ats-field.bad { background: #301b1c; border-color: #633032; }
+  html[data-theme="dark"] .batch-fix { background: #193625; border-color: #2b5d40; color: #7ee3a0; }
   html[data-theme="dark"] .today { border-color: #2d4266; }
   html[data-theme="dark"] del { background: #4a2020; color: #f7a6a0; }
   html[data-theme="dark"] ins { background: #183c26; color: #7ee3a0; }
@@ -762,35 +820,44 @@
     <button class="btn ghost icon-only" data-cmd="undo" title="撤销（Ctrl+Z）" aria-label="撤销"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></button>
     <button class="btn ghost icon-only" data-cmd="redo" title="重做（Ctrl+Y）" aria-label="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m15 14 5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg></button>
     <button class="btn ghost icon-only wide-only" data-cmd="find" title="在简历和备注里搜索（Ctrl+F）" aria-label="查找"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
+    <button class="btn cmd-trigger wide-only" id="cmdBtn" data-cmd="cmdPalette" title="快速命令面板（Ctrl+K / ⌘K）"><span>命令</span><kbd class="cmd-kbd">⌘K</kbd></button>
     <button class="next-chip" id="nextChip" type="button" hidden><span class="nc-dot"></span><b></b><span class="nc-go">›</span></button>
     <div class="topbar-right">
       <span id="maskPill" class="badge warn" data-cmd="mask" title="现在是脱敏状态（隐去姓名、电话、邮箱、照片、主页）。点一下关掉" hidden>脱敏中</span>
       <span id="fill" class="badge ok">—</span>
+      <button class="btn ghost wide-only" id="zenBtn" data-cmd="toggleZen" title="专注模式：临时隐藏右侧助手栏，专心精修内容与排版">专注</button>
       <button class="btn ghost wide-only" id="maskBtn" data-cmd="mask" title="隐去姓名、电话、邮箱、照片，方便发给别人帮忙看">脱敏</button>
       <button class="btn ghost icon-only wide-only" id="themeBtn" data-cmd="toggleTheme" title="切换浅色 / 深色界面（简历纸面保持纯白）" aria-label="切换深色模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
       <button class="btn ghost icon-only wide-only" data-cmd="help" title="使用说明（?）" aria-label="说明"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4"/><path d="M12 17h.01"/></svg></button>
       <button class="btn accent-soft" data-cmd="aiResume" title="生成提示词或可选直连 API 改写，返回后走逐条审阅与事实护栏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m12 3 1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8Z"/></svg><span>AI 改写</span></button>
       <button class="btn primary" data-cmd="pdf" title="导出前会先体检（Ctrl+P）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span>导出 PDF</span></button>
-      <span class="menu-wrap wide-only"><button class="btn ghost icon-only" data-menu="exportMenu" title="更多导出" aria-label="更多导出">▾</button>
+      <span class="menu-wrap wide-only"><button class="btn ghost icon-only" data-menu="exportMenu" title="更多导出与工具" aria-label="更多导出">▾</button>
         <div class="menu" id="exportMenu">
+          <button data-cmd="wordDoc">Word 兼容版（.doc，可直接编辑）</button>
           <button data-cmd="html">单文件 HTML</button>
           <button data-cmd="md">Markdown（发给 AI 或做笔记）</button>
           <button data-cmd="prepMd">面试准备稿（Markdown）</button>
           <button data-cmd="reportHtml">离线体检诊断报告（HTML）</button>
+          <button data-cmd="atsSim">ATS 机读解析模拟…</button>
           <button data-cmd="pdfCheck">检查导出的 PDF（投递前）…</button>
+          <button data-cmd="tour">交互式新手引导…</button>
         </div>
       </span>
       <span class="menu-wrap narrow-only"><button class="btn ghost icon-only" data-menu="moreMenu" title="更多">⋯</button>
         <div class="menu" id="moreMenu">
-          <button data-cmd="tplGallery">模板画廊（8 套皮肤）…</button>
+          <button data-cmd="cmdPalette">快速命令面板（Ctrl+K）</button>
+          <button data-cmd="tplGallery">模板画廊（10 套皮肤）…</button>
+          <button data-cmd="atsSim">ATS 机读解析模拟…</button>
           <button data-cmd="find">查找（Ctrl+F）</button>
           <button data-cmd="mask">脱敏（隐去姓名、电话、邮箱、照片）</button>
           <button data-cmd="toggleTheme">切换浅色 / 深色界面</button>
+          <button data-cmd="wordDoc">导出 Word 兼容版（.doc）</button>
           <button data-cmd="html">导出单文件 HTML</button>
           <button data-cmd="md">导出 Markdown</button>
           <button data-cmd="prepMd">导出面试准备稿</button>
           <button data-cmd="reportHtml">导出离线体检诊断报告（HTML）</button>
           <button data-cmd="pdfCheck">检查要投递的 PDF</button>
+          <button data-cmd="tour">交互式新手引导…</button>
           <button data-cmd="help">说明</button>
         </div>
       </span>
@@ -846,6 +913,7 @@
         </div>
         <div class="pb-right">
           <button class="btn mini ghost" type="button" id="skimTopBtn" data-cmd="skim" title="HR 6 秒扫读视角：淡化非加粗正文">HR 视角</button>
+          <button class="btn mini ghost" type="button" data-cmd="atsSim" title="ATS 机读解析模拟：查看招聘系统提取的字段与纯文本流">ATS</button>
           <button class="btn mini ghost" type="button" id="annToggleBtn" data-cmd="toggleAnnotate" title="在预览原稿右侧显示体检批注编号">批注</button>
           <div class="zoom-inline" id="zoomBar" role="group" aria-label="预览缩放控制">
             <button class="btn mini" type="button" data-zoom="out" title="缩小">−</button>
@@ -910,9 +978,44 @@
   </div>
 
   <dialog id="tplDlg" class="tpl-dlg">
-    <div class="dlg-head"><span class="grow">模板画廊（纯 CSS 零位移皮肤）</span><span class="muted">切换皮肤 100% 保留经历、备注与一页测量</span><button class="btn mini" data-cmd="closeTop">关闭</button></div>
-    <div class="dlg-body"><div class="tpl-grid" id="tplGrid"></div></div>
+    <div class="dlg-head"><span class="grow">模板画廊（10 套零位移纯 CSS 皮肤）</span><span class="muted">切换皮肤 100% 保留经历、备注与一页测量</span><button class="btn mini" data-cmd="closeTop">关闭</button></div>
+    <div class="dlg-body">
+      <div class="tpl-filter" id="tplFilter" role="tablist" aria-label="按风格筛选模板">
+        <button type="button" class="on" data-tpl-cat="all">全部 (10)</button>
+        <button type="button" data-tpl-cat="tech">高密度技术</button>
+        <button type="button" data-tpl-cat="modern">现代清爽</button>
+        <button type="button" data-tpl-cat="biz">学术与商务</button>
+      </div>
+      <div class="tpl-grid" id="tplGrid"></div>
+    </div>
   </dialog>
+
+  <dialog id="cmdDlg" class="cmd-dlg">
+    <div class="cmd-head"><input id="cmdInput" placeholder="输入命令、模板名或操作（如：深色、模板、Word、ATS、一页…）" autocomplete="off"><kbd class="cmd-kbd">Esc</kbd></div>
+    <div class="cmd-list" id="cmdList"></div>
+  </dialog>
+
+  <dialog id="atsDlg" class="wide">
+    <div class="dlg-head"><span class="grow">ATS 机读解析模拟（招聘系统视角）</span><button class="btn mini" data-cmd="closeTop">关闭</button></div>
+    <div class="dlg-body" id="atsBody"></div>
+  </dialog>
+
+  <div class="tour-layer" id="tourLayer" aria-live="polite">
+    <div class="tour-backdrop" id="tourBackdrop"></div>
+    <div class="tour-ring" id="tourRing"></div>
+    <div class="tour-card" id="tourCard">
+      <div class="tour-step" id="tourStep">STEP 1 / 5</div>
+      <h4 id="tourTitle">欢迎使用简历工作台</h4>
+      <p id="tourDesc"></p>
+      <div class="tour-foot">
+        <button class="btn mini ghost" type="button" id="tourSkip">跳过</button>
+        <div class="row">
+          <button class="btn mini" type="button" id="tourPrev">上一步</button>
+          <button class="btn mini primary" type="button" id="tourNext">下一步</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <dialog id="docsDlg">
     <div class="dlg-head"><span class="grow">我的简历</span><button class="btn mini primary" data-cmd="docCopyCurrent">复制当前这份</button><button class="btn mini" data-cmd="docNew" title="选一个和你最接近的骨架：技术岗、产品 / 运营、设计、社招、转行，或完全空白">新建简历</button><button class="btn mini" data-cmd="importOpen">导入旧简历</button><button class="btn mini" data-cmd="closeDlg">关闭</button></div>

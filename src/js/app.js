@@ -52,6 +52,9 @@ const state = {
   lastIssues: [], // 最近一次体检结果，供批注与报告导出共用
   lastSavedPack: '', // 最近一次写入 localStorage 的序列化内容，内容未变时短回路跳过重复写
   backupDismissed: false, // 本次会话内关闭了定期备份提醒条
+  lintFilter: 'all', // 体检筛选：all | error | warn | info | open
+  tplCat: 'all', // 模板画廊分类：all | tech | modern | biz
+  zen: false, // 专注模式
 };
 
 const activeDoc = () => state.library.docs.find((d) => d.id === state.library.activeId);
@@ -93,8 +96,9 @@ function itemsHtml(list, basePath, kind) {
       ${memoOpen ? `<span></span><textarea class="memo" data-path="${basePath}.${i}.memo" rows="${Math.min(10, Math.max(2, it.memo.split('\n').length + 1))}" placeholder="面试备注（不会打印）：证据出处、数字口径、可能被追问的点">${esc(it.memo)}</textarea>` : ''}
       <div class="item-actions">
         <span class="fmt-bar" role="group" aria-label="快捷格式">
-          <button type="button" data-fmt="bold" data-target="${basePath}.${i}.text" title="加粗选中文字（**…**）"><b>B</b></button>
-          <button type="button" data-fmt="code" data-target="${basePath}.${i}.text" title="代码样式（\`…\`）">&lt;/&gt;</button>
+          <button type="button" data-fmt="bold" data-target="${basePath}.${i}.text" title="加粗选中文字（**…**，Ctrl+B）"><b>B</b></button>
+          <button type="button" data-fmt="mark" data-target="${basePath}.${i}.text" title="主题色高亮成果（==…==，Ctrl+Shift+H）">==</button>
+          <button type="button" data-fmt="code" data-target="${basePath}.${i}.text" title="代码样式（\`…\`，Ctrl+E）">&lt;/&gt;</button>
           <button type="button" data-fmt="arrow" data-target="${basePath}.${i}.text" title="插入规范箭头 →">→</button>
           <button type="button" data-fmt="dot" data-target="${basePath}.${i}.text" title="插入中点 ·">·</button>
         </span>
@@ -145,6 +149,7 @@ function entryEditor(e, si, ei, count) {
       <span class="entry-date">${esc(dateText(e))}</span>
       <button class="btn mini" data-act="move" data-path="sections.${si}.entries" data-index="${ei}" data-delta="-1" ${ei === 0 ? 'disabled' : ''} title="上移">↑</button>
       <button class="btn mini" data-act="move" data-path="sections.${si}.entries" data-index="${ei}" data-delta="1" ${ei === count - 1 ? 'disabled' : ''} title="下移">↓</button>
+      <button class="btn mini" data-act="dup-entry" data-path="sections.${si}.entries" data-index="${ei}" title="复制这段经历到下方">复制</button>
       <button class="btn mini" data-act="toggle-hidden" data-path="${base}" title="只在这一份简历里不显示">${e.hidden ? '显示' : '隐藏'}</button>
       <button class="btn mini danger" data-act="remove" data-path="sections.${si}.entries" data-index="${ei}">删除</button>
     </div>
@@ -177,13 +182,18 @@ function updateMdGutter() {
   g.scrollTop = ta.scrollTop;
 }
 
+function editorStatsHtml(r) {
+  const m = resumeMetrics(r);
+  return `<span>共 <b>${m.totalChars}</b> 字</span><span>·</span><span><b>${m.bulletCount}</b> 条要点</span><span>·</span><span>均长 <b>${m.avgBulletChars}</b> 字</span><span>·</span><span>扫读约 <b>${m.skimSec}s</b></span>`;
+}
+
 function renderEditor() {
   const r = R();
   const entryIds = [];
   r.sections.forEach((s) => { if (s.kind === 'entries') s.entries.forEach((e) => entryIds.push(e.id)); });
   const anyClosed = entryIds.some((id) => !state.openEntries.has(id));
   const navBar = state.editorMode === 'form'
-    ? `<div class="sec-nav" role="navigation" aria-label="章节快速跳转"><button type="button" data-sec-jump="profile">基本信息</button>${r.sections.map((s, si) => `<button type="button" data-sec-jump="${si}">${esc(s.title || `分区 ${si + 1}`)}</button>`).join('')}</div>`
+    ? `<div class="sec-nav" role="navigation" aria-label="章节快速跳转"><button type="button" data-sec-jump="profile">基本信息</button>${r.sections.map((s, si) => `<button type="button" data-sec-jump="${si}">${esc(s.title || `分区 ${si + 1}`)}</button>`).join('')}</div><div class="editor-stats" id="editorStats">${editorStatsHtml(r)}</div>`
     : '';
   const stickyBar = `<div class="editor-sticky"><div class="editor-modebar"><div class="seg" role="tablist" aria-label="编辑模式"><button type="button" role="tab" class="${state.editorMode === 'form' ? 'on' : ''}" data-act="editor-mode" data-mode="form">表单编辑</button><button type="button" role="tab" class="${state.editorMode === 'md' ? 'on' : ''}" data-act="editor-mode" data-mode="md">Markdown 直编</button></div>${state.editorMode === 'form' && entryIds.length ? `<button class="btn mini ghost" type="button" style="margin-left:auto" data-act="toggle-all-entries" title="一键展开或收起全部经历卡片">${anyClosed ? '全部展开' : '全部收起'}</button>` : `<span class="muted grow">${state.editorMode === 'md' ? '支持批量改写与调序；同步时保留面试备注、图标与隐藏项' : '点右侧预览任意一行可跳到对应格子'}</span>`}</div>${navBar}</div>`;
   if (state.editorMode === 'md') {
@@ -279,6 +289,8 @@ function syncToolbar() {
   if ($('customCssBtn')) $('customCssBtn').textContent = l.customCss ? '高级：自定义 CSS（已启用）…' : '高级：自定义 CSS…';
   if ($('annToggleBtn')) $('annToggleBtn').classList.toggle('on', !!state.annotate);
   if ($('skimTopBtn')) $('skimTopBtn').classList.toggle('on', !!state.skim);
+  if ($('zenBtn')) $('zenBtn').classList.toggle('on', !!state.zen);
+  if ($('editorStats')) $('editorStats').innerHTML = editorStatsHtml(R());
   if ($('colorPopover') && $('colorPopover').classList.contains('open')) renderColorPopover();
   if ($('tplDlg') && $('tplDlg').open) renderTplGallery();
   syncMargins();
@@ -1555,9 +1567,15 @@ editorEl.addEventListener('focusin', (ev) => {
   if (el.matches && el.matches('input[data-path], textarea[data-path], select[data-path]')) highlightPreview(previewLocFor(el.dataset.path), true);
   else if (el.classList && el.classList.contains('entry-head')) highlightPreview(el.dataset.anchor, true);
 });
-// 经历标题行可以用键盘展开 / 收起
+// 经历标题行可以用键盘展开 / 收起；正文文本框支持 Ctrl+B 加粗、Ctrl+E 代码、Ctrl+Shift+H 高亮
 editorEl.addEventListener('keydown', (ev) => {
-  const head = ev.target;
+  const el = ev.target;
+  if (el && el.tagName === 'TEXTAREA' && el.dataset && el.dataset.path && /\.text$/.test(el.dataset.path) && (ev.ctrlKey || ev.metaKey)) {
+    const k = ev.key.toLowerCase();
+    const fmt = (!ev.shiftKey && k === 'b') ? 'bold' : (!ev.shiftKey && k === 'e') ? 'code' : (ev.shiftKey && k === 'h') ? 'mark' : '';
+    if (fmt) { ev.preventDefault(); applyInlineFormat({ dataset: { fmt, target: el.dataset.path } }); return; }
+  }
+  const head = el;
   if (!(head.classList && head.classList.contains('entry-head')) || (ev.key !== 'Enter' && ev.key !== ' ')) return;
   ev.preventDefault();
   const id = head.dataset.id;
@@ -1588,8 +1606,8 @@ function applyInlineFormat(btn) {
   let next = val;
   let ns = s;
   let ne = e;
-  if (fmt === 'bold' || fmt === 'code') {
-    const m = fmt === 'bold' ? '**' : '`';
+  if (fmt === 'bold' || fmt === 'code' || fmt === 'mark') {
+    const m = fmt === 'bold' ? '**' : fmt === 'mark' ? '==' : '`';
     const ml = m.length;
     if (sel) {
       if (sel.startsWith(m) && sel.endsWith(m) && sel.length >= ml * 2) {
@@ -1601,7 +1619,7 @@ function applyInlineFormat(btn) {
         ns = s + ml; ne = e + ml;
       }
     } else {
-      const ph = fmt === 'bold' ? '关键成果' : '代码';
+      const ph = fmt === 'bold' ? '关键成果' : fmt === 'mark' ? '核心指标' : '代码';
       next = `${val.slice(0, s)}${m}${ph}${m}${val.slice(e)}`;
       ns = s + ml; ne = s + ml + ph.length;
     }
@@ -1683,6 +1701,18 @@ editorEl.addEventListener('click', async (ev) => {
     renderEditor();
     const memoEl = [...editorEl.querySelectorAll('textarea.memo')].find((t) => getPath(r, t.dataset.path.replace(/\.memo$/, '')).id === id);
     if (memoEl) memoEl.focus();
+  } else if (act === 'dup-entry') {
+    const list = getPath(r, path);
+    const i = Number(btn.dataset.index);
+    const src = list[i];
+    if (!src) return;
+    const copy = clone(src);
+    copy.id = uid('e');
+    copy.bullets = (copy.bullets || []).map((b) => Object.assign({}, b, { id: uid('b') }));
+    list.splice(i + 1, 0, copy);
+    state.openEntries.add(copy.id);
+    changed(true);
+    toast(`已复制「${copy.org || '该段经历'}」到下方（可撤销）`, { label: '撤销', run: () => commands.undo() });
   } else if (act === 'move') {
     const list = getPath(r, path);
     const i = Number(btn.dataset.index);
@@ -1837,7 +1867,10 @@ function renderTplGallery() {
   const l = R().layout;
   const cur = TEMPLATES[l.template] ? l.template : 'asu';
   const ac = resolveAccent(l);
-  grid.innerHTML = Object.entries(TEMPLATES).map(([k, v]) => {
+  const cat = state.tplCat || 'all';
+  if ($('tplFilter')) $('tplFilter').querySelectorAll('[data-tpl-cat]').forEach((b) => b.classList.toggle('on', b.dataset.tplCat === cat));
+  const list = Object.entries(TEMPLATES).filter(([, v]) => cat === 'all' || v.cat === cat);
+  grid.innerHTML = list.map(([k, v]) => {
     const active = k === cur;
     return `<button type="button" class="tpl-card${active ? ' active' : ''}" data-tpl="${k}">
       <div class="mini-sheet m-${k}" style="--t-accent:${ac.main};--t-soft:${ac.soft}">
@@ -1850,6 +1883,12 @@ function renderTplGallery() {
     </button>`;
   }).join('');
 }
+$('tplFilter').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-tpl-cat]');
+  if (!b) return;
+  state.tplCat = b.dataset.tplCat;
+  renderTplGallery();
+});
 $('tplGrid').addEventListener('click', (ev) => {
   const card = ev.target.closest('[data-tpl]');
   if (!card || refuseReadonly()) return;
@@ -2411,9 +2450,72 @@ async function runNext(i) {
   }
 }
 
+const SCORE_HIST_KEY = 'resume-studio.scorehist.v1';
+function getScoreHistory(docId) {
+  try {
+    const all = JSON.parse(STORE.getItem(SCORE_HIST_KEY) || '{}') || {};
+    return Array.isArray(all[docId]) ? all[docId] : [];
+  } catch (e) { return []; }
+}
+function recordScoreHistory(docId, resume, h) {
+  if (!docId || !h) return [];
+  const sig = `${h.total}|${h.blockers}|${contentText(resume).length}`;
+  try {
+    const all = JSON.parse(STORE.getItem(SCORE_HIST_KEY) || '{}') || {};
+    const list = Array.isArray(all[docId]) ? all[docId] : [];
+    const last = list[list.length - 1];
+    if (!last || (last.sig !== sig && Date.now() - last.ts >= 4000)) {
+      list.push({ ts: Date.now(), sig, total: h.total });
+      if (list.length > 20) list.splice(0, list.length - 20);
+      all[docId] = list;
+      STORE.setItem(SCORE_HIST_KEY, JSON.stringify(all));
+    }
+    return list;
+  } catch (e) { return []; }
+}
+function scoreSparklineHtml(list) {
+  if (!list || list.length < 2) return '';
+  const w = 260;
+  const h = 34;
+  const pts = list.map((p, idx) => {
+    const x = Math.round((idx / (list.length - 1)) * (w - 12) + 6);
+    const y = Math.round(h - 6 - (Math.max(0, Math.min(100, p.total)) / 100) * (h - 12));
+    return `${x},${y}`;
+  }).join(' ');
+  const delta = list[list.length - 1].total - list[0].total;
+  const sign = delta > 0 ? `+${delta}` : String(delta);
+  return `<div class="score-trend"><div class="score-trend-head"><span>迭代趋势（最近 ${list.length} 次）</span><b>${list[0].total} → ${list[list.length - 1].total}（${sign}）</b></div><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts}"/></svg></div>`;
+}
+
+function batchFixLint() {
+  if (refuseReadonly()) return;
+  let fixed = 0;
+  const r = R();
+  // 每轮只对同一路径做一次机械修复，最多迭代 4 轮避免连锁冲突
+  for (let pass = 0; pass < 4; pass += 1) {
+    const issues = lintResume(r, { fill: state.fill, mask: state.mask, geom: state.geom }).filter((i) => i.fix);
+    const touched = new Set();
+    let step = 0;
+    issues.forEach((it) => {
+      if (touched.has(it.fix.loc)) return;
+      if (getPath(r, it.fix.loc) !== it.fix.before) return;
+      setPath(r, it.fix.loc, it.fix.after);
+      touched.add(it.fix.loc);
+      step += 1;
+      fixed += 1;
+    });
+    if (!step) break;
+  }
+  if (!fixed) { toast('没有可自动修复的机械格式问题'); return; }
+  changed(true);
+  renderReview();
+  toast(`已一键修复 ${fixed} 处格式问题（Ctrl+Z 可撤销）`, { label: '撤销', run: () => commands.undo() });
+}
+
 function healthCardHtml(issues) {
   const ctx = { fill: state.fill, geom: state.geom, avail: lib().avail };
   const h = resumeHealth(R(), issues, ctx);
+  const hist = activeDoc() ? recordScoreHistory(activeDoc().id, R(), h) : [];
   const badges = typeof resumeBadges === 'function' ? resumeBadges(R(), issues, h, ctx) : [];
   const cls = (sc) => (sc == null ? '' : sc >= 80 ? 'ok' : sc >= 60 ? 'warn' : 'bad');
   const circ = 175.93; // 2 * pi * 28
@@ -2424,13 +2526,24 @@ function healthCardHtml(issues) {
   const badgeHtml = badges.length
     ? `<div class="badge-strip">${badges.map((b) => `<span class="ach-badge${b.earned ? ' earned' : ''}" title="${attr(b.desc)}"><i>${b.earned ? '✓' : '○'}</i>${esc(b.title)}</span>`).join('')}</div>`
     : '';
-  return `<div class="health-card"><div class="health-top"><div class="gauge-wrap" title="本地综合健康度：${h.total}/100"><svg viewBox="0 0 66 66"><circle class="gauge-bg" cx="33" cy="33" r="28"/><circle class="gauge-fg ${cls(h.total)}" cx="33" cy="33" r="28" stroke-dasharray="${circ}" stroke-dashoffset="${offset}"/></svg><div class="gauge-num">${h.total}<small>健康度</small></div></div><div class="health-meta"><b>${esc(statusTitle)}</b><span class="muted">${esc(statusSub)}</span><div class="health-acts"><button class="btn mini${state.annotate ? ' on' : ''}" type="button" data-cmd="toggleAnnotate" title="在预览原稿右侧标出批注编号">${state.annotate ? '隐藏批注' : '原稿批注'}</button><button class="btn mini" type="button" data-cmd="reportHtml" title="导出独立离线杂志风 HTML 诊断报告">导出报告</button></div></div></div><div class="health-rows">${rows}</div>${badgeHtml}</div>`;
+  return `<div class="health-card"><div class="health-top"><div class="gauge-wrap" title="本地综合健康度：${h.total}/100"><svg viewBox="0 0 66 66"><circle class="gauge-bg" cx="33" cy="33" r="28"/><circle class="gauge-fg ${cls(h.total)}" cx="33" cy="33" r="28" stroke-dasharray="${circ}" stroke-dashoffset="${offset}"/></svg><div class="gauge-num">${h.total}<small>健康度</small></div></div><div class="health-meta"><b>${esc(statusTitle)}</b><span class="muted">${esc(statusSub)}</span><div class="health-acts"><button class="btn mini${state.annotate ? ' on' : ''}" type="button" data-cmd="toggleAnnotate" title="在预览原稿右侧标出批注编号">${state.annotate ? '隐藏批注' : '原稿批注'}</button><button class="btn mini" type="button" data-cmd="atsSim" title="查看招聘系统 ATS 抽取的字段与纯文本流">ATS 模拟</button><button class="btn mini" type="button" data-cmd="reportHtml" title="导出独立离线杂志风 HTML 诊断报告">导出报告</button></div></div></div><div class="health-rows">${rows}</div>${scoreSparklineHtml(hist)}${badgeHtml}</div>`;
 }
 
 function renderLint(issues) {
   const n = (lv) => issues.filter((i) => i.level === lv).length;
+  const openN = issues.filter((i) => !state.checkedIssues.has(`${i.level}|${i.loc}|${i.msg}`)).length;
+  const f = state.lintFilter || 'all';
+  const shown = issues.filter((i) => {
+    if (f === 'all') return true;
+    if (f === 'open') return !state.checkedIssues.has(`${i.level}|${i.loc}|${i.msg}`);
+    return i.level === f;
+  });
+  const fixableN = issues.filter((i) => i.fix).length;
+  const batchBar = fixableN >= 2 ? `<div class="batch-fix"><span>检测到 <b>${fixableN}</b> 处可自动修正的机械格式问题</span><button class="btn mini primary" type="button" data-batch-fix="1">一键修复</button></div>` : '';
+  const filters = issues.length ? `<div class="lint-filters" role="group" aria-label="按级别筛选体检项">${[['all', `全部 ${issues.length}`], ['error', `必改 ${n('error')}`], ['warn', `建议 ${n('warn')}`], ['info', `提醒 ${n('info')}`], ['open', `未核对 ${openN}`]].map(([k, lb]) => `<button type="button" class="lf-btn${f === k ? ' on' : ''}" data-lint-filter="${k}">${lb}</button>`).join('')}</div>` : '';
   $('pane-lint').innerHTML = `${todayHtml()}${healthCardHtml(issues)}<div class="sub-title" style="margin-top:0">简历体检</div><div class="summary"><span><b>${n('error')}</b>必改</span><span><b>${n('warn')}</b>建议</span><span><b>${n('info')}</b>提醒</span></div>
-    ${issues.length ? issueList(issues, true) : '<p class="hint">没有发现问题。这里只查格式和明显问题，内容是否真实、能否经得起追问，还要靠你自己和「面试准备」。</p>'}
+    ${batchBar}${filters}
+    ${shown.length ? issueList(shown, true) : issues.length ? '<p class="hint">当前筛选条件下没有条目，点「全部」查看其余项。</p>' : '<p class="hint">没有发现问题。这里只查格式和明显问题，内容是否真实、能否经得起追问，还要靠你自己和「面试准备」。</p>'}
     ${skimHtml()}
     <p class="hint">点一条问题会跳到对应位置；勾选左侧复选框可记录本次核对进度。规则只在本机运行。</p>`;
 }
@@ -2658,6 +2771,9 @@ $('panel').addEventListener('click', async (ev) => {
   // 放在 data-app 之后：日程行里的「记录」带 data-app，点它开投递记录；点行的其他地方开速览
   const brief = ev.target.closest('[data-brief]');
   if (brief) { openBriefFor(brief.dataset.brief); return; }
+  const lf = ev.target.closest('[data-lint-filter]');
+  if (lf) { state.lintFilter = lf.dataset.lintFilter; renderLint(state.lastIssues || []); return; }
+  if (ev.target.closest('[data-batch-fix]')) { batchFixLint(); return; }
   const fx = ev.target.closest('[data-fix]');
   if (fx) { applyLintFix(fx.dataset.fix); return; }
   const mo = ev.target.closest('[data-memo-open]');
@@ -3596,10 +3712,25 @@ const commands = {
   },
   reportHtml: () => {
     const issues = state.lastIssues && state.lastIssues.length ? state.lastIssues : lintResume(R(), { fill: state.fill, mask: false, geom: state.geom });
-    const html = diagnosticReportHtml(R(), { mask: state.mask, issues, fill: state.fill, geom: state.geom, avail: lib().avail });
+    const history = activeDoc() ? getScoreHistory(activeDoc().id) : [];
+    const html = diagnosticReportHtml(R(), { mask: state.mask, issues, fill: state.fill, geom: state.geom, avail: lib().avail, history });
     download(`简历体检报告-${fileBase()}.html`, html, 'text/html');
     toast(`已导出离线体检诊断报告（${state.mask ? '已脱敏' : '未脱敏，分享前注意隐私'}）`);
   },
+  wordDoc: () => {
+    download(exportName('doc'), wordDocHtml(R(), { mask: state.mask }), 'application/msword;charset=utf-8');
+    toast('已导出 Word 兼容版（.doc）：可用 Word 或 WPS 直接打开编辑');
+  },
+  toggleZen: () => {
+    state.zen = !state.zen;
+    document.body.classList.toggle('zen-mode', state.zen);
+    syncToolbar();
+    setTimeout(fitZoom, 0);
+    toast(state.zen ? '已进入专注模式：右侧助手栏已隐藏（再次点击「专注」恢复）' : '已退出专注模式');
+  },
+  atsSim: openAtsSim,
+  cmdPalette: openCmdPalette,
+  tour: startTour,
   history: openHistory,
   recordApp,
   agendaIcs: () => {
@@ -3726,6 +3857,7 @@ const composing = (ev) => ev.isComposing || ev.keyCode === 229; // 输入法还�
 function onKey(ev) {
   if (ev.key === 'Escape') {
     if (composing(ev)) return;
+    if ($('tourLayer') && $('tourLayer').classList.contains('open')) { ev.preventDefault(); closeTour(); return; }
     closeColorPopover();
     const menus = [...document.querySelectorAll('.menu.open')];
     menus.forEach((m) => m.classList.remove('open'));
@@ -3736,6 +3868,7 @@ function onKey(ev) {
     else if (!menus.length && closeDrawer()) ev.preventDefault();
   }
   const mod = ev.ctrlKey || ev.metaKey;
+  if (mod && !ev.shiftKey && (ev.key === 'k' || ev.key === 'K')) { ev.preventDefault(); openCmdPalette(); return; }
   if (mod && !ev.shiftKey && (ev.key === 'f' || ev.key === 'F')) { ev.preventDefault(); openFind(); return; }
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
   // ? 随时看快捷键说明（在输入框里打问号不算）
@@ -3764,6 +3897,155 @@ window.addEventListener('beforeunload', (ev) => {
   // 最后一次也存不进去（空间满、或这个浏览器不让存）：让浏览器弹“确定要离开吗”，给用户下载备份的机会
   if (!saved && (state.saveFailed || !STORE.ok)) { ev.preventDefault(); ev.returnValue = ''; }
 });
+
+/* =================== 命令面板 (Ctrl+K)、ATS 机读模拟与交互式引导 =================== */
+let cmdIndex = 0;
+function cmdItems() {
+  const base = [
+    { cat: '版式', label: '打开模板画廊（10 套皮肤）', kw: 'template skin gallery 模板 皮肤', run: () => commands.tplGallery() },
+    { cat: '版式', label: '切换主题色 / 自定义十六进制色', kw: 'color accent hex 颜色 配色', run: () => toggleColorPopover() },
+    { cat: '版式', label: '自动一页（智能调字号与间距）', kw: 'autofit onepage 自动 一页', run: () => commands.autofit() },
+    { cat: '版式', label: '切换页头居中 / 靠左对齐', kw: 'align center header 对齐 居中', run: () => commands.toggleHeaderAlign() },
+    { cat: '版式', label: '切换正文两端对齐', kw: 'justify 两端 对齐', run: () => commands.toggleJustify() },
+    { cat: '版式', label: '自定义 CSS（高级样式微调）', kw: 'css style 自定义', run: () => commands.customCss() },
+    { cat: '编辑', label: '切换 表单编辑 / Markdown 直编', kw: 'markdown md form 模式', run: () => { state.editorMode = state.editorMode === 'md' ? 'form' : 'md'; state.mdDraft = state.editorMode === 'md' ? resumeMarkdown(R()) : null; renderEditor(); } },
+    { cat: '编辑', label: '一键修复全部机械格式问题', kw: 'fix lint format 格式 批量 修复', run: () => batchFixLint() },
+    { cat: '编辑', label: '在简历与备注中查找', kw: 'find search 查找 搜索', kbd: 'Ctrl+F', run: () => commands.find() },
+    { cat: '视图', label: '切换 专注模式（隐藏右侧助手栏）', kw: 'zen focus 专注 全屏', run: () => commands.toggleZen() },
+    { cat: '视图', label: '切换 浅色 / 深色界面主题', kw: 'dark light theme 深色 暗色 浅色', run: () => commands.toggleTheme() },
+    { cat: '视图', label: '切换 HR 6 秒扫读视角', kw: 'skim hr 扫读 视角', run: () => commands.skim() },
+    { cat: '视图', label: '打开 ATS 机读解析模拟', kw: 'ats parser 机读 招聘系统', run: () => commands.atsSim() },
+    { cat: '视图', label: '切换 预览原稿右侧体检批注', kw: 'annotate pin 批注 标记', run: () => commands.toggleAnnotate() },
+    { cat: '视图', label: '切换 脱敏分享模式', kw: 'mask privacy 脱敏 隐私', run: () => commands.mask() },
+    { cat: 'AI', label: '打开 AI 改写与事实护栏', kw: 'ai rewrite api deepseek openai 改写', run: () => commands.aiResume() },
+    { cat: '导出', label: '导出 PDF（含导出前检查）', kw: 'pdf print 导出 打印', kbd: 'Ctrl+P', run: () => commands.pdf() },
+    { cat: '导出', label: '导出 Word 兼容版（.doc）', kw: 'word doc docx 导出', run: () => commands.wordDoc() },
+    { cat: '导出', label: '导出 杂志风离线 HTML 诊断报告', kw: 'report html 诊断 报告', run: () => commands.reportHtml() },
+    { cat: '导出', label: '导出 单文件 HTML 简历', kw: 'html 网页', run: () => commands.html() },
+    { cat: '导出', label: '导出 Markdown 文本', kw: 'md markdown', run: () => commands.md() },
+    { cat: '导出', label: '下载全部数据备份（JSON）', kw: 'backup json 备份', run: () => commands.backup() },
+    { cat: '助手', label: '切换到 体检 / JD 匹配 / 面试准备 / 投递 / 网申', kw: 'tab jd prep apps apply 助手', run: () => { showHelper(); setTab('jd'); savePrefs(); renderAssistant(); } },
+    { cat: '文档', label: '管理我的简历（切换 / 复制 / 新建）', kw: 'docs resume 简历 多版本', run: () => commands.docs() },
+    { cat: '文档', label: '导入旧简历（Word / PDF / 文本）', kw: 'import docx pdf 导入', run: () => commands.importOpen() },
+    { cat: '帮助', label: '启动 5 步交互式新手引导', kw: 'tour guide 新手 引导', run: () => commands.tour() },
+    { cat: '帮助', label: '打开完整使用说明与快捷键', kw: 'help 说明 快捷键', kbd: '?', run: () => commands.help() },
+  ];
+  Object.entries(TEMPLATES).forEach(([k, v]) => {
+    base.push({
+      cat: '皮肤', label: `切换模板：${v.label}`, kw: `template skin ${k} ${v.label} ${v.hint}`,
+      run: () => { if (refuseReadonly()) return; if (k === 'asu') delete R().layout.template; else R().layout.template = k; changed(false); toast(`已切换为「${v.label}」`); },
+    });
+  });
+  return base;
+}
+function filteredCmds() {
+  const q = str($('cmdInput') && $('cmdInput').value).trim().toLowerCase();
+  const all = cmdItems();
+  if (!q) return all.slice(0, 14);
+  return all.filter((c) => `${c.cat} ${c.label} ${c.kw}`.toLowerCase().includes(q)).slice(0, 18);
+}
+function renderCmdList() {
+  const list = filteredCmds();
+  if (cmdIndex >= list.length) cmdIndex = 0;
+  $('cmdList').innerHTML = list.length
+    ? list.map((c, i) => `<button type="button" class="cmd-row${i === cmdIndex ? ' on' : ''}" data-cmd-idx="${i}"><span class="cmd-cat">${esc(c.cat)}</span><span class="grow">${esc(c.label)}</span>${c.kbd ? `<kbd class="cmd-kbd">${esc(c.kbd)}</kbd>` : ''}</button>`).join('')
+    : '<p class="hint" style="padding:12px">未找到匹配命令，试试输入「模板」「Word」「ATS」「深色」「一页」。</p>';
+}
+function openCmdPalette() {
+  cmdIndex = 0;
+  $('cmdInput').value = '';
+  renderCmdList();
+  if (!$('cmdDlg').open) $('cmdDlg').showModal();
+  $('cmdInput').focus();
+}
+function runCmdIdx(idx) {
+  const item = filteredCmds()[idx];
+  if (!item) return;
+  $('cmdDlg').close();
+  setTimeout(() => item.run(), 0);
+}
+$('cmdInput').addEventListener('input', () => { cmdIndex = 0; renderCmdList(); });
+$('cmdInput').addEventListener('keydown', (ev) => {
+  if (composing(ev)) return;
+  const n = filteredCmds().length;
+  if (!n) return;
+  if (ev.key === 'ArrowDown') { ev.preventDefault(); cmdIndex = (cmdIndex + 1) % n; renderCmdList(); const r = $('cmdList').querySelector('.cmd-row.on'); if (r) r.scrollIntoView({ block: 'nearest' }); }
+  else if (ev.key === 'ArrowUp') { ev.preventDefault(); cmdIndex = (cmdIndex - 1 + n) % n; renderCmdList(); const r = $('cmdList').querySelector('.cmd-row.on'); if (r) r.scrollIntoView({ block: 'nearest' }); }
+  else if (ev.key === 'Enter') { ev.preventDefault(); runCmdIdx(cmdIndex); }
+});
+$('cmdList').addEventListener('click', (ev) => {
+  const row = ev.target.closest('[data-cmd-idx]');
+  if (row) runCmdIdx(Number(row.dataset.cmdIdx));
+});
+
+function openAtsSim() {
+  const ats = atsSimulate(R());
+  const cls = ats.score >= 85 ? 'ok' : ats.score >= 70 ? 'warn' : 'bad';
+  const fieldsHtml = ats.fields.map((f) => `<div class="ats-field${f.ok ? '' : ' bad'}"><b>${esc(f.label)} ${f.ok ? '✓' : '⚠'}</b><span>${esc(f.value || '未识别到')}</span></div>`).join('');
+  const warnHtml = ats.warnings.length
+    ? ats.warnings.map((w) => `<div class="issue"><span class="lv ${w.level}">${LV[w.level]}</span><span class="grow">${esc(w.msg)}</span></div>`).join('')
+    : '<p class="ok-text" style="margin:4px 0 10px">✓ 未发现 ATS 机读解析障碍：姓名、联系方式、学历届别与纯文本顺序均清晰可识别。</p>';
+  $('atsBody').innerHTML = `
+    <div class="ats-head"><div><b style="font-size:14.5px">${esc(ats.verdict)}</b><div class="muted" style="margin-top:3px">模拟企业招聘系统（北森 / Moka / Greenhouse）抽取单栏纯文本与结构化字段</div></div><div class="ats-score ${cls}">${ats.score}<small style="font-size:12px;color:var(--muted)"> / 100</small></div></div>
+    <div class="sub-title" style="margin-top:0">结构化字段抽取结果</div>
+    <div class="ats-fields">${fieldsHtml}</div>
+    <div class="sub-title">机读风险提示</div>
+    ${warnHtml}
+    <div class="row" style="margin-top:12px"><div class="sub-title" style="margin:0">ATS 线性纯文本流（与文字型 PDF 抽取顺序一致）</div><span class="grow"></span><button class="btn mini" type="button" id="atsCopyBtn">复制纯文本</button></div>
+    <pre class="ats-pre">${esc(ats.linearText)}</pre>`;
+  $('atsCopyBtn').onclick = () => copyAndTell(ats.linearText, '已复制 ATS 纯文本流');
+  $('atsDlg').showModal();
+}
+
+const TOUR_STEPS = [
+  { sel: '#editor .editor-sticky', title: '表单 / Markdown 双向直编 + 行内微栏', desc: '顶部随时切换表单与带行号 Markdown 直编，章节胶囊一键直达；正文里支持 Ctrl+B 加粗、Ctrl+E 代码、Ctrl+Shift+H 高亮成果。' },
+  { sel: '#previewBar', title: '10 套零位移皮肤 + 自由取色与精细排版', desc: '点「模板画廊」预览 10 套纯 CSS 皮肤，点色点支持 8 组预设与任意 #HEX 取色；支持页头居中、正文两端对齐、自定义行距与「自动一页」。' },
+  { sel: '#panel', title: '五维健康度仪表盘、客观徽章与趋势图', desc: '实时评估基础完整、版面视觉、表达质量、成果证据与岗位印证；支持一键修复机械格式问题、原稿侧边批注与杂志风离线报告导出。' },
+  { sel: '#cmdBtn', title: '⌘K / Ctrl+K 全局命令面板与专注模式', desc: '随时按 Ctrl+K 快速切换皮肤、开启 ATS 机读模拟、导出 Word/PDF 或切换深色模式；点右侧「专注」可隐藏助手栏全神精修。' },
+  { sel: '[data-cmd="pdf"]', title: '多格式离线导出 + 投递后面试闭环', desc: '支持 PDF、Word(.doc)、HTML、Markdown 与离线诊断报告；右侧「投递」「面试准备」还能冻结版本并完成口述演练。' },
+];
+let tourIdx = 0;
+function renderTourStep() {
+  const layer = $('tourLayer');
+  const step = TOUR_STEPS[tourIdx];
+  if (!layer || !step) { closeTour(); return; }
+  const target = document.querySelector(step.sel);
+  const ring = $('tourRing');
+  const card = $('tourCard');
+  $('tourStep').textContent = `STEP ${tourIdx + 1} / ${TOUR_STEPS.length}`;
+  $('tourTitle').textContent = step.title;
+  $('tourDesc').textContent = step.desc;
+  $('tourPrev').disabled = tourIdx === 0;
+  $('tourNext').textContent = tourIdx === TOUR_STEPS.length - 1 ? '开始使用' : '下一步';
+  if (target && target.getClientRects().length) {
+    const r = target.getBoundingClientRect();
+    const pad = 4;
+    Object.assign(ring.style, { display: 'block', left: `${Math.max(2, r.left - pad)}px`, top: `${Math.max(2, r.top - pad)}px`, width: `${Math.min(window.innerWidth - 4, r.width + pad * 2)}px`, height: `${Math.min(window.innerHeight - 4, r.height + pad * 2)}px` });
+    const cw = Math.min(340, window.innerWidth - 24);
+    const ch = card.offsetHeight || 175;
+    let left = Math.max(12, Math.min(r.left, window.innerWidth - cw - 12));
+    let top = r.bottom + 14;
+    if (top + ch > window.innerHeight - 12) top = Math.max(12, r.top - ch - 14);
+    Object.assign(card.style, { left: `${Math.round(left)}px`, top: `${Math.round(top)}px` });
+  } else {
+    ring.style.display = 'none';
+    Object.assign(card.style, { left: `${Math.round((window.innerWidth - 340) / 2)}px`, top: '20vh' });
+  }
+}
+function startTour() {
+  if (state.zen) commands.toggleZen();
+  tourIdx = 0;
+  $('tourLayer').classList.add('open');
+  renderTourStep();
+}
+function closeTour() {
+  const layer = $('tourLayer');
+  if (layer) layer.classList.remove('open');
+}
+$('tourSkip').addEventListener('click', closeTour);
+$('tourBackdrop').addEventListener('click', closeTour);
+$('tourPrev').addEventListener('click', () => { if (tourIdx > 0) { tourIdx -= 1; renderTourStep(); } });
+$('tourNext').addEventListener('click', () => { if (tourIdx < TOUR_STEPS.length - 1) { tourIdx += 1; renderTourStep(); } else closeTour(); });
 
 function renderAll() {
   renderEditor();

@@ -10,9 +10,9 @@ const code = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage']
 const seed = JSON.parse(fs.readFileSync(path.join(src, 'seed.json'), 'utf8'));
 const ctx = vm.createContext({ console, TextDecoder, DecompressionStream });
 vm.runInContext(`${code}\nthis.api = {
-  normalize, maskedResume, parseRich, richHtml, plain, sheetHtml, extraCss, resumeMarkdown,
+  normalize, maskedResume, parseRich, richHtml, plain, sheetHtml, extraCss, resumeMarkdown, wordDocHtml,
   resolveAccent, TEMPLATES, ACCENTS,
-  sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, pitchDrafts, cnNumText,
+  sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, resumeMetrics, atsSimulate, pitchDrafts, cnNumText,
   fillerStats, pauseStats, rehearseReport, normRehearsals, lastRehearsal,
   normJourney, backupBundle, parseImport, mergeJourney, parseDrills,
   searchResume, normApp, normAvail, contentText, resumePrompt, factGuard,
@@ -234,16 +234,17 @@ test('Markdown 双向同步会保留原有要点 id、面试备注和隐藏经�
   assert.ok(merged.resume.sections[2].entries.some((e) => e.hidden));
 });
 
-test('离线 HTML 诊断报告支持脱敏、SVG 仪表盘与徽章且不注入脚本', () => {
+test('离线 HTML 诊断报告支持脱敏、SVG 仪表盘、趋势图、ATS 评分与徽章且不注入脚本', () => {
   const r = fresh();
   r.target.jd = '熟悉 Java、Redis、Kafka。';
-  const html = A.diagnosticReportHtml(r, { mask: true });
+  const html = A.diagnosticReportHtml(r, { mask: true, history: [{ ts: 1, total: 68 }, { ts: 2, total: 86 }] });
   assert.ok(html.includes('简历体检与岗位诊断报告') && html.includes('已脱敏'));
   assert.ok(html.includes('<svg viewBox="0 0 82 82">') && html.includes('客观里程碑徽章'));
+  assert.ok(html.includes('健康度迭代趋势') && html.includes('ATS 解析度'));
   assert.ok(!html.includes('demo@example.com') && !html.includes('<script>'));
 });
 
-test('8 套模板皮肤、自定义十六进制主题色、行距与两端对齐能正确规范化与渲染', () => {
+test('10 套模板皮肤、自定义十六进制主题色、==高亮==、行距与两端对齐能正确规范化与渲染', () => {
   const r = fresh();
   r.layout.template = 'editorial';
   r.layout.accentHex = '#1e5b4f';
@@ -259,11 +260,33 @@ test('8 套模板皮肤、自定义十六进制主题色、行距与两端对齐
   assert.ok(/^#[0-9a-f]{6}$/.test(ac.soft) && /^#[0-9a-f]{6}$/.test(ac.sub));
   const css = A.extraCss(norm.layout);
   assert.ok(css.includes('--accent-main: #1e5b4f') && css.includes('text-align: justify') && css.includes('line-height: 1.42 !important'));
-  assert.strictEqual(Object.keys(A.TEMPLATES).length, 8);
+  assert.strictEqual(Object.keys(A.TEMPLATES).length, 10);
   assert.strictEqual(Object.keys(A.ACCENTS).length, 8);
   norm.layout.template = 'dualbar';
-  const css2 = A.extraCss(norm.layout);
-  assert.ok(css2.includes('border-bottom: 3px double'));
+  assert.ok(A.extraCss(norm.layout).includes('border-bottom: 3px double'));
+  norm.layout.template = 'timeline';
+  assert.ok(A.extraCss(norm.layout).includes('data-template="timeline"'));
+  norm.layout.template = 'executive';
+  assert.ok(A.extraCss(norm.layout).includes('data-template="executive"'));
+  assert.strictEqual(A.richHtml('吞吐提升 ==3.2 倍=='), '吞吐提升 <mark class="hl">3.2 倍</mark>');
+  assert.strictEqual(A.plain('吞吐提升 ==3.2 倍=='), '吞吐提升 3.2 倍');
+});
+
+test('ATS 机读模拟、实时指标、句首动词重复检测与 Word 兼容导出正常工作', () => {
+  const r = fresh();
+  const ats = A.atsSimulate(r);
+  assert.ok(ats.score >= 80 && ats.linearText.includes('张示例') && ats.fields.length === 6);
+  const m = A.resumeMetrics(r);
+  assert.ok(m.totalChars > 100 && m.bulletCount >= 4 && m.skimSec >= 4);
+  r.sections[2].entries[0].bullets = [
+    { id: 'v1', label: 'A', text: '负责核心订单接口重构与监控告警', memo: '' },
+    { id: 'v2', label: 'B', text: '负责缓存一致性治理与慢查询排查', memo: '' },
+    { id: 'v3', label: 'C', text: '负责异步任务补偿机制设计与回归', memo: '' },
+  ];
+  const issues = A.lintResume(r, { fill: 0.9 });
+  assert.ok(issues.some((i) => i.msg.includes('都以「负责」开头')));
+  const doc = A.wordDocHtml(r, { mask: true });
+  assert.ok(doc.includes('WordSection1') && doc.includes('张同学') && !doc.includes('demo@example.com'));
 });
 
 test('客观成就徽章按必改项、一页占比、6 秒钩子与 JD 证据正确解锁', () => {
