@@ -10,8 +10,8 @@ const code = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage']
 const seed = JSON.parse(fs.readFileSync(path.join(src, 'seed.json'), 'utf8'));
 const ctx = vm.createContext({ console, TextDecoder, DecompressionStream });
 vm.runInContext(`${code}\nthis.api = {
-  normalize, maskedResume, parseRich, richHtml, plain, sheetHtml, extraCss, resumeMarkdown, wordDocHtml,
-  resolveAccent, TEMPLATES, ACCENTS,
+  normalize, maskedResume, parseRich, richHtml, plain, sheetHtml, extraCss, resumeMarkdown, wordDocHtml, resumeSvgMarkup,
+  resolveAccent, TEMPLATES, ACCENTS, INLINE_ICONS, TYPO_SPEC, TEXT_COLORS,
   sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, resumeMetrics, atsSimulate, pitchDrafts, cnNumText,
   fillerStats, pauseStats, rehearseReport, normRehearsals, lastRehearsal,
   normJourney, backupBundle, parseImport, mergeJourney, parseDrills,
@@ -301,6 +301,30 @@ test('客观成就徽章按必改项、一页占比、6 秒钩子与 JD 证据�
   assert.ok(byKey.has('clean') && byKey.has('hook') && byKey.has('quant') && byKey.has('memo') && byKey.has('jdfit'));
   const overBadges = A.resumeBadges(r, issues, h, { fill: 1.12 });
   assert.strictEqual(overBadges.find((b) => b.key === 'onepage').earned, false);
+});
+
+test('精细排版矩阵、正文墨色、无限长纸、矢量图标短码、自由画布元素与 SVG 导出正常工作', () => {
+  const r = fresh();
+  r.layout.textColor = '#282c34';
+  r.layout.paperMode = 'long';
+  r.layout.typo = { namePt: 26, secPt: 15.5, secGap: 14, entryGap: 8, bulletGap: 3 };
+  r.layout.freeItems = [
+    { id: 'fl1', kind: 'heading', x: 40, y: 60, w: 200, h: 32, text: '核心亮点', color: '#2458b8', fontSize: 18, groupId: 'g1' },
+    { id: 'fl2', kind: 'icon', x: 260, y: 60, w: 28, h: 28, icon: 'star', groupId: 'g1' },
+  ];
+  const norm = A.normalize(r).value;
+  assert.strictEqual(norm.layout.textColor, '#282c34');
+  assert.strictEqual(norm.layout.paperMode, 'long');
+  assert.strictEqual(norm.layout.typo.namePt, 26);
+  assert.strictEqual(norm.layout.freeItems.length, 2);
+  const css = A.extraCss(norm.layout);
+  assert.ok(css.includes('--ink-body: #282c34') && css.includes('font-size: 26pt !important') && css.includes('.sheet.paper-long'));
+  const html = A.sheetHtml(norm, { assets: ASSETS, mask: false, locatable: true, guide: true });
+  assert.ok(html.includes('paper-long') && html.includes('data-free-id="fl1"') && html.includes('data-free-group="g1"') && !html.includes('id="pageGuide"'));
+  assert.ok(A.richHtml(':star: 荣获一等奖').includes('<svg class="ri"') && A.plain(':star: 荣获一等奖') === ' 荣获一等奖');
+  assert.strictEqual(Object.keys(A.INLINE_ICONS).length, 16);
+  const svg = A.resumeSvgMarkup(norm, { assets: ASSETS, mask: true, css: '' }, 794, 1123);
+  assert.ok(svg.startsWith('<svg ') && svg.includes('<foreignObject') && svg.includes('张同学') && !svg.includes('demo@example.com'));
 });
 
 console.log(`${passed} passed, ${failed.length} failed`);
