@@ -63,8 +63,40 @@ function normRound(raw) {
   };
 }
 
+function normOffer(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const num = (v, hi) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? Math.min(hi, Math.round(n * 100) / 100) : 0;
+  };
+  const o = {
+    base: num(raw.base, 500),       // 月薪（k）
+    months: num(raw.months, 36),    // 薪数（如 15、16）
+    signOn: num(raw.signOn, 500),   // 签字费（万）
+    equity: num(raw.equity, 2000),  // 股票/期权年化（万）
+    housing: num(raw.housing, 50),  // 月房补/餐补（k）
+    city: str(raw.city).slice(0, 40),
+    deadline: isDay(raw.deadline) ? raw.deadline : '',
+    note: str(raw.note).slice(0, 300),
+  };
+  const hasAny = o.base || o.months || o.signOn || o.equity || o.housing || o.city || o.deadline || o.note;
+  return hasAny ? o : null;
+}
+
+/** 核算 Offer 税前现金与年总包（万元）。月薪与房补按 k 计，签字费与年化股票按万计。 */
+function offerSummary(raw) {
+  const o = normOffer(raw);
+  if (!o) return null;
+  const months = o.months || (o.base ? 12 : 0);
+  const cashW = Math.round(((o.base * months + o.housing * 12) / 10 + o.signOn) * 100) / 100;
+  const totalW = Math.round((cashW + o.equity) * 100) / 100;
+  const monthlyK = Math.round((o.base + o.housing) * 100) / 100;
+  return { ...o, months, cashW, totalW, monthlyK };
+}
+
 function normApp(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  const offer = normOffer(raw.offer);
   return {
     id: safeId(raw.id) || uid('app'),
     company: str(raw.company), role: str(raw.role), channel: str(raw.channel),
@@ -74,6 +106,7 @@ function normApp(raw) {
     docId: safeId(raw.docId), docName: str(raw.docName), snapId: safeId(raw.snapId),
     jd: str(raw.jd), note: str(raw.note), askBack: str(raw.askBack),
     followedAt: isDay(raw.followedAt) ? raw.followedAt : '', // 最近一次主动问进度 / 发感谢的日子：“该跟进了”从这天重新算
+    ...(offer ? { offer } : {}),
     rounds: (Array.isArray(raw.rounds) ? raw.rounds : []).map(normRound).filter(Boolean),
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0,
   };

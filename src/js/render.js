@@ -442,22 +442,58 @@ function resumeMarkdown(resume, opts) {
   return `${out.join('\n')}\n`;
 }
 
-/** 网申表单常见字段：名称 / 岗位 / 时间 / 描述（纯文本、编号）。 */
+/** 纯文本简历（无 Markdown 符号）：适合直接粘贴到网申文本框或发给 HR。 */
+function resumePlainText(resume, opts) {
+  const r = opts && opts.mask ? maskedResume(resume, { keepLinks: opts.keepLinks }) : resume;
+  const p = r.profile;
+  const out = [];
+  if (p.name) out.push(p.name);
+  const contact = [p.phone, p.email, p.city, p.homepage].filter(Boolean).join(' | ');
+  if (contact && !(opts && opts.noContact)) out.push(contact);
+  if (p.identity) out.push(plain(p.identity));
+  if (p.focus) out.push(plain(p.focus));
+  r.sections.forEach((s) => {
+    if (s.kind === 'lines') {
+      const lines = s.lines.filter(shownItem);
+      if (!lines.length) return;
+      out.push('', `【${s.title}】`);
+      lines.forEach((l) => out.push(`${l.label ? `${l.label}：` : ''}${plain(l.text)}`));
+      return;
+    }
+    const entries = visibleEntries(s);
+    if (!entries.length) return;
+    out.push('', `【${s.title}】`);
+    entries.forEach((e) => {
+      out.push(`${e.org}${e.role ? ` · ${e.role}` : ''}${dateText(e) ? `（${dateText(e)}）` : ''}`);
+      if (e.note) out.push(plain(e.note));
+      if (e.subtitle) out.push(plain(e.subtitle));
+      e.bullets.filter(shownItem).forEach((b, k) => out.push(`${k + 1}. ${bulletText(b)}`));
+    });
+  });
+  return `${out.join('\n')}\n`;
+}
+
+/** 网申表单常见字段：名称 / 岗位 / 开始 / 结束 / 描述（纯文本、编号、附字数）。 */
 function applicationFields(resume) {
   const items = [];
+  const isoYm = (s) => (/^\d{4}\.\d{2}$/.test(s) ? s.replace('.', '-') : s);
   resume.sections.forEach((s, si) => {
     if (s.kind === 'lines') {
       const lines = s.lines.filter(shownItem);
-      if (lines.length) items.push({ section: s.title, title: s.title, fields: [{ label: '内容', value: lines.map((l) => `${l.label ? `${l.label}：` : ''}${plain(l.text)}`).join('\n') }], loc: `sections.${si}.title` });
+      if (lines.length) {
+        const val = lines.map((l) => `${l.label ? `${l.label}：` : ''}${plain(l.text)}`).join('\n');
+        items.push({ section: s.title, title: s.title, fields: [{ label: '内容', value: val, chars: Array.from(val).length }], loc: `sections.${si}.title` });
+      }
       return;
     }
     s.entries.forEach((e, j) => {
       if (e.hidden) return;
       const bullets = e.bullets.filter(shownItem);
       const desc = [];
-      if (e.subtitle) desc.push(e.subtitle);
+      if (e.subtitle) desc.push(plain(e.subtitle));
       if (e.note) desc.push(plain(e.note));
       bullets.forEach((b, k) => desc.push(`${k + 1}. ${bulletText(b)}`));
+      const descVal = desc.join('\n');
       items.push({
         section: s.title,
         title: `${e.org}${e.role ? ` · ${e.role}` : ''}`,
@@ -465,9 +501,9 @@ function applicationFields(resume) {
         fields: [
           { label: '名称', value: e.org },
           { label: '岗位 / 专业', value: e.role },
-          { label: '开始', value: e.start },
-          { label: '结束', value: e.end },
-          { label: '描述', value: desc.join('\n') },
+          { label: '开始时间', value: isoYm(e.start) },
+          { label: '结束时间', value: isoYm(e.end) },
+          { label: '描述', value: descVal, chars: descVal ? Array.from(descVal).length : 0 },
         ].filter((f) => f.value),
       });
     });

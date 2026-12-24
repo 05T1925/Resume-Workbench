@@ -10,12 +10,12 @@ const code = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage']
 const seed = JSON.parse(fs.readFileSync(path.join(src, 'seed.json'), 'utf8'));
 const ctx = vm.createContext({ console, TextDecoder, DecompressionStream });
 vm.runInContext(`${code}\nthis.api = {
-  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, sheetHtml, extraCss, resumeMarkdown, wordDocHtml, resumeSvgMarkup,
+  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
   resolveAccent, TEMPLATES, ACCENTS, INLINE_ICONS, TYPO_SPEC, TEXT_COLORS,
   sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, resumeMetrics, atsSimulate, pitchDrafts, cnNumText,
   fillerStats, pauseStats, rehearseReport, normRehearsals, lastRehearsal,
   normJourney, backupBundle, parseImport, mergeJourney, parseDrills,
-  searchResume, normApp, normAvail, contentText, resumePrompt, factGuard,
+  searchResume, normApp, normOffer, offerSummary, normAvail, contentText, resumePrompt, factGuard,
   mergeFromMarkdown, diagnosticReportHtml
 };`, ctx);
 const A = ctx.api;
@@ -388,6 +388,29 @@ test('自由画布全量组件（经历板块/双栏/表格/三角形/手绘路�
   assert.strictEqual(customNorm.layout.canvasH, 1280);
   const customCss = A.extraCss(customNorm.layout);
   assert.ok(customCss.includes('900px') && customCss.includes('1280px'));
+});
+
+test('纯文本简历导出、网申 YYYY-MM 与字数统计、Offer 总包核算正常工作', () => {
+  const r = fresh();
+  const txt = A.resumePlainText(r, { mask: false });
+  assert.ok(txt.includes('张示例') && txt.includes('【项目经历】') && !txt.includes('**') && !txt.includes('##'));
+  const maskedTxt = A.resumePlainText(r, { mask: true });
+  assert.ok(maskedTxt.includes('张同学') && !maskedTxt.includes('demo@example.com'));
+  const fields = A.applicationFields(r);
+  const proj = fields.find((f) => f.section === '项目经历');
+  assert.ok(proj && proj.fields.some((f) => f.label === '开始时间' && f.value === '2026-03'));
+  assert.ok(proj.fields.some((f) => f.label === '描述' && f.chars > 30));
+  const app = A.normApp({
+    company: '示例科技', role: '后端开发', status: 'offer',
+    offer: { base: 25, months: 16, housing: 1.5, signOn: 3, equity: 6, city: '上海', deadline: '2026-11-15', note: '核心业务组' },
+  });
+  assert.ok(app.offer && app.offer.base === 25 && app.offer.city === '上海');
+  const sum = A.offerSummary(app.offer);
+  // (25*16 + 1.5*12)/10 + 3 = (400 + 18)/10 + 3 = 44.8; total = 50.8
+  assert.strictEqual(sum.monthlyK, 26.5);
+  assert.strictEqual(sum.cashW, 44.8);
+  assert.strictEqual(sum.totalW, 50.8);
+  assert.strictEqual(A.normApp({ company: '无薪资' }).offer, undefined);
 });
 
 console.log(`${passed} passed, ${failed.length} failed`);
