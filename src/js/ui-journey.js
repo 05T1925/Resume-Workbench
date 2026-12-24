@@ -30,6 +30,7 @@ function renderApps() {
   const cnt = $('appsCount');
   cnt.textContent = apps.length ? String(apps.length) : '';
   cnt.style.display = apps.length ? '' : 'none';
+  if (typeof syncStudioRail === 'function') syncStudioRail();
   if (state.tab !== 'apps') return;
   const count = (st) => apps.filter((a) => a.status === st).length;
   const pills = Object.keys(APP_STATUS).filter((k) => count(k)).map((k) => `<span class="pill tone-${STATUS_TONE[k]}">${APP_STATUS[k]} ${count(k)}</span>`).join('');

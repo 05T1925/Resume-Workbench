@@ -19,7 +19,7 @@ ROOT = pathlib.Path(__file__).parent
 SRC = ROOT / 'src'
 ASSETS = SRC / 'assets'
 OUT = ROOT / '简历工作台.html'
-MODULES = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage', 'app', 'ui-journey', 'ui-assist', 'main']
+MODULES = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage', 'app', 'ui-preview', 'ui-studio', 'ui-journey', 'ui-assist', 'main']
 
 
 def data_url(name, mime):
@@ -33,6 +33,7 @@ def js_literal(value):
 
 def build(seed_path=SRC / 'seed.json', out=OUT):
     css = (ASSETS / 'asu-base.css').read_text(encoding='utf-8').replace('@import url("../toolbar.css");', '')
+    workbench_css = (SRC / 'styles' / 'workbench.css').read_text(encoding='utf-8')
     assets = {
         'photo': data_url('photo.jpg', 'image/jpeg'),
         'logos': {},
@@ -48,6 +49,7 @@ def build(seed_path=SRC / 'seed.json', out=OUT):
 
     html = (SRC / 'studio.html').read_text(encoding='utf-8')
     replacements = (
+        ('/*__WORKBENCH_CSS__*/', workbench_css),
         ('"__ASU_CSS__"', js_literal(css)),
         ('"__ASSETS__"', js_literal(assets)),
         ('"__SEED__"', js_literal(seed)),
