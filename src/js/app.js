@@ -239,11 +239,15 @@ function renderFreeEditor(stickyBar) {
     .map(([k, lb]) => `<button type="button" class="${cat === k ? 'on' : ''}" data-icon-cat="${k}">${lb}</button>`).join('');
   const bodyHtml = `
     <div>
-      <div class="free-sec-title"><span>简历积木（一键置入）</span></div>
+      <div class="free-sec-title"><span>智能简历积木（读取当前正文）</span></div>
       <div class="free-combo-list">
-        <button type="button" class="free-combo-btn featured" data-free-add="kpiStrip"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19h16M7 16v-5M12 16V7M17 16v-8"/></svg></span><div><b>数据亮点条（自动提取简历数字）</b><small>从当前简历抓取 3 组量化成果，双击可改</small></div></button>
-        <button type="button" class="free-combo-btn" data-free-add="expCard"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span><div><b>项目 / 经历卡片</b><small>含主题色左竖条、时间栏与要点区</small></div></button>
-        <button type="button" class="free-combo-btn" data-free-add="dualCol"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 4h18v16H3zM12 4v16"/></svg></span><div><b>双栏对照 / 技能区</b><small>左右分栏排版，适合技能分组或优势对比</small></div></button>
+        <button type="button" class="free-combo-btn featured" data-free-add="kpiStrip"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19h16M7 16v-5M12 16V7M17 16v-8"/></svg></span><div><b>数据亮点条</b><small>自动抓取 3 组量化成果，双击可微调</small></div></button>
+        <button type="button" class="free-combo-btn" data-free-add="skillPills"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="6" width="8" height="5" rx="2.5"/><rect x="13" y="6" width="8" height="5" rx="2.5"/><rect x="3" y="13" width="10" height="5" rx="2.5"/><rect x="15" y="13" width="6" height="5" rx="2.5"/></svg></span><div><b>技能标签胶囊组</b><small>提取技能栏关键词，成组可拖动或拆分</small></div></button>
+        <button type="button" class="free-combo-btn" data-free-add="topRibbon"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18v4H3zM3 14h18M3 18h12"/></svg></span><div><b>页眉主题彩条</b><small>贴顶置后 6px 主题色横幅，零遮挡提质感</small></div></button>
+        <div class="row" style="gap:6px">
+          <button type="button" class="free-combo-btn" style="flex:1;padding:7px 8px" data-free-add="expCard"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span><div><b>经历卡片</b><small>左竖条结构</small></div></button>
+          <button type="button" class="free-combo-btn" style="flex:1;padding:7px 8px" data-free-add="dualCol"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 4h18v16H3zM12 4v16"/></svg></span><div><b>双栏对照</b><small>左右分栏</small></div></button>
+        </div>
       </div>
     </div>
     <div>
@@ -255,18 +259,18 @@ function renderFreeEditor(stickyBar) {
       </div>
     </div>
     <div>
-      <div class="free-sec-title"><span>基础图形与标注</span></div>
+      <div class="free-sec-title"><span>基础图形与素材</span></div>
       <div class="free-shape-grid">${shapes}</div>
     </div>
     <div>
-      <div class="free-sec-title"><span>矢量图标库（24）</span></div>
+      <div class="free-sec-title"><span>矢量图标（24）</span></div>
       <div class="free-ico-bar">
         <input type="search" id="freeIconSearch" value="${attr(state.freeIconQuery || '')}" placeholder="搜索图标（如：微信、GitHub、星标）…" autocomplete="off">
         <div class="free-ico-cats">${catBtns}</div>
       </div>
       <div class="icon-grid-5" id="freeIconGrid">${freeIconsGridHtml()}</div>
     </div>
-    <div class="free-ats-note">提示：右侧实时调整选中元素坐标与图层；网申机读正文建议保留在「表单」里，自由叠层用于数据卡、徽标和版面修饰。</div>`;
+    <div class="free-ats-note">提示：单击纸面任意原稿段落可拖动左侧蓝条调位置、拉右侧竖条改宽度；右侧自动体检越界与文字遮挡。</div>`;
   const keepSearch = document.activeElement && document.activeElement.id === 'freeIconSearch';
   const pos = keepSearch ? document.activeElement.selectionStart : null;
   editorEl.innerHTML = `${stickyBar}<div class="free-panel">${bodyHtml}</div>`;
@@ -352,7 +356,7 @@ function renderFreeRightPane() {
     const editableText = origBlockText(r, origLoc);
     inspHtml = `<div class="fr-card">
       <div class="fr-sec-h"><span>原稿：${origBlockLabel(origLoc)}</span><div class="row"><button class="btn mini" type="button" data-free-op="resetOrig" ${Object.keys(tw).length ? '' : 'disabled'}>复原此块</button><button class="btn mini ghost" type="button" data-free-op="deselectOrig">取消选中</button></div></div>
-      <p class="hint" style="margin:0">修改内容会同步回「表单 / Markdown」；拖动纸面「⋮⋮ 拖动」标签或右侧竖条可直接调位置和宽度。</p>
+      <p class="hint" style="margin:0">修改内容同步回「表单 / Markdown」；拖左侧蓝色竖条移位置，拖右侧竖条改块宽。</p>
       ${editableText !== null ? `<label class="f">原稿文字（支持 **加粗** / ==高亮== / \`代码\`）<textarea data-orig-text="1" rows="3">${esc(editableText)}</textarea></label>` : ''}
       <div class="fr-xy-grid">
         <label>X 偏移<input type="number" min="-400" max="400" data-orig-prop="dx" value="${tw.dx || 0}"></label>
@@ -455,7 +459,28 @@ function renderFreeRightPane() {
       <div class="row" style="justify-content:space-between"><button class="btn mini" type="button" data-ft-op="resetPaper">恢复 A4 默认纸张</button><button class="btn mini danger" type="button" data-ft-op="resetAll" ${items.length || tweakCount || l.canvasPaper || l.paperBg ? '' : 'disabled'}>恢复原排版</button></div>
     </div>
   </details>`;
-  pane.innerHTML = `<div class="fr-head"><b>属性与图层</b><button class="btn mini ghost" type="button" data-ft-op="toggleHelper">切到体检 / JD 助手</button></div>${inspHtml}${layersHtml}${paperHtml}`;
+  const audit = auditFreeCanvas(l);
+  let guardHtml = '';
+  if (audit.outOfBounds.length || audit.coveringText.length) {
+    const msgs = [];
+    if (audit.outOfBounds.length) msgs.push(`${audit.outOfBounds.length} 个叠层超出打印安全边距`);
+    if (audit.coveringText.length) msgs.push(`${audit.coveringText.length} 个不透明前景图形可能遮挡正文`);
+    guardHtml = `<div class="fr-guard warn"><span><b>版面安全提醒：</b>${msgs.join('；')}</span><div class="row">${audit.outOfBounds.length ? '<button class="btn mini primary" type="button" data-free-op="pullSafe">一键拉回安全区</button>' : ''}${audit.coveringText.length ? '<button class="btn mini" type="button" data-free-op="sendBehindAll">前景图形置后</button>' : ''}</div></div>`;
+  } else if (items.length) {
+    guardHtml = '<div class="fr-guard ok">✓ 所有可见叠层均在安全打印边距内，无前景遮挡风险</div>';
+  }
+  const tweakedRows = tweakCount
+    ? `<div class="fr-card"><div class="fr-sec-h"><span>原稿微调清单（${tweakCount}）</span><button class="btn mini ghost" type="button" data-free-op="resetAllOrig">全部复原</button></div><div class="layer-list" style="max-height:136px">${Object.entries(l.blockTweaks).map(([locKey, tw]) => {
+      const tags = [];
+      if (tw.dx || tw.dy) tags.push(`${tw.dx > 0 ? `+${tw.dx}` : tw.dx || 0},${tw.dy > 0 ? `+${tw.dy}` : tw.dy || 0}`);
+      if (tw.w) tags.push(`宽${tw.w}`);
+      if (tw.bg) tags.push('底色');
+      if (tw.borderW) tags.push('边框');
+      if (tw.fontSize) tags.push(`${tw.fontSize}px`);
+      return `<div class="layer-row${state.freeOrigLoc === locKey ? ' on' : ''}" data-orig-jump="${esc(locKey)}"><span class="tag">${esc(origBlockLabel(locKey))}</span><span class="lr-name">${esc(tags.join(' · ') || '样式微调')}</span><button type="button" class="lr-ico" data-orig-reset="${esc(locKey)}" title="复原这一块">↺</button></div>`;
+    }).join('')}</div></div>`
+    : '';
+  pane.innerHTML = `<div class="fr-head"><b>属性与图层</b><button class="btn mini ghost" type="button" data-ft-op="toggleHelper">切到体检 / JD 助手</button></div>${guardHtml}${inspHtml}${layersHtml}${tweakedRows}${paperHtml}`;
 }
 
 function renderEditor() {
@@ -899,7 +924,7 @@ function bindInlinePaperEdit(doc) {
     if (!ORIG_EDITABLE_RE.test(loc)) return;
     ev.preventDefault();
     ev.stopPropagation();
-    el.querySelectorAll('.fl-orig-drag, .fl-orig-rw').forEach((n) => n.remove());
+    el.querySelectorAll('.fl-orig-rail, .fl-orig-tip, .fl-orig-rw').forEach((n) => n.remove());
     const rawVal = origBlockText(R(), loc);
     const origHtml = el.innerHTML;
     el.contentEditable = 'true';
@@ -1163,6 +1188,11 @@ function bindFreeCanvas(doc) {
         let moved = false;
         let rafId = 0;
         let lastPt = null;
+        let tipEl = null;
+        const showTip = (txt) => {
+          if (!tipEl) { tipEl = doc.createElement('span'); tipEl.className = 'fl-orig-tip'; targetBlock.appendChild(tipEl); }
+          tipEl.textContent = txt;
+        };
         const applyOrigPt = (pt) => {
           const dx = (pt.x - sx) / zoom;
           const dy = (pt.y - sy) / zoom;
@@ -1171,11 +1201,13 @@ function bindFreeCanvas(doc) {
           if (isResizeW) {
             tw.w = Math.max(80, Math.min(1100, snap(startW + dx)));
             targetBlock.style.width = `${tw.w}px`;
+            showTip(`宽 ${tw.w}px`);
           } else {
             tw.dx = Math.max(-400, Math.min(400, snap(startDx + dx)));
             tw.dy = Math.max(-600, Math.min(600, snap(startDy + dy)));
             targetBlock.style.position = 'relative';
             targetBlock.style.transform = `translate(${tw.dx}px, ${tw.dy}px)`;
+            showTip(`偏移 ${tw.dx >= 0 ? `+${tw.dx}` : tw.dx}, ${tw.dy >= 0 ? `+${tw.dy}` : tw.dy}`);
           }
         };
         const onM = (e) => {
@@ -1185,6 +1217,7 @@ function bindFreeCanvas(doc) {
         const onU = () => {
           if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
           if (lastPt) { applyOrigPt(lastPt); lastPt = null; }
+          if (tipEl) { tipEl.remove(); tipEl = null; }
           doc.removeEventListener('pointermove', onM);
           doc.removeEventListener('pointerup', onU);
           doc.removeEventListener('pointercancel', onU);
@@ -1380,6 +1413,22 @@ function bindFreeCanvas(doc) {
   });
 }
 
+function smartFreeY(bs, itemH, fallback) {
+  try {
+    const doc = iframe.contentDocument;
+    const sheet = doc && doc.querySelector('.sheet');
+    if (sheet) {
+      const sr = sheet.getBoundingClientRect();
+      let maxB = 0;
+      sheet.querySelectorAll('.header-grid, .section').forEach((el) => {
+        maxB = Math.max(maxB, el.getBoundingClientRect().bottom - sr.top);
+      });
+      if (maxB > 80 && maxB + 22 + itemH < bs.h - 28) return Math.round((maxB + 22) / 8) * 8;
+    }
+  } catch (e) { /* 降级用估算值 */ }
+  return Math.max(48, Math.min(bs.h - itemH - 32, fallback));
+}
+
 function addFreeItem(kind, extra) {
   if (refuseReadonly()) return;
   if (kind === 'image' && !extra) { $('freeImgInput').click(); return; }
@@ -1394,9 +1443,9 @@ function addFreeItem(kind, extra) {
     const bs = paperBaseSize(r.layout);
     const pw = bs.w;
     const w = Math.min(680, pw - 96);
-    const smartY = state.fill && state.fill < 0.86 ? Math.min(bs.h - 110, Math.round(state.fill * 1020) + 28) : 150 + off;
+    const smartY = smartFreeY(bs, 66, 180 + off);
     const item = {
-      id: uid('fl'), kind: 'table', x: Math.max(24, Math.round((pw - w) / 2)), y: Math.max(48, smartY), w, h: 66,
+      id: uid('fl'), kind: 'table', x: Math.max(24, Math.round((pw - w) / 2)), y: smartY, w, h: 66,
       text: '', fill: '#ffffff', stroke: ac.main, color: r.layout.textColor || '#151515',
       fontSize: 11.5, opacity: 1, radius: 6, icon: 'star',
       rows: 2, cols: 3, cells: [...kpis.map((k) => k.label), ...kpis.map((k) => `**${k.value}**`)],
@@ -1409,6 +1458,50 @@ function addFreeItem(kind, extra) {
     state.freeTool = 'select';
     changed(true);
     toast('已根据当前简历量化数字生成「数据亮点条」（双击任意单元格可改字）');
+    return;
+  }
+  if (kind === 'skillPills') {
+    const skills = extractResumeSkills(r);
+    if (r.layout.freeItems.length + skills.length > 80) { toast('画布装饰元素已达上限'); return; }
+    const bs = paperBaseSize(r.layout);
+    const gid = uid('grp');
+    const smartY = smartFreeY(bs, 28, 180 + off);
+    const widths = skills.map((sk) => Math.max(58, Math.min(132, Math.round(Array.from(sk).reduce((a, ch) => a + (/[\x00-\x7f]/.test(ch) ? 7.4 : 12.5), 24)))));
+    const totalW = widths.reduce((a, b) => a + b, 0) + (skills.length - 1) * 8;
+    let curX = Math.max(44, Math.round((bs.w - totalW) / 2));
+    state.freeOrigLoc = '';
+    state.freeSelected.clear();
+    skills.forEach((sk, idx) => {
+      const w = widths[idx];
+      if (curX + w > bs.w - 40) return;
+      const pill = {
+        id: uid('fl'), kind: 'text', x: curX, y: Math.max(44, smartY), w, h: 26,
+        text: sk, fill: ac.soft, stroke: ac.main, strokeWidth: 1, color: ac.sub,
+        fontSize: 11, bold: true, align: 'center', opacity: 1, radius: 99, icon: 'star', groupId: gid,
+      };
+      r.layout.freeItems.push(pill);
+      state.freeSelected.add(pill.id);
+      curX += w + 8;
+    });
+    state.freeTool = 'select';
+    changed(true);
+    toast(`已根据你的简历生成 ${state.freeSelected.size} 枚技能胶囊并编组（可整体拖动，点「解组」可单独移动）`);
+    return;
+  }
+  if (kind === 'topRibbon') {
+    const bs = paperBaseSize(r.layout);
+    const item = {
+      id: uid('fl'), kind: 'band', x: 0, y: 0, w: bs.w, h: 6,
+      text: '', fill: ac.main, stroke: '', color: ac.main, fontSize: 12,
+      opacity: 1, radius: 0, behind: true, icon: 'star', groupId: '',
+    };
+    r.layout.freeItems.push(item);
+    state.freeOrigLoc = '';
+    state.freeSelected.clear();
+    state.freeSelected.add(item.id);
+    state.freeTool = 'select';
+    changed(true);
+    toast('已在纸面顶端置入主题色装饰彩条（置于正文后方，不遮挡内容）');
     return;
   }
   const rows = kind === 'table' ? Math.max(1, Math.min(12, Number(($('freeTblRows') && $('freeTblRows').value) || 3))) : 3;
@@ -1513,6 +1606,31 @@ function runFreeOp(op) {
     delete r.layout.blockTweaks;
     changed(true);
     toast('已恢复全部原稿段落的默认排版（Ctrl+Z 可撤销）', { label: '撤销', run: () => commands.undo() });
+    return;
+  }
+  if (op === 'pullSafe') {
+    const audit = auditFreeCanvas(r.layout);
+    const b = audit.bounds;
+    let fixed = 0;
+    items.forEach((it) => {
+      if (!audit.outOfBounds.includes(it.id)) return;
+      const maxW = Math.max(24, b.right - b.left);
+      if (it.w > maxW) it.w = maxW;
+      it.x = Math.max(b.left, Math.min(b.right - it.w, it.x));
+      if (r.layout.paperMode === 'long') it.y = Math.max(b.top, it.y);
+      else it.y = Math.max(b.top, Math.min(b.bottom - it.h, it.y));
+      fixed += 1;
+    });
+    if (fixed) { changed(true); toast(`已将 ${fixed} 个越界叠层拉回打印安全区内（可撤销）`); }
+    return;
+  }
+  if (op === 'sendBehindAll') {
+    const audit = auditFreeCanvas(r.layout);
+    let fixed = 0;
+    items.forEach((it) => {
+      if (audit.coveringText.includes(it.id)) { it.behind = true; fixed += 1; }
+    });
+    if (fixed) { changed(true); toast(`已将 ${fixed} 个前景图形置于正文后方，避免遮挡文字`); }
     return;
   }
   if (op === 'resetPaper') {
@@ -1978,6 +2096,16 @@ function applyFreeBodyMode() {
   if ($('ftSnap')) $('ftSnap').checked = !!state.freeSnap;
   if ($('ftGrid')) $('ftGrid').checked = !!state.freeGrid;
   if ($('ftHelperToggle')) $('ftHelperToggle').textContent = state.freeShowHelper ? '属性图层' : '体检助手';
+  if ($('ftStatus')) {
+    if (state.freeOrigLoc && !selIds.length) {
+      const tw = (state.library && R().layout.blockTweaks && R().layout.blockTweaks[state.freeOrigLoc]) || {};
+      $('ftStatus').textContent = `原稿 · ${tw.dx || 0},${tw.dy || 0}`;
+    } else if (selIds.length) {
+      $('ftStatus').textContent = `已选 ${selIds.length} 项`;
+    } else {
+      $('ftStatus').textContent = items.length ? `叠层 ${items.length}` : '纸面就绪';
+    }
+  }
   try {
     const doc = iframe.contentDocument;
     if (!doc || !doc.body) return;
@@ -1990,21 +2118,21 @@ function applyFreeBodyMode() {
       el.classList.toggle('fl-sel', on && state.freeSelected.has(el.dataset.freeId));
       el.classList.toggle('fl-grouped', !!(on && el.dataset.freeGroup));
     });
-    doc.querySelectorAll('.fl-orig-drag, .fl-orig-rw').forEach((n) => n.remove());
+    doc.querySelectorAll('.fl-orig-rail, .fl-orig-tip, .fl-orig-rw').forEach((n) => n.remove());
     doc.querySelectorAll('.fl-orig-sel').forEach((n) => n.classList.remove('fl-orig-sel'));
     if (on && state.freeOrigLoc && !state.freeSelected.size) {
       const ob = doc.querySelector(`[data-loc="${state.freeOrigLoc}"]`);
       if (ob && !ob.isContentEditable) {
         ob.classList.add('fl-orig-sel');
-        const dragPill = doc.createElement('span');
-        dragPill.className = 'fl-orig-drag';
-        dragPill.dataset.origDrag = '1';
-        dragPill.textContent = '⋮⋮ 拖动';
+        const rail = doc.createElement('span');
+        rail.className = 'fl-orig-rail';
+        rail.dataset.origDrag = '1';
+        rail.title = '按住拖动调整位置（不遮挡上一行文字）';
         const rw = doc.createElement('span');
         rw.className = 'fl-orig-rw';
         rw.dataset.origRw = '1';
         rw.title = '左右拖动调整块宽';
-        ob.appendChild(dragPill);
+        ob.appendChild(rail);
         ob.appendChild(rw);
       }
     }
@@ -2738,6 +2866,26 @@ $('freeRightPane').addEventListener('toggle', (ev) => {
   if (ev.target && ev.target.id === 'frPaperDetails') state.freePaperOpen = ev.target.open;
 }, true);
 $('freeRightPane').addEventListener('click', (ev) => {
+  const oReset = ev.target.closest('[data-orig-reset]');
+  if (oReset && !refuseReadonly()) {
+    ev.stopPropagation();
+    const lk = oReset.dataset.origReset;
+    if (R().layout.blockTweaks) {
+      delete R().layout.blockTweaks[lk];
+      if (!Object.keys(R().layout.blockTweaks).length) delete R().layout.blockTweaks;
+      changed(true);
+      toast('已复原该原稿块的默认排版');
+    }
+    return;
+  }
+  const oJump = ev.target.closest('[data-orig-jump]');
+  if (oJump) {
+    state.freeSelected.clear();
+    state.freeOrigLoc = oJump.dataset.origJump;
+    applyFreeBodyMode();
+    renderFreeRightPane();
+    return;
+  }
   const visBtn = ev.target.closest('[data-free-vis-id]');
   if (visBtn && !refuseReadonly()) {
     ev.stopPropagation();
