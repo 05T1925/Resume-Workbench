@@ -145,6 +145,17 @@ function normFreeItems(raw) {
       icon: INLINE_ICONS[it.icon] ? it.icon : 'star',
       ...(img ? { imgData: img } : {}),
       ...(it.locked === true ? { locked: true } : {}),
+      ...(it.hidden === true ? { hidden: true } : {}),
+      ...(it.behind === true ? { behind: true } : {}),
+      ...(it.dashed === true ? { dashed: true } : {}),
+      ...(it.bold === true ? { bold: true } : {}),
+      ...(it.italic === true ? { italic: true } : {}),
+      ...(it.underline === true ? { underline: true } : {}),
+      ...(['center', 'right'].includes(it.align) ? { align: it.align } : {}),
+      ...(it.flipX === true ? { flipX: true } : {}),
+      ...(it.flipY === true ? { flipY: true } : {}),
+      ...(Number.isFinite(Number(it.rotate)) && Math.round(Number(it.rotate)) !== 0 ? { rotate: Math.max(-180, Math.min(180, Math.round(Number(it.rotate)))) } : {}),
+      ...(Number.isFinite(Number(it.strokeWidth)) && Number(it.strokeWidth) > 0 && it.kind !== 'path' ? { strokeWidth: Math.max(1, Math.min(10, Math.round(Number(it.strokeWidth)))) } : {}),
       ...(it.kind === 'expCard' || it.kind === 'dualCol' ? { subtext: str(it.subtext).slice(0, 600), col2: str(it.col2).slice(0, 800) } : {}),
       ...(it.kind === 'table' ? {
         rows: num(it.rows, 1, 12, 3),
@@ -161,6 +172,35 @@ function normFreeItems(raw) {
     out.push(obj);
   });
   return out.length ? out : null;
+}
+
+const BLOCK_LOC_RE = /^[a-z0-9_.]{3,80}$/;
+/** 原稿内容块的非破坏性位置偏移与样式微调（按 data-loc 索引，不影响表单/Markdown 结构与 ATS 文本顺序）。 */
+function normBlockTweaks(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  Object.entries(raw).slice(0, 120).forEach(([loc, v]) => {
+    if (!BLOCK_LOC_RE.test(loc) || !v || typeof v !== 'object') return;
+    const item = {};
+    const num = (val, lo, hi, dec = 0) => {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return null;
+      const cl = Math.max(lo, Math.min(hi, dec ? Math.round(n * 10) / 10 : Math.round(n)));
+      return cl;
+    };
+    const dx = num(v.dx, -400, 400); if (dx) item.dx = dx;
+    const dy = num(v.dy, -600, 600); if (dy) item.dy = dy;
+    const w = num(v.w, 80, 1100); if (w) item.w = w;
+    const fs = num(v.fontSize, 8, 40, 1); if (fs) item.fontSize = fs;
+    const pad = num(v.pad, 1, 24); if (pad) item.pad = pad;
+    if (HEX_COLOR_RE.test(str(v.color))) item.color = v.color.toLowerCase();
+    if (HEX_COLOR_RE.test(str(v.bg))) item.bg = v.bg.toLowerCase();
+    if (HEX_COLOR_RE.test(str(v.borderColor))) item.borderColor = v.borderColor.toLowerCase();
+    const bw = num(v.borderW, 1, 6); if (bw) item.borderW = bw;
+    const rad = num(v.radius, 1, 32); if (rad) item.radius = rad;
+    if (Object.keys(item).length) out[loc] = item;
+  });
+  return Object.keys(out).length ? out : null;
 }
 // 求职阶段：影响体检提示侧重与 AI 审阅上下文
 const STAGES = {
@@ -329,6 +369,7 @@ function normalize(raw) {
         ...(HEX_COLOR_RE.test(str(l.paperBg)) && l.paperBg.toLowerCase() !== '#ffffff' ? { paperBg: l.paperBg.toLowerCase() } : {}),
         ...(normTypo(l.typo) ? { typo: normTypo(l.typo) } : {}),
         ...(normFreeItems(l.freeItems) ? { freeItems: normFreeItems(l.freeItems) } : {}),
+        ...(normBlockTweaks(l.blockTweaks) ? { blockTweaks: normBlockTweaks(l.blockTweaks) } : {}),
         ...(str(l.customCss).trim() && !sanitizeCustomCss(l.customCss).error ? { customCss: str(l.customCss).trim() } : {}),
         photoW: Number.isFinite(l.photoW) ? clampHalf(l.photoW, PHOTO.minW, PHOTO.maxW) : PHOTO.defW,
         photoY: Number.isFinite(l.photoY) ? clampHalf(l.photoY, 0, PHOTO.maxY) : 0,

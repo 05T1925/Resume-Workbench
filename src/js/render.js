@@ -85,27 +85,43 @@ function densityAttrs(density) {
   return '';
 }
 
-/** 自由画布叠加层：可选装饰元素（文本、标题、经历板块、双栏板块、表格、图形、手绘路径、图片、矢量图标），打印与导出均保留。 */
-function freeLayerHtml(layout, loc) {
-  const items = layout && Array.isArray(layout.freeItems) ? layout.freeItems : [];
+/** 自由画布叠加层：支持置于正文后方（behind）与正文前方两层；隐藏元素不输出；打印与导出完整保留。 */
+function freeLayerHtml(layout, loc, behindOnly) {
+  const items = (layout && Array.isArray(layout.freeItems) ? layout.freeItems : [])
+    .filter((it) => !it.hidden && (!!it.behind === !!behindOnly));
   if (!items.length) return '';
   const ac = resolveAccent(layout);
   const bodyInk = layout.textColor || '#151515';
-  return `<div class="free-layer">${items.map((it) => {
+  const cls = behindOnly ? 'free-layer-bg' : 'free-layer';
+  const handlesHtml = loc
+    ? '<span class="fl-h nw" data-fl-dir="nw"></span><span class="fl-h n" data-fl-dir="n"></span><span class="fl-h ne" data-fl-dir="ne"></span><span class="fl-h e" data-fl-dir="e"></span><span class="fl-h se" data-fl-dir="se"></span><span class="fl-h s" data-fl-dir="s"></span><span class="fl-h sw" data-fl-dir="sw"></span><span class="fl-h w" data-fl-dir="w"></span><span class="fl-rot" data-fl-rot="1" title="拖动旋转（按住 Shift 按 15° 吸附）"></span>'
+    : '';
+  return `<div class="${cls}">${items.map((it) => {
     const style = [`left:${it.x}px`, `top:${it.y}px`, `width:${it.w}px`, `height:${it.h}px`, `opacity:${it.opacity != null ? it.opacity : 1}`];
+    const tf = [];
+    if (it.rotate) tf.push(`rotate(${it.rotate}deg)`);
+    if (it.flipX || it.flipY) tf.push(`scale(${it.flipX ? -1 : 1},${it.flipY ? -1 : 1})`);
+    if (tf.length) style.push(`transform:${tf.join(' ')}`);
     const col = it.color || (it.kind === 'heading' ? ac.main : bodyInk);
     const fill = it.fill || (['band', 'rect', 'circle', 'triangle'].includes(it.kind) ? ac.soft : it.kind === 'line' ? ac.main : it.kind === 'expCard' || it.kind === 'dualCol' || it.kind === 'table' ? '#ffffff' : 'transparent');
     const stroke = it.stroke || (['rect', 'circle', 'triangle'].includes(it.kind) ? ac.main : ['expCard', 'dualCol', 'table'].includes(it.kind) ? '#d8dde6' : '');
+    const bStyle = it.dashed ? 'dashed' : 'solid';
+    const bWidth = it.strokeWidth || 1.5;
+    if (it.align) style.push(`text-align:${it.align}`);
+    if (it.italic) style.push('font-style:italic');
+    if (it.underline) style.push('text-decoration:underline');
     let inner = '';
     if (it.kind === 'text' || it.kind === 'heading') {
-      style.push(`color:${col}`, `font-size:${it.fontSize || (it.kind === 'heading' ? 18 : 12)}px`, `font-weight:${it.kind === 'heading' ? 700 : 400}`);
+      const fw = it.bold ? 700 : (it.kind === 'heading' ? 700 : 400);
+      style.push(`color:${col}`, `font-size:${it.fontSize || (it.kind === 'heading' ? 18 : 12)}px`, `font-weight:${fw}`);
       if (fill && fill !== 'transparent') style.push(`background:${fill}`, `border-radius:${it.radius || 4}px`, 'padding:4px 8px');
+      if (stroke) style.push(`border:${bWidth}px ${bStyle} ${stroke}`, `border-radius:${it.radius || 4}px`, 'padding:4px 8px');
       inner = `<div class="fl-txt" data-fl-field="text">${richHtml(it.text || (it.kind === 'heading' ? '自定义标题' : '双击就地编辑文字'))}</div>`;
     } else if (it.kind === 'expCard') {
-      style.push(`background:${fill}`, `border-radius:${it.radius || 6}px`, `border:1px solid ${stroke || '#d8dde6'}`, `border-left:3px solid ${ac.main}`, 'padding:7px 10px', `color:${col}`, `font-size:${it.fontSize || 11.5}px`);
+      style.push(`background:${fill}`, `border-radius:${it.radius || 6}px`, `border:${it.strokeWidth || 1}px ${bStyle} ${stroke || '#d8dde6'}`, `border-left:3px solid ${ac.main}`, 'padding:7px 10px', `color:${col}`, `font-size:${it.fontSize || 11.5}px`);
       inner = `<div class="fl-card"><div class="fl-card-hd"><b data-fl-field="text">${esc(it.text || '公司 / 项目名称 · 岗位角色')}</b><span data-fl-field="subtext">${esc(it.subtext || '2026.03 - 2026.06')}</span></div><div class="fl-card-bd" data-fl-field="col2">${richHtml(it.col2 || '核心动作与量化成果：双击可直接修改这一段内容')}</div></div>`;
     } else if (it.kind === 'dualCol') {
-      style.push(`background:${fill}`, `border-radius:${it.radius || 6}px`, `border:1px solid ${stroke || '#d8dde6'}`, 'padding:7px 10px', `color:${col}`, `font-size:${it.fontSize || 11.5}px`);
+      style.push(`background:${fill}`, `border-radius:${it.radius || 6}px`, `border:${it.strokeWidth || 1}px ${bStyle} ${stroke || '#d8dde6'}`, 'padding:7px 10px', `color:${col}`, `font-size:${it.fontSize || 11.5}px`);
       inner = `<div class="fl-dual"><div class="fl-col" data-fl-field="text">${richHtml(it.text || '**左栏标题**\n填写要点或技能信息')}</div><div class="fl-col" data-fl-field="col2">${richHtml(it.col2 || '**右栏标题**\n填写补充指标或证书')}</div></div>`;
     } else if (it.kind === 'table') {
       const rows = Math.max(1, it.rows || 3);
@@ -125,13 +141,14 @@ function freeLayerHtml(layout, loc) {
       }
       inner = `<table class="fl-tbl"><tbody>${trs}</tbody></table>`;
     } else if (it.kind === 'triangle') {
-      inner = `<svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="50,4 96,96 4,96" fill="${esc(fill)}" stroke="${esc(stroke || ac.main)}" stroke-width="3"/></svg>`;
+      inner = `<svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="50,4 96,96 4,96" fill="${esc(fill)}" stroke="${esc(stroke || ac.main)}" stroke-width="${Math.max(2, (it.strokeWidth || 1.5) * 2)}"${it.dashed ? ' stroke-dasharray="8 5"' : ''}/></svg>`;
     } else if (it.kind === 'path') {
       const pts = Array.isArray(it.points) ? it.points : [];
       const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0]} ${p[1]}`).join(' ');
-      inner = `<svg width="100%" height="100%" viewBox="0 0 ${Math.max(1, it.w)} ${Math.max(1, it.h)}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${esc(it.color || ac.main)}" stroke-width="${it.strokeWidth || 2}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      inner = `<svg width="100%" height="100%" viewBox="0 0 ${Math.max(1, it.w)} ${Math.max(1, it.h)}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${esc(it.color || ac.main)}" stroke-width="${it.strokeWidth || 2}" stroke-linecap="round" stroke-linejoin="round"${it.dashed ? ' stroke-dasharray="8 5"' : ''}/></svg>`;
     } else if (it.kind === 'line') {
-      style.push(`background:${fill}`, 'border-radius:99px');
+      if (it.dashed) style.push(`border-top:${Math.max(1, it.h)}px dashed ${fill}`, 'background:transparent');
+      else style.push(`background:${fill}`, 'border-radius:99px');
     } else if (it.kind === 'icon') {
       style.push(`color:${it.color || ac.main}`);
       inner = inlineIconSvg(it.icon || 'star', Math.min(it.w, it.h));
@@ -139,12 +156,12 @@ function freeLayerHtml(layout, loc) {
       inner = `<img src="${esc(it.imgData)}" alt="" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:${it.radius || 4}px;display:block">`;
     } else {
       style.push(`background:${fill}`, `border-radius:${it.kind === 'circle' ? '50%' : `${it.radius || 4}px`}`);
-      if (stroke) style.push(`border:1.5px solid ${stroke}`);
-      if (it.text) inner = `<div class="fl-txt" data-fl-field="text" style="color:${col};font-size:${it.fontSize || 12}px;padding:4px 8px">${richHtml(it.text)}</div>`;
+      if (stroke) style.push(`border:${bWidth}px ${bStyle} ${stroke}`);
+      if (it.text) inner = `<div class="fl-txt" data-fl-field="text" style="color:${col};font-size:${it.fontSize || 12}px;font-weight:${it.bold ? 700 : 400};padding:4px 8px">${richHtml(it.text)}</div>`;
     }
-    const grip = loc && !it.locked ? '<span class="fl-grip" title="拖动调整大小"></span>' : '';
-    const lockTag = loc && it.locked ? '<span class="fl-lock-dot" title="已锁定（左侧画布元素中可解锁）">🔒</span>' : '';
-    return `<div class="fl-item fl-${it.kind}${it.locked ? ' fl-locked' : ''}" data-free-id="${esc(it.id)}"${it.groupId ? ` data-free-group="${esc(it.groupId)}"` : ''} style="${style.join(';')}">${inner}${lockTag}${grip}</div>`;
+    const grip = loc && !it.locked ? handlesHtml : '';
+    const lockTag = loc && it.locked ? '<span class="fl-lock-dot" title="已锁定（右侧属性面板可解锁）">🔒</span>' : '';
+    return `<div class="fl-item fl-${it.kind}${it.locked ? ' fl-locked' : ''}${it.behind ? ' fl-behind' : ''}" data-free-id="${esc(it.id)}"${it.groupId ? ` data-free-group="${esc(it.groupId)}"` : ''} style="${style.join(';')}">${inner}${lockTag}${grip}</div>`;
   }).join('')}</div>`;
 }
 
@@ -152,12 +169,14 @@ function freeLayerHtml(layout, loc) {
 function sheetHtml(resume, opts) {
   const r = opts.mask ? maskedResume(resume) : resume;
   const loc = !!opts.locatable;
+  const hasTweaks = !!(r.layout && r.layout.blockTweaks && Object.keys(r.layout.blockTweaks).length);
+  const attrLoc = loc || hasTweaks;
   const tpl = TEMPLATES[r.layout.template] ? r.layout.template : 'asu';
   const align = HEADER_ALIGNS[r.layout.headerAlign] ? r.layout.headerAlign : 'left';
   const isLong = r.layout.paperMode === 'long';
   const lang = r.layout.lang === 'en' ? 'en' : 'zh';
   const guide = opts.guide && !isLong ? `<div class="page-guide" id="pageGuide"><span>${lang === 'en' ? 'End of Page 1 (A4)' : 'A4 第一页到此为止'}</span></div>` : '';
-  return `<main class="sheet${isLong ? ' paper-long' : ''}" data-template="${tpl}" data-header-align="${align}" data-lang="${lang}"${densityAttrs(r.layout.density)}>${headerHtml(r.profile, opts.assets, loc)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, loc, lang)).join('')}${freeLayerHtml(r.layout, loc)}${guide}</main>`;
+  return `<main class="sheet${isLong ? ' paper-long' : ''}" data-template="${tpl}" data-header-align="${align}" data-lang="${lang}"${densityAttrs(r.layout.density)}>${freeLayerHtml(r.layout, loc, true)}${headerHtml(r.profile, opts.assets, attrLoc)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, attrLoc, lang)).join('')}${freeLayerHtml(r.layout, loc, false)}${guide}</main>`;
 }
 
 /** 照片的尺寸、位置、绕排（版式里没有这几项的旧数据按默认）。 */
@@ -191,6 +210,21 @@ function extraCss(layout) {
   const paperH = layout.canvasPaper === 'a4h' ? 794 : (layout.canvasPaper === 'custom' && layout.canvasH ? layout.canvasH : 0);
   const paperSizeCss = (paperW || paperH || paperBg)
     ? `.sheet { ${paperW ? `width: ${paperW}px !important; max-width: ${paperW}px !important;` : ''} ${paperH && layout.paperMode !== 'long' ? `min-height: ${paperH}px !important;` : ''} ${paperBg ? `background: ${paperBg} !important;` : ''} }\n`
+    : '';
+  const tweakCss = layout.blockTweaks && typeof layout.blockTweaks === 'object'
+    ? Object.entries(layout.blockTweaks).map(([locKey, tw]) => {
+      if (!BLOCK_LOC_RE.test(locKey) || !tw) return '';
+      const d = [];
+      if (tw.dx || tw.dy) d.push('position: relative !important', `transform: translate(${tw.dx || 0}px, ${tw.dy || 0}px)`);
+      if (tw.w) d.push(`width: ${tw.w}px !important`, 'max-width: 100%', 'box-sizing: border-box');
+      if (tw.fontSize) d.push(`font-size: ${tw.fontSize}px !important`);
+      if (tw.pad) d.push(`padding: ${tw.pad}px !important`, 'box-sizing: border-box');
+      if (tw.color) d.push(`color: ${tw.color} !important`);
+      if (tw.bg) d.push(`background: ${tw.bg} !important`);
+      if (tw.borderW) d.push(`border: ${tw.borderW}px solid ${tw.borderColor || accent.main} !important`, 'box-sizing: border-box');
+      if (tw.radius) d.push(`border-radius: ${tw.radius}px !important`);
+      return d.length ? `.sheet [data-loc="${locKey}"] { ${d.join('; ')}; }` : '';
+    }).filter(Boolean).join('\n') + '\n'
     : '';
   const pageRule = layout.canvasPaper === 'a4h' ? '@page { size: A4 landscape;' : '@page { size: A4;';
   return `${pageRule} margin: ${pg.t}mm ${pg.x}mm ${pg.b}mm; }
@@ -255,7 +289,10 @@ a.link { color: ${accent.main}; text-decoration: none; }
 mark.hl { padding: 0 3px; border-radius: 3px; background: ${accent.soft || '#eef3fc'}; color: ${accent.sub}; font-weight: 600; }
 .ri-wrap { display: inline-flex; align-items: center; vertical-align: -2px; margin-right: 2px; color: ${accent.main}; }
 .ri-wrap svg { display: block; }
-.free-layer { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.free-layer-bg { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.sheet > .header-grid, .sheet > .section { position: relative; z-index: 2; }
+.free-layer { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+${tweakCss}
 .fl-item { position: absolute; box-sizing: border-box; pointer-events: none; display: flex; align-items: center; justify-content: center; }
 .fl-item.fl-text, .fl-item.fl-heading, .fl-item.fl-expCard, .fl-item.fl-dualCol, .fl-item.fl-table { justify-content: flex-start; align-items: stretch; line-height: 1.45; word-break: break-word; }
 .fl-item .fl-txt { width: 100%; white-space: pre-wrap; }
@@ -316,28 +353,43 @@ ${typoCss}
   .photo-grip { display: none; position: absolute; left: -6px; bottom: -6px; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 3px; background: #2458b8; box-shadow: 0 0 0 1px rgba(36, 88, 184, .5); cursor: nesw-resize; }
   .profile-photo-slot[data-loc]:hover .photo-grip, .profile-photo-slot.dragging .photo-grip { display: block; }
   .photo-tip { position: absolute; left: 50%; top: 100%; margin-top: 6px; transform: translateX(-50%); padding: 2px 6px; border-radius: 4px; background: rgba(31, 41, 55, .88); color: #fff; font: 11px/1.4 "Microsoft YaHei", sans-serif; white-space: nowrap; pointer-events: none; }
-  /* 自由画布模式：网格底纹与可拖拽装饰元素 */
+  /* 自由画布模式：网格底纹、原稿块选中拖动与 8 点缩放 + 旋转 */
   body.free-mode .sheet.free-grid { background-image: linear-gradient(to right, rgba(36, 88, 184, .09) 1px, transparent 1px), linear-gradient(to bottom, rgba(36, 88, 184, .09) 1px, transparent 1px); background-size: 16px 16px; }
+  body.free-mode [data-loc]:not(.profile-photo-slot):hover { outline: 1px dashed rgba(36, 88, 184, .6); outline-offset: 2px; cursor: grab; }
+  body.free-mode [data-loc].fl-orig-sel { outline: 2px solid #2458b8 !important; outline-offset: 2px; position: relative !important; z-index: 9 !important; box-shadow: none !important; }
+  .fl-orig-drag { position: absolute; left: -2px; top: -21px; height: 19px; padding: 0 7px; border-radius: 4px 4px 4px 0; background: #2458b8; color: #fff; font: 600 10.5px/19px "Microsoft YaHei", sans-serif; cursor: grab; user-select: none; white-space: nowrap; z-index: 26; box-shadow: 0 2px 6px rgba(15, 23, 42, .24); }
+  .fl-orig-drag:active { cursor: grabbing; }
+  .fl-orig-rw { position: absolute; right: -6px; top: 50%; transform: translateY(-50%); width: 8px; height: 22px; border: 2px solid #fff; border-radius: 4px; background: #2458b8; box-shadow: 0 0 0 1px rgba(36, 88, 184, .55); cursor: ew-resize; z-index: 26; }
   body.free-mode .fl-item { pointer-events: auto; cursor: move; user-select: none; }
   body.free-mode .fl-item:hover { outline: 1.5px dashed rgba(36, 88, 184, .75); outline-offset: 2px; }
-  body.free-mode .fl-item.fl-sel { outline: 2px solid #2458b8; outline-offset: 2px; }
+  body.free-mode .fl-item.fl-sel { outline: 2px solid #2458b8; outline-offset: 2px; z-index: 10; }
   body.free-mode .fl-item.fl-grouped { outline-style: dashed; }
   body.free-mode .fl-item.fl-locked { cursor: default; }
-  body.free-mode.tool-pen { cursor: crosshair !important; }
-  body.free-mode.tool-pan { cursor: grab !important; }
-  body.free-mode.tool-pan:active { cursor: grabbing !important; }
+  body.free-mode.tool-pen, body.free-mode.tool-pen * { cursor: crosshair !important; }
+  body.free-mode.tool-pan, body.free-mode.tool-pan * { cursor: grab !important; }
+  body.free-mode.tool-pan:active, body.free-mode.tool-pan:active * { cursor: grabbing !important; }
   .fl-marquee { position: absolute; border: 1.5px solid #2458b8; background: rgba(36, 88, 184, .12); pointer-events: none; z-index: 20; }
   .fl-guide { position: absolute; pointer-events: none; z-index: 21; background: #e11d48; }
   .fl-guide.v { width: 1px; top: 0; bottom: 0; }
   .fl-guide.h { height: 1px; left: 0; right: 0; }
   .fl-pen-preview { position: absolute; inset: 0; pointer-events: none; z-index: 22; }
-  .fl-grip { display: none; position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 2px; background: #2458b8; box-shadow: 0 0 0 1px rgba(36, 88, 184, .5); cursor: nwse-resize; }
-  body.free-mode .fl-item.fl-sel .fl-grip, body.free-mode .fl-item:hover .fl-grip { display: block; }
+  .fl-h { display: none; position: absolute; width: 8px; height: 8px; border: 1.5px solid #2458b8; border-radius: 2px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .25); z-index: 24; }
+  .fl-h.nw { left: -5px; top: -5px; cursor: nwse-resize; }
+  .fl-h.n { left: 50%; top: -5px; transform: translateX(-50%); cursor: ns-resize; }
+  .fl-h.ne { right: -5px; top: -5px; cursor: nesw-resize; }
+  .fl-h.e { right: -5px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+  .fl-h.se { right: -5px; bottom: -5px; cursor: nwse-resize; }
+  .fl-h.s { left: 50%; bottom: -5px; transform: translateX(-50%); cursor: ns-resize; }
+  .fl-h.sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
+  .fl-h.w { left: -5px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+  .fl-rot { display: none; position: absolute; left: 50%; top: -22px; transform: translateX(-50%); width: 11px; height: 11px; border: 2px solid #2458b8; border-radius: 50%; background: #fff; cursor: grab; z-index: 24; box-shadow: 0 1px 3px rgba(15, 23, 42, .25); }
+  .fl-rot::after { content: ""; position: absolute; left: 50%; top: 9px; width: 1.5px; height: 11px; background: #2458b8; transform: translateX(-50%); pointer-events: none; }
+  body.free-mode .fl-item.fl-sel > .fl-h, body.free-mode .fl-item.fl-sel > .fl-rot { display: block; }
   /* 纸面双击就地编辑状态 + 页边距安全线（仅屏幕） */
   .pf-inline-edit { outline: 2px solid #2458b8 !important; background: #fff !important; border-radius: 3px; cursor: text !important; box-shadow: 0 0 0 4px rgba(36, 88, 184, .18) !important; }
   body.pf-safe-guide .sheet::after { content: ""; position: absolute; top: ${pg.t}mm; right: ${pg.x}mm; bottom: ${pg.b}mm; left: ${pg.x}mm; border: 1px dashed rgba(36, 88, 184, .38); pointer-events: none; z-index: 7; }
 }
-@media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin, .fl-grip, .fl-lock-dot, .fl-marquee, .fl-guide, .fl-pen-preview { display: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
+@media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin, .fl-h, .fl-rot, .fl-orig-drag, .fl-orig-rw, .fl-lock-dot, .fl-marquee, .fl-guide, .fl-pen-preview { display: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
 }
 
 /** 完整 HTML 文档：预览 iframe 与“导出 HTML”共用。 */

@@ -417,6 +417,36 @@ test('纯文本简历导出、网申 YYYY-MM 与字数统计、Offer 总包核�
   assert.strictEqual(A.normApp({ company: '无薪资' }).offer, undefined);
 });
 
+test('原稿块偏移与样式微调、背景/前景分层、隐藏图层、旋转与 8 点手柄正常规整与渲染', () => {
+  const r = fresh();
+  r.layout.blockTweaks = {
+    'sections.2.entries.0.bullets.0.text': { dx: 16, dy: -8, w: 540, fontSize: 13.5, pad: 6, color: '#1b3d80', bg: '#eef3fc', borderColor: '#2458b8', borderW: 1, radius: 6 },
+    'invalid loc!': { dx: 10 },
+  };
+  r.layout.freeItems = [
+    { id: 'bg1', kind: 'rect', x: 20, y: 20, w: 200, h: 80, behind: true, dashed: true, rotate: 15, stroke: '#2458b8', strokeWidth: 2 },
+    { id: 'fg1', kind: 'text', x: 100, y: 120, w: 180, h: 36, text: '高亮标签', bold: true, italic: true, underline: true, align: 'center', flipX: true },
+    { id: 'hd1', kind: 'rect', x: 50, y: 50, w: 60, h: 60, hidden: true },
+  ];
+  const norm = A.normalize(r).value;
+  assert.ok(norm.layout.blockTweaks && norm.layout.blockTweaks['sections.2.entries.0.bullets.0.text']);
+  assert.strictEqual(norm.layout.blockTweaks['invalid loc!'], undefined);
+  assert.strictEqual(norm.layout.blockTweaks['sections.2.entries.0.bullets.0.text'].dx, 16);
+  assert.strictEqual(norm.layout.freeItems[0].behind, true);
+  assert.strictEqual(norm.layout.freeItems[0].rotate, 15);
+  assert.strictEqual(norm.layout.freeItems[1].bold, true);
+  assert.strictEqual(norm.layout.freeItems[2].hidden, true);
+  const css = A.extraCss(norm.layout);
+  assert.ok(css.includes('transform: translate(16px, -8px)') && css.includes('width: 540px !important') && css.includes('background: #eef3fc !important'));
+  const html = A.sheetHtml(norm, { assets: ASSETS, mask: false, locatable: true, guide: true });
+  assert.ok(html.includes('free-layer-bg') && html.includes('data-free-id="bg1"') && html.includes('rotate(15deg)'));
+  assert.ok(html.includes('data-free-id="fg1"') && html.includes('text-align:center') && html.includes('data-fl-dir="nw"') && html.includes('data-fl-rot="1"'));
+  assert.ok(!html.includes('data-free-id="hd1"'));
+  // 导出（locatable: false）时依然保留 data-loc 使 blockTweaks 生效，但不输出交互手柄
+  const expHtml = A.sheetHtml(norm, { assets: ASSETS, mask: false, locatable: false, guide: false });
+  assert.ok(expHtml.includes('data-loc="sections.2.entries.0.bullets.0.text"') && !expHtml.includes('data-fl-rot="1"'));
+});
+
 console.log(`${passed} passed, ${failed.length} failed`);
 if (failed.length) {
   console.error(failed.join('\n\n'));
