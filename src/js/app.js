@@ -2591,7 +2591,8 @@ function previewPos(el) {
 const syncLock = { side: '', until: 0 };
 const lockSync = (side, ms) => { syncLock.side = side; syncLock.until = Date.now() + ms; };
 const syncLocked = (side) => syncLock.side === side && Date.now() < syncLock.until;
-const syncOn = () => state.prefs.syncScroll !== false && !isNarrow();
+// 仅在「表单」模式下启用左右联动滚动：版面微调与 Markdown 模式下左右并非一一对应，独立滚动更顺手
+const syncOn = () => state.prefs.syncScroll !== false && !isNarrow() && state.editorMode === 'form';
 
 function scrollPreviewTo(top, smooth) {
   const wrap = $('previewCanvas');
