@@ -9,6 +9,7 @@ function soonInterview() {
   fillSelects();
   try { state.prefs = JSON.parse(STORE.getItem(PREFS_KEY) || '{}') || {}; } catch (e) { state.prefs = {}; }
   const prefs = state.prefs;
+  applyTheme(prefs.theme === 'dark', false);
   const firstRun = !prefs.seenTips;
   // 脱敏只在这次打开有效：下次打开默认关着，免得忘了关、把打码的简历当正式版投出去
   state.mask = false;
@@ -16,11 +17,13 @@ function soonInterview() {
   // 窄屏（≤860px）改成单栏，默认先看预览；中等宽度两栏、助手收起；宽屏三栏
   if (isNarrow()) setView(prefs.viewSet && prefs.view ? prefs.view : 'preview', false);
   applyLayoutMode(true);
-  window.addEventListener('resize', () => { applyLayoutMode(); if (!isNarrow() || state.view === 'preview') fitZoom(); });
+  applySavedPaneWidths();
+  initPaneResizers();
+  window.addEventListener('resize', () => { applyLayoutMode(); applySavedPaneWidths(); if (!isNarrow() || state.view === 'preview') fitZoom(); });
   // 跨过分界时媒体查询一定会报变化（resize 偶尔早于媒体查询生效）：两头都接，版式不会卡在上一种
   ['(max-width: 860px)', '(min-width: 861px) and (max-width: 1399px)'].forEach((q) => {
     const mq = window.matchMedia(q);
-    if (mq.addEventListener) mq.addEventListener('change', () => { applyLayoutMode(); setTimeout(fitZoom, 0); });
+    if (mq.addEventListener) mq.addEventListener('change', () => { applyLayoutMode(); applySavedPaneWidths(); setTimeout(fitZoom, 0); });
   });
   let hadData = false;
   try { hadData = STORE.getItem(LIB_KEY) !== null; } catch (e) { hadData = false; }
@@ -73,6 +76,7 @@ function soonInterview() {
   }
   setSaveState();
   renderTempBar();
+  renderBackupBar();
   // 沙箱里的预览（比如把整个 html 塞进 srcdoc 的文件预览弹窗）：存不了，多半也下载不了——直接告诉用户换个地方打开
   const sandboxed = window.origin === 'null' || location.protocol === 'about:';
   if (!STORE.ok) showBanner(sandboxed

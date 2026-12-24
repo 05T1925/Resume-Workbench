@@ -10,11 +10,13 @@ const code = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage']
 const seed = JSON.parse(fs.readFileSync(path.join(src, 'seed.json'), 'utf8'));
 const ctx = vm.createContext({ console, TextDecoder, DecompressionStream });
 vm.runInContext(`${code}\nthis.api = {
-  normalize, maskedResume, parseRich, richHtml, plain, sheetHtml, resumeMarkdown,
-  matchJd, jdConditions, jdDemand, lintResume, pitchDrafts, cnNumText,
+  normalize, maskedResume, parseRich, richHtml, plain, sheetHtml, extraCss, resumeMarkdown,
+  resolveAccent, TEMPLATES, ACCENTS,
+  sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, pitchDrafts, cnNumText,
   fillerStats, pauseStats, rehearseReport, normRehearsals, lastRehearsal,
   normJourney, backupBundle, parseImport, mergeJourney, parseDrills,
-  searchResume, normApp, normAvail, contentText
+  searchResume, normApp, normAvail, contentText, resumePrompt, factGuard,
+  mergeFromMarkdown, diagnosticReportHtml
 };`, ctx);
 const A = ctx.api;
 const fresh = () => A.normalize(JSON.parse(JSON.stringify(seed))).value;
@@ -144,6 +146,138 @@ test('准备稿只收问题与答法，不收反问', () => {
 test('全文查找能找到正文和备注', () => {
   const hits = [...A.searchResume(fresh(), 'Redis')];
   assert.ok(hits.length > 0 && hits.every((x) => x.path));
+});
+
+test('多套纯 CSS 皮肤、字体、表头对齐能安全规整并渲染', () => {
+  const r = fresh();
+  r.layout.template = 'sidebar';
+  r.layout.font = 'serif';
+  r.layout.headerAlign = 'center';
+  r.layout.customCss = '.section-title { letter-spacing: 1px; }';
+  const norm = A.normalize(r).value;
+  assert.strictEqual(norm.layout.template, 'sidebar');
+  assert.strictEqual(norm.layout.font, 'serif');
+  assert.strictEqual(norm.layout.headerAlign, 'center');
+  const html = A.sheetHtml(norm, { assets: ASSETS, locatable: false });
+  assert.ok(html.includes('data-template="sidebar"') && html.includes('data-header-align="center"'));
+  const css = A.extraCss(norm.layout);
+  assert.ok(css.includes('.sheet :is(.section-title) { letter-spacing: 1px; }'));
+});
+
+test('自定义 CSS 消毒器会拒绝外部资源、@ 规则与标签逃逸', () => {
+  assert.ok(A.sanitizeCustomCss('@import url("https://x.test/a.css");').error);
+  assert.ok(A.sanitizeCustomCss('body { background: url(https://x.test/1.png); }').error);
+  assert.ok(A.sanitizeCustomCss('a { color: red; } </style><script>alert(1)</script>').error);
+  const ok = A.sanitizeCustomCss('.code { color: #2458b8; padding: 0 3px; }');
+  assert.strictEqual(ok.error, '');
+  assert.ok(ok.css.includes('.sheet :is(.code)'));
+});
+
+test('JD 技能按证据深度分为强证据、经历应用与仅列技能栏', () => {
+  const r = fresh();
+  r.sections[0].lines.push({ id: 'l-only', label: '中间件', text: '了解 Docker、Nginx', memo: '' });
+  r.sections[2].entries[0].bullets.push({ id: 'b-plan', label: '规划', text: '计划引入 Kubernetes 做容器编排', memo: '' });
+  const m = A.matchJd(r, '熟悉 Java、Redis、Docker、Kubernetes。');
+  const byName = new Map(m.terms.map((t) => [t.name, t]));
+  assert.strictEqual(byName.get('Redis').depth, 'strong');
+  assert.strictEqual(byName.get('Docker').depth, 'skill_only');
+  assert.strictEqual(byName.get('Kubernetes').depth, 'skill_only');
+  assert.ok(m.evidenceScore > 0 && m.evidenceScore < 100 && m.skillOnlyCount >= 2);
+});
+
+test('深度体检能检出空话、工作量数字、压测缺环境、并发缺容错与渲染越界', () => {
+  const r = fresh();
+  r.sections[2].entries[0].bullets = [
+    { id: 'b1', label: '推进', text: '全方位赋能核心业务，构建价值闭环实现提质增效', memo: '' },
+    { id: 'b2', label: '编码', text: '编写 5000 行代码并参与 12 次会议', memo: '' },
+    { id: 'b3', label: '提效', text: '重构流程后整体效率提升 35%', memo: '' },
+    { id: 'b4', label: '压测', text: '核心接口压测 QPS 达到 12000', memo: '' },
+    { id: 'b5', label: '抢购', text: '处理秒杀场景下的并发写冲突请求', memo: '' },
+  ];
+  const issues = A.lintResume(r, { fill: 0.9, geom: { overflows: [{ loc: 'sections.2.entries.0.bullets.0.text', overPx: 18 }], brokenImgs: ['证件照'] } });
+  const msgs = issues.map((x) => x.msg).join('\n');
+  assert.ok(msgs.includes('空泛措辞'), msgs);
+  assert.ok(msgs.includes('更像工作量'), msgs);
+  assert.ok(msgs.includes('具体衡量的指标'), msgs);
+  assert.ok(msgs.includes('压测 / 吞吐数字'), msgs);
+  assert.ok(msgs.includes('保护机制'), msgs);
+  assert.ok(msgs.includes('横向超出纸张边界'), msgs);
+  assert.ok(msgs.includes('图片未成功加载'), msgs);
+  const h = A.resumeHealth(r, issues, { fill: 0.9 });
+  assert.ok(h.blockers >= 1 && h.total <= 65 && h.dims.length === 5);
+});
+
+test('求职阶段与审阅语气会注入提示词，FactGuard 拦截未上线与越权改写', () => {
+  const r = fresh();
+  r.target.stage = 'summer_intern';
+  r.target.tone = 'sharp';
+  const prompt = A.resumePrompt(r, 'polish');
+  assert.ok(prompt.includes('暑期实习') && prompt.includes('犀利挑刺'));
+  const w1 = A.factGuard('目前仅在本地测试通过，尚未上线。', '已在生产环境全面落地并上线运行。');
+  assert.ok(w1.some((x) => x.level === 'danger' && x.msg.includes('交付状态失真')));
+  const w2 = A.factGuard('由导师负责核心架构设计，我协助编写测试脚本。', '本人独立主导完成核心架构设计与测试脚本。');
+  assert.ok(w2.some((x) => x.level === 'danger'));
+});
+
+test('Markdown 双向同步会保留原有要点 id、面试备注和隐藏经历', () => {
+  const r = fresh();
+  r.sections[2].entries[0].memo = '整段经历口径：本地评测集';
+  r.sections[2].entries[0].bullets[0].memo = '口径：压测 100 并发';
+  r.sections[2].entries[1].hidden = true;
+  const origId = r.sections[2].entries[0].bullets[0].id;
+  const md = A.resumeMarkdown(r).replace('高并发', '大流量');
+  const merged = A.mergeFromMarkdown(r, md);
+  assert.strictEqual(merged.reason, '');
+  assert.strictEqual(merged.resume.sections[2].entries[0].memo, '整段经历口径：本地评测集');
+  assert.strictEqual(merged.resume.sections[2].entries[0].bullets[0].id, origId);
+  assert.strictEqual(merged.resume.sections[2].entries[0].bullets[0].memo, '口径：压测 100 并发');
+  assert.ok(merged.resume.sections[2].entries.some((e) => e.hidden));
+});
+
+test('离线 HTML 诊断报告支持脱敏、SVG 仪表盘与徽章且不注入脚本', () => {
+  const r = fresh();
+  r.target.jd = '熟悉 Java、Redis、Kafka。';
+  const html = A.diagnosticReportHtml(r, { mask: true });
+  assert.ok(html.includes('简历体检与岗位诊断报告') && html.includes('已脱敏'));
+  assert.ok(html.includes('<svg viewBox="0 0 82 82">') && html.includes('客观里程碑徽章'));
+  assert.ok(!html.includes('demo@example.com') && !html.includes('<script>'));
+});
+
+test('8 套模板皮肤、自定义十六进制主题色、行距与两端对齐能正确规范化与渲染', () => {
+  const r = fresh();
+  r.layout.template = 'editorial';
+  r.layout.accentHex = '#1e5b4f';
+  r.layout.justify = true;
+  r.layout.lineHeight = 1.42;
+  const norm = A.normalize(r).value;
+  assert.strictEqual(norm.layout.template, 'editorial');
+  assert.strictEqual(norm.layout.accentHex, '#1e5b4f');
+  assert.strictEqual(norm.layout.justify, true);
+  assert.strictEqual(norm.layout.lineHeight, 1.42);
+  const ac = A.resolveAccent(norm.layout);
+  assert.strictEqual(ac.main, '#1e5b4f');
+  assert.ok(/^#[0-9a-f]{6}$/.test(ac.soft) && /^#[0-9a-f]{6}$/.test(ac.sub));
+  const css = A.extraCss(norm.layout);
+  assert.ok(css.includes('--accent-main: #1e5b4f') && css.includes('text-align: justify') && css.includes('line-height: 1.42 !important'));
+  assert.strictEqual(Object.keys(A.TEMPLATES).length, 8);
+  assert.strictEqual(Object.keys(A.ACCENTS).length, 8);
+  norm.layout.template = 'dualbar';
+  const css2 = A.extraCss(norm.layout);
+  assert.ok(css2.includes('border-bottom: 3px double'));
+});
+
+test('客观成就徽章按必改项、一页占比、6 秒钩子与 JD 证据正确解锁', () => {
+  const r = fresh();
+  r.target.jd = '熟悉 Java、Redis。';
+  const issues = A.lintResume(r, { fill: 0.9 });
+  const h = A.resumeHealth(r, issues, { fill: 0.9 });
+  const badges = A.resumeBadges(r, issues, h, { fill: 0.9 });
+  const byKey = new Map(badges.map((b) => [b.key, b]));
+  assert.strictEqual(byKey.get('onepage').earned, true);
+  assert.strictEqual(byKey.get('onepage').title, '一页大师');
+  assert.ok(byKey.has('clean') && byKey.has('hook') && byKey.has('quant') && byKey.has('memo') && byKey.has('jdfit'));
+  const overBadges = A.resumeBadges(r, issues, h, { fill: 1.12 });
+  assert.strictEqual(overBadges.find((b) => b.key === 'onepage').earned, false);
 });
 
 console.log(`${passed} passed, ${failed.length} failed`);

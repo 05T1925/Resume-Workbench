@@ -45,6 +45,13 @@ const state = {
   wsNeedGrant: false, // 浏览器收回了写权限：等用户点一下“允许写回”
   holdRaw: '', // 本机数据有认不出的部分、又没地方留存原文：这个窗口不写回，备份按钮改为下载原文
   saveFailed: false, // 最近一次写入浏览器存储失败（空间满）：右上角显示“未保存”，关窗口前拦一下
+  editorMode: 'form', // 'form' 卡片表单 | 'md' Markdown 快速直编
+  manualZoom: null, // null = 自动适应窗口；数值为 0.5–1.8 手动缩放
+  annotate: false, // 预览原稿右侧显示体检批注编号
+  checkedIssues: new Set(), // 本次打开已核对勾选的体检项
+  lastIssues: [], // 最近一次体检结果，供批注与报告导出共用
+  lastSavedPack: '', // 最近一次写入 localStorage 的序列化内容，内容未变时短回路跳过重复写
+  backupDismissed: false, // 本次会话内关闭了定期备份提醒条
 };
 
 const activeDoc = () => state.library.docs.find((d) => d.id === state.library.activeId);
@@ -85,6 +92,12 @@ function itemsHtml(list, basePath, kind) {
       <textarea data-path="${basePath}.${i}.text" rows="2" placeholder="${kind === 'lines' ? '具体技术和熟练程度，如：Java、Spring Boot、MySQL（熟练）；**加粗**重点' : '写动作、机制和结果；**加粗**、`代码`'}">${esc(it.text)}</textarea>
       ${memoOpen ? `<span></span><textarea class="memo" data-path="${basePath}.${i}.memo" rows="${Math.min(10, Math.max(2, it.memo.split('\n').length + 1))}" placeholder="面试备注（不会打印）：证据出处、数字口径、可能被追问的点">${esc(it.memo)}</textarea>` : ''}
       <div class="item-actions">
+        <span class="fmt-bar" role="group" aria-label="快捷格式">
+          <button type="button" data-fmt="bold" data-target="${basePath}.${i}.text" title="加粗选中文字（**…**）"><b>B</b></button>
+          <button type="button" data-fmt="code" data-target="${basePath}.${i}.text" title="代码样式（\`…\`）">&lt;/&gt;</button>
+          <button type="button" data-fmt="arrow" data-target="${basePath}.${i}.text" title="插入规范箭头 →">→</button>
+          <button type="button" data-fmt="dot" data-target="${basePath}.${i}.text" title="插入中点 ·">·</button>
+        </span>
         <button class="btn mini" data-act="move" data-path="${basePath}" data-index="${i}" data-delta="-1" ${i === 0 ? 'disabled' : ''}>上移</button>
         <button class="btn mini" data-act="move" data-path="${basePath}" data-index="${i}" data-delta="1" ${i === list.length - 1 ? 'disabled' : ''}>下移</button>
         <button class="btn mini ${it.memo ? 'memo-on' : ''}" data-act="toggle-memo" data-id="${it.id}">${memoOpen ? '收起备注' : it.memo ? '备注 ✓' : '备注'}</button>
@@ -153,11 +166,43 @@ function entryEditor(e, si, ei, count) {
   </div>`;
 }
 
+function updateMdGutter() {
+  const ta = $('mdEditorText');
+  const g = $('mdGutter');
+  if (!ta || !g) return;
+  const n = Math.max(1, ta.value.split('\n').length);
+  let out = '';
+  for (let i = 1; i <= n; i += 1) out += `${i}\n`;
+  if (g.textContent !== out) g.textContent = out;
+  g.scrollTop = ta.scrollTop;
+}
+
 function renderEditor() {
   const r = R();
+  const entryIds = [];
+  r.sections.forEach((s) => { if (s.kind === 'entries') s.entries.forEach((e) => entryIds.push(e.id)); });
+  const anyClosed = entryIds.some((id) => !state.openEntries.has(id));
+  const navBar = state.editorMode === 'form'
+    ? `<div class="sec-nav" role="navigation" aria-label="章节快速跳转"><button type="button" data-sec-jump="profile">基本信息</button>${r.sections.map((s, si) => `<button type="button" data-sec-jump="${si}">${esc(s.title || `分区 ${si + 1}`)}</button>`).join('')}</div>`
+    : '';
+  const stickyBar = `<div class="editor-sticky"><div class="editor-modebar"><div class="seg" role="tablist" aria-label="编辑模式"><button type="button" role="tab" class="${state.editorMode === 'form' ? 'on' : ''}" data-act="editor-mode" data-mode="form">表单编辑</button><button type="button" role="tab" class="${state.editorMode === 'md' ? 'on' : ''}" data-act="editor-mode" data-mode="md">Markdown 直编</button></div>${state.editorMode === 'form' && entryIds.length ? `<button class="btn mini ghost" type="button" style="margin-left:auto" data-act="toggle-all-entries" title="一键展开或收起全部经历卡片">${anyClosed ? '全部展开' : '全部收起'}</button>` : `<span class="muted grow">${state.editorMode === 'md' ? '支持批量改写与调序；同步时保留面试备注、图标与隐藏项' : '点右侧预览任意一行可跳到对应格子'}</span>`}</div>${navBar}</div>`;
+  if (state.editorMode === 'md') {
+    const md = state.mdDraft != null ? state.mdDraft : resumeMarkdown(r);
+    const scroll = editorEl.scrollTop;
+    editorEl.innerHTML = `${stickyBar}<div class="md-editor-box"><div class="md-wrap"><div class="md-gutter" id="mdGutter" aria-hidden="true"></div><textarea id="mdEditorText" spellcheck="false">${esc(md)}</textarea></div><div class="row"><button class="btn primary" type="button" data-act="md-apply">同步到简历（保留备注与隐藏项）</button><button class="btn" type="button" data-act="md-reset">恢复为当前内容</button><span class="muted grow" id="mdEditorHint">改完点「同步到简历」生效（可 Ctrl+Z 撤销）；直接切回表单也会提示同步。</span></div></div>`;
+    editorEl.scrollTop = scroll;
+    state.mdDraft = md;
+    const mdTa = $('mdEditorText');
+    if (mdTa) {
+      updateMdGutter();
+      mdTa.addEventListener('scroll', () => { if ($('mdGutter')) $('mdGutter').scrollTop = mdTa.scrollTop; }, { passive: true });
+    }
+    return;
+  }
+  state.mdDraft = null;
   const p = r.profile;
   const photo = photoSrc(p.photo, ASSETS);
-  let html = `<div class="card">
+  let html = `${stickyBar}<div class="card" data-sec-card="profile">
     <div class="card-head"><span class="card-title">基本信息</span></div>
     <div class="row" style="margin-top:8px" data-anchor="profile.photo">
       ${photo ? `<img class="photo-thumb" src="${photo}" alt="证件照">` : '<div class="photo-thumb photo-none">无照片</div>'}
@@ -180,7 +225,7 @@ function renderEditor() {
     <p class="hint" style="margin:6px 0 0">空着的行不会出现在简历上；${photo && r.layout.photoWrap !== false ? '页头比照片矮时，下面的内容会自动排到照片旁边，不留空白。' : '下面的内容会跟着往上补。'}</p>
   </div>`;
   r.sections.forEach((s, si) => {
-    html += `<div class="card">
+    html += `<div class="card" data-sec-card="${si}">
       <div class="card-head">
         <input class="section-title-input" data-path="sections.${si}.title" value="${attr(s.title)}" title="点击修改分区标题">
         <button class="btn mini" data-act="move" data-path="sections" data-index="${si}" data-delta="-1" ${si === 0 ? 'disabled' : ''}>上移</button>
@@ -195,7 +240,7 @@ function renderEditor() {
     html += '</div>';
   });
   html += `<div class="row"><button class="btn" data-act="add-section" data-kind="entries" style="flex:1">＋ 经历类分区（校园经历、竞赛…）</button><button class="btn" data-act="add-section" data-kind="lines" style="flex:1">＋ 列表类分区（荣誉、证书…）</button></div>
-    <p class="hint">要点里用 <code>**文字**</code> 加粗，<code>\`文字\`</code> 显示代码样式。点中间预览的任意一行，会跳到这里对应的输入框。</p>`;
+    <p class="hint">要点里可用下方微栏或 <code>**文字**</code> 加粗、<code>\`文字\`</code> 显示代码样式。点中间预览的任意一行，会跳到这里对应的输入框。</p>`;
   const scroll = editorEl.scrollTop;
   editorEl.innerHTML = html;
   editorEl.scrollTop = scroll;
@@ -211,10 +256,31 @@ function autoGrow(t) {
 
 function syncToolbar() {
   const l = R().layout;
+  const tplKey = TEMPLATES[l.template] ? l.template : 'asu';
+  const ac = resolveAccent(l);
+  $('tplSkin').value = tplKey;
+  if ($('tplOpenLabel')) $('tplOpenLabel').textContent = TEMPLATES[tplKey].label;
+  $('fontFace').value = FONTS[l.font] ? l.font : 'default';
+  $('headerAlign').value = HEADER_ALIGNS[l.headerAlign] ? l.headerAlign : 'left';
+  if ($('alignToggleBtn')) $('alignToggleBtn').classList.toggle('on', l.headerAlign === 'center');
+  if ($('justifyToggleBtn')) $('justifyToggleBtn').classList.toggle('on', !!l.justify);
   $('fontSize').value = String(l.fontSize);
   $('density').value = l.density;
   $('accent').value = l.accent;
+  if ($('colorDot')) $('colorDot').style.background = ac.main;
+  if ($('colorLabel')) $('colorLabel').textContent = ac.label;
+  if ($('lhRange')) {
+    const defLh = (DENSITIES[l.density] || DENSITIES.standard).lh;
+    if (document.activeElement !== $('lhRange')) $('lhRange').value = String(l.lineHeight || defLh);
+    if ($('lhVal')) $('lhVal').textContent = l.lineHeight ? Number(l.lineHeight).toFixed(2) : '自动';
+    if ($('lhReset')) $('lhReset').disabled = !l.lineHeight;
+  }
   $('photoWrapMenu').checked = l.photoWrap !== false;
+  if ($('customCssBtn')) $('customCssBtn').textContent = l.customCss ? '高级：自定义 CSS（已启用）…' : '高级：自定义 CSS…';
+  if ($('annToggleBtn')) $('annToggleBtn').classList.toggle('on', !!state.annotate);
+  if ($('skimTopBtn')) $('skimTopBtn').classList.toggle('on', !!state.skim);
+  if ($('colorPopover') && $('colorPopover').classList.contains('open')) renderColorPopover();
+  if ($('tplDlg') && $('tplDlg').open) renderTplGallery();
   syncMargins();
   // 在右边拖了照片：左边的滑块和读数跟上
   const b = photoBox(l);
@@ -370,7 +436,12 @@ function persist() {
   if (state.readonly) { state.readonlyDirty = readonlyChanged(); setSaveState(); showConflict(); return; }
   try {
     absorbStories(state.library); // 导入的、恢复的简历里如果带着故事，先收进共用故事库
-    state.savedSig = libSig(saveLibrary(STORE, state.library));
+    const packed = packLibrary(state.library);
+    if (packed !== state.lastSavedPack) {
+      STORE.setItem(LIB_KEY, packed);
+      state.lastSavedPack = packed;
+    }
+    state.savedSig = libSig(packed);
     if (state.wsHandle && state.savedSig !== state.wsSig) { state.wsDirty = true; syncWorkspaceQuietly(); }
     state.saveFailed = false;
     state.unsaved = false;
@@ -378,6 +449,7 @@ function persist() {
     setSaveState();
     syncFileQuietly();
     updateStoreHint();
+    renderBackupBar();
     maybeAutoHistory();
   } catch (e) {
     // 存不进去时：右上角如实写“未保存”，关窗口前会拦一下；保存到过文件的，当前这份照常写进文件
@@ -459,6 +531,18 @@ function mountPreview() {
     doc.addEventListener('click', (ev) => {
       // 刚拖完（照片、或拖动排序）松手时浏览器还会补一个 click：那不是“点了这一行”，别跳到左边
       if (state.previewDragged) { state.previewDragged = false; ev.preventDefault(); return; }
+      const pin = ev.target.closest('.pf-ann-pin[data-ann-loc]');
+      if (pin) {
+        ev.preventDefault();
+        const loc = pin.dataset.annLoc;
+        showHelper();
+        setTab('lint');
+        renderAssistant();
+        locate(loc);
+        const row = $('pane-lint').querySelector(`.issue[data-loc="${loc}"]`);
+        if (row) { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); }
+        return;
+      }
       const el = ev.target.closest('[data-loc]');
       if (!el) return;
       ev.preventDefault();
@@ -501,6 +585,8 @@ function bindPhotoDrag(doc) {
     const box = photoBox(l);
     const start = { x: ev.clientX, y: ev.clientY, w: box.w, top: box.y };
     let moved = false;
+    let rafId = 0;
+    let pendingPt = null;
     try { slot.setPointerCapture(ev.pointerId); } catch (e) { /* 拿不到捕获也能拖，只是鼠标出了预览就停 */ }
     const tip = () => {
       let t = slot.querySelector('.photo-tip');
@@ -508,9 +594,9 @@ function bindPhotoDrag(doc) {
       const b = photoBox(l);
       t.textContent = resize ? `${b.w} × ${b.h} mm` : `往下 ${b.y} mm`;
     };
-    const onMove = (e) => {
-      const dx = e.clientX - start.x;
-      const dy = e.clientY - start.y;
+    const applyPt = (pt) => {
+      const dx = pt.x - start.x;
+      const dy = pt.y - start.y;
       if (!moved && Math.hypot(dx, dy) < 3) return;
       if (!moved) { moved = true; slot.classList.add('dragging'); }
       if (resize) {
@@ -524,7 +610,13 @@ function bindPhotoDrag(doc) {
       doc.getElementById('extra').textContent = extraCss(l);
       tip();
     };
+    const onMove = (e) => {
+      pendingPt = { x: e.clientX, y: e.clientY };
+      if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; if (pendingPt) { const pt = pendingPt; pendingPt = null; applyPt(pt); } });
+    };
     const onUp = () => {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      if (pendingPt) { applyPt(pendingPt); pendingPt = null; }
       slot.removeEventListener('pointermove', onMove);
       slot.removeEventListener('pointerup', onUp);
       slot.removeEventListener('pointercancel', onUp);
@@ -586,6 +678,8 @@ function bindReorderDrag(doc) {
     let line = null;
     let lastSlot = null;
     let timer = 0;
+    let rafId = 0;
+    let pendingY = null;
     // 同组的各项：竖直范围（经历 = 本段标题栏顶到下一段标题栏顶）
     const items = () => {
       const els = [...doc.querySelectorAll(kind.sib(list))].filter((x) => kind.re.exec(x.dataset.loc)[1] === list);
@@ -612,6 +706,8 @@ function bindReorderDrag(doc) {
     // 收尾：撤掉监听和拖动的样子。apply=false 就是作废（不排序）
     const finish = (apply) => {
       clearTimeout(timer);
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      if (apply && on && pendingY !== null) { updateDrop(pendingY); pendingY = null; }
       doc.removeEventListener('pointermove', onMove);
       doc.removeEventListener('pointerup', onUp);
       doc.removeEventListener('pointercancel', onCancel);
@@ -637,6 +733,21 @@ function bindReorderDrag(doc) {
       changed(true);
       toast(`已把${kind.what}移到第 ${moved + 1} 个（可撤销）`, { label: '撤销', run: () => commands.undo() });
     };
+    const updateDrop = (y) => {
+      const its = items();
+      if (!its.length) return;
+      const before = its.find((it) => y < (it.top + it.bottom) / 2);
+      lastSlot = { slot: before ? before.idx : null, last: its[its.length - 1].idx };
+      // 放回原处时不画蓝线：一眼看出“松手不会动”
+      const moves = reorderTo(getPath(R(), list).length, i, lastSlot.slot, lastSlot.last);
+      const at = before ? before.top : its[its.length - 1].bottom;
+      Object.assign(line.style, { display: moves ? '' : 'none', top: `${at + doc.defaultView.scrollY - 2}px`, left: `${Math.min(...its.map((x) => x.left))}px`, width: `${Math.max(...its.map((x) => x.right)) - Math.min(...its.map((x) => x.left))}px` });
+      // 拖到预览区上下边缘时自动滚动（每帧最多步进一次，不受高回报率鼠标放大）
+      const wrap = $('previewCanvas');
+      const pageY = iframe.getBoundingClientRect().top + y * zoom;
+      const wr = wrap.getBoundingClientRect();
+      if (pageY < wr.top + 40) wrap.scrollTop -= 14; else if (pageY > wr.bottom - 40) wrap.scrollTop += 14;
+    };
     function onMove(e) {
       if (e.pointerId !== id) return; // 只认开始拖的那根手指 / 那个鼠标
       if (!on) {
@@ -645,19 +756,8 @@ function bindReorderDrag(doc) {
         begin();
       }
       e.preventDefault();
-      const its = items();
-      const y = e.clientY;
-      const before = its.find((it) => y < (it.top + it.bottom) / 2);
-      lastSlot = { slot: before ? before.idx : null, last: its[its.length - 1].idx };
-      // 放回原处时不画蓝线：一眼看出“松手不会动”
-      const moves = reorderTo(getPath(R(), list).length, i, lastSlot.slot, lastSlot.last);
-      const at = before ? before.top : its[its.length - 1].bottom;
-      Object.assign(line.style, { display: moves ? '' : 'none', top: `${at + doc.defaultView.scrollY - 2}px`, left: `${Math.min(...its.map((x) => x.left))}px`, width: `${Math.max(...its.map((x) => x.right)) - Math.min(...its.map((x) => x.left))}px` });
-      // 拖到预览区上下边缘时自动滚动
-      const wrap = $('previewWrap');
-      const pageY = iframe.getBoundingClientRect().top + y * zoom;
-      const wr = wrap.getBoundingClientRect();
-      if (pageY < wr.top + 40) wrap.scrollTop -= 14; else if (pageY > wr.bottom - 40) wrap.scrollTop += 14;
+      pendingY = e.clientY;
+      if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; if (on && pendingY !== null) { const y = pendingY; pendingY = null; updateDrop(y); } });
     }
     function onUp(e) { if (e.pointerId === id) finish(true); }
     function onCancel(e) { if (e.pointerId === id) finish(false); } // 浏览器接管了（滚动、系统手势）：作废
@@ -681,7 +781,7 @@ function setPreviewHeight() {
 
 /** 浏览器不让嵌这个预览（沙箱、策略拦截）时，至少告诉用户怎么办，别只剩一条白边。 */
 function previewBroken() {
-  const wrap = $('previewWrap');
+  const wrap = $('previewCanvas');
   if (wrap.querySelector('.preview-broken')) return;
   const box = document.createElement('div');
   box.className = 'preview-broken';
@@ -693,8 +793,11 @@ function previewBroken() {
 // 预览区宽度由布局决定，但第一次测量时它可能是 0（隐藏或还没排版）：
 // 用 ResizeObserver 兜住，宽度一变就重新算缩放，不依赖某一次调用时机。
 if (window.ResizeObserver) {
-  const ro = new ResizeObserver(() => fitZoom());
-  ro.observe($('previewWrap'));
+  let roRaf = 0;
+  const ro = new ResizeObserver(() => {
+    if (!roRaf) roRaf = requestAnimationFrame(() => { roRaf = 0; fitZoom(); });
+  });
+  ro.observe($('previewCanvas'));
 }
 
 // 重绘一次约 10ms：防抖 50ms，敲一个字右边几乎立刻跟上；连续快打时也不会每个键都重排
@@ -804,15 +907,30 @@ function sheetGeom(ratio) {
   const sheet = doc.querySelector('.sheet');
   if (!sheet) return null;
   const st = doc.defaultView.getComputedStyle(sheet);
-  const top = sheet.getBoundingClientRect().top + parseFloat(st.paddingTop);
+  const sheetRect = sheet.getBoundingClientRect();
+  const top = sheetRect.top + parseFloat(st.paddingTop);
   const printable = sheetPrintablePx(sheet, st);
   const cut = top + printable / 3;
   const heads = [...sheet.querySelectorAll('li, .skills-line, .project-title, .company, .edu-line')];
   const inFirst = heads.filter((el) => el.getBoundingClientRect().bottom <= cut);
   const figLi = inFirst.filter((el) => el.tagName === 'LI' && /\d/.test(el.textContent));
+  // 渲染级越界检测与破损图片检查
+  const overflows = [];
+  sheet.querySelectorAll('[data-loc]').forEach((el) => {
+    if (el.classList.contains('profile-photo-slot')) return;
+    const r = el.getBoundingClientRect();
+    const over = Math.max(el.scrollWidth - el.clientWidth, r.right - sheetRect.right, sheetRect.left - r.left);
+    if (over > 3) overflows.push({ loc: el.dataset.loc, overPx: Math.round(over) });
+  });
+  const brokenImgs = [];
+  sheet.querySelectorAll('img').forEach((img) => {
+    if (img.complete && img.naturalWidth === 0) brokenImgs.push(img.alt || '自定义图片');
+  });
   return {
     ratio,
     widows: widowLines(doc),
+    overflows,
+    brokenImgs,
     pages: Math.max(1, Math.ceil(ratio - 1e-6)),
     firstThirdMm: Math.round(printable / PX_PER_MM / 3),
     firstItems: inFirst.length,
@@ -892,12 +1010,16 @@ function measureRaw() {
 
 let zoom = 1;
 function fitZoom() {
-  const wrap = $('previewWrap');
+  const wrap = $('previewCanvas');
   if (!wrap || !wrap.clientWidth) return;
   const cs = getComputedStyle(wrap);
   const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-  // 上限 1.1：放大太多会让 iframe 里的文字发虚
-  zoom = Math.min(1.1, Math.max(0.3, (wrap.clientWidth - pad) / 830));
+  // 上限 1.1（自动适应时）：放大太多会让 iframe 里的文字发虚；用户手动缩放允许 0.5–1.8
+  const autoZ = Math.min(1.1, Math.max(0.3, (wrap.clientWidth - pad) / 830));
+  zoom = state.manualZoom ? Math.min(1.8, Math.max(0.5, state.manualZoom)) : autoZ;
+  const pct = Math.round(zoom * 100);
+  if ($('zoomRange') && document.activeElement !== $('zoomRange')) $('zoomRange').value = String(Math.min(180, Math.max(50, pct)));
+  if ($('zoomFitBtn')) $('zoomFitBtn').textContent = state.manualZoom ? `${pct}%` : `自动 ${pct}%`;
   // 缩放加在 iframe 自己身上：外层盒子只负责“占位”，否则盒宽与缩放叠乘，右边会多出一截空白
   const box = $('previewScale');
   iframe.style.transform = `scale(${zoom})`;
@@ -912,6 +1034,23 @@ function fitZoom() {
   const wrapRect = wrap.getBoundingClientRect();
   if (wrap.scrollTop > 0 && boxRect.bottom < wrapRect.top + 24) wrap.scrollTop = 0;
 }
+function setManualZoom(val) {
+  state.manualZoom = val == null ? null : Math.min(1.8, Math.max(0.5, Math.round(val * 20) / 20));
+  fitZoom();
+}
+$('zoomBar').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-zoom]');
+  if (!b) return;
+  if (b.dataset.zoom === 'fit') setManualZoom(null);
+  else if (b.dataset.zoom === 'in') setManualZoom((state.manualZoom || zoom) + 0.1);
+  else if (b.dataset.zoom === 'out') setManualZoom((state.manualZoom || zoom) - 0.1);
+});
+$('zoomRange').addEventListener('input', (ev) => setManualZoom(Number(ev.target.value) / 100));
+$('previewCanvas').addEventListener('wheel', (ev) => {
+  if (!(ev.ctrlKey || ev.metaKey)) return;
+  ev.preventDefault();
+  setManualZoom((state.manualZoom || zoom) + (ev.deltaY < 0 ? 0.1 : -0.1));
+}, { passive: false });
 
 // 放不下三栏时（含 WorkBuddy / IDE 侧边预览）改成单栏，用顶栏切换
 const isNarrow = () => window.matchMedia('(max-width: 860px)').matches;
@@ -1034,7 +1173,7 @@ function highlightPreview(loc, scroll) {
   if (near) el.classList.add('pf-near');
   if (scroll && !isNarrowHidden()) {
     // 只在看不见时才滚：已经在视野里就别动，免得打字时右边一跳一跳
-    const wrap = $('previewWrap');
+    const wrap = $('previewCanvas');
     const pos = previewPos(el);
     // 直接跳过去，不用平滑滚动：Chromium 同一时间只跑一个程序发起的平滑滚动，
     // 点右边一行时左边正在平滑滚到输入框，这里再平滑一次会把左边那次打断（停在半路、输入框看不见）
@@ -1049,7 +1188,7 @@ const previewEl = (loc) => (state.previewReady && loc ? iframe.contentDocument.q
 
 /** 预览里某个元素在预览区滚动坐标里的上下沿（已按缩放换算）。 */
 function previewPos(el) {
-  const wrap = $('previewWrap');
+  const wrap = $('previewCanvas');
   const wr = wrap.getBoundingClientRect();
   const fr = iframe.getBoundingClientRect();
   const tr = el.getBoundingClientRect();
@@ -1064,7 +1203,7 @@ const syncLocked = (side) => syncLock.side === side && Date.now() < syncLock.unt
 const syncOn = () => state.prefs.syncScroll !== false && !isNarrow();
 
 function scrollPreviewTo(top, smooth) {
-  const wrap = $('previewWrap');
+  const wrap = $('previewCanvas');
   const t = Math.max(0, Math.min(top, wrap.scrollHeight - wrap.clientHeight));
   if (Math.abs(wrap.scrollTop - t) < 2) return;
   lockSync('preview', smooth ? 700 : 160);
@@ -1080,7 +1219,7 @@ const EDITOR_ANCHORS = 'input[data-path], textarea[data-path], [data-anchor]';
  * （顶对顶、底对底）。中间按比例插值，滚动连续、不会来回倒退。两边都滚不动时返回 null。
  */
 function syncPairs() {
-  const wrap = $('previewWrap');
+  const wrap = $('previewCanvas');
   const eMax = Math.max(0, editorEl.scrollHeight - editorEl.clientHeight);
   const pMax = Math.max(0, wrap.scrollHeight - wrap.clientHeight);
   if (!eMax || !pMax) return null;
@@ -1139,7 +1278,7 @@ function syncFromPreview() {
   if (!syncOn() || !state.previewReady) return;
   const pairs = syncPairs();
   if (!pairs) return;
-  const target = Math.round(mapSync(pairs, 'p', 'e', $('previewWrap').scrollTop));
+  const target = Math.round(mapSync(pairs, 'p', 'e', $('previewCanvas').scrollTop));
   if (Math.abs(editorEl.scrollTop - target) < 2) return;
   lockSync('editor', 160);
   editorEl.scrollTop = target;
@@ -1215,7 +1354,7 @@ document.addEventListener('keydown', (ev) => {
   if (side) markUserScroll(side)();
 }, true);
 watchUserScroll(editorEl, 'editor');
-watchUserScroll($('previewWrap'), 'preview');
+watchUserScroll($('previewCanvas'), 'preview');
 // 鼠标移进另一栏：原来那一栏的“人在滚”到此为止（它晚到的对齐不能再去挪鼠标底下这一栏）
 function stopSide(side) { userScrollAt[side] = 0; scrollSeenAt[side] = 0; clearTimeout(settleTimers[side]); }
 editorEl.addEventListener('pointerenter', () => stopSide('preview'));
@@ -1243,7 +1382,7 @@ function onScrollOf(side, sync) {
   };
 }
 editorEl.addEventListener('scroll', onScrollOf('editor', syncFromEditor), { passive: true });
-$('previewWrap').addEventListener('scroll', onScrollOf('preview', syncFromPreview), { passive: true });
+$('previewCanvas').addEventListener('scroll', onScrollOf('preview', syncFromPreview), { passive: true });
 
 // 鼠标停在左边哪里，右边对应那块描个蓝框：字段 → 那一行；经历标题 / 经历空白处 → 整段经历；分区标题 → 整个分区
 let hoverSel = '';
@@ -1296,6 +1435,7 @@ function locate(path) {
   const r = R();
   const m = path.match(/^sections\.(\d+)\.entries\.(\d+)/);
   let rerender = false;
+  if (state.editorMode === 'md') { state.editorMode = 'form'; state.mdDraft = null; rerender = true; }
   if (m) {
     const e = r.sections[+m[1]] && r.sections[+m[1]].entries[+m[2]];
     if (e && !state.openEntries.has(e.id)) { state.openEntries.add(e.id); rerender = true; }
@@ -1340,7 +1480,10 @@ function onFieldInput(ev) {
   if (el.tagName === 'TEXTAREA') autoGrow(el);
   changed(false);
 }
-editorEl.addEventListener('input', onFieldInput);
+editorEl.addEventListener('input', (ev) => {
+  if (ev.target && ev.target.id === 'mdEditorText') { state.mdDraft = ev.target.value; updateMdGutter(); return; }
+  onFieldInput(ev);
+});
 // 照片大小 / 位置的滑块：拖的时候右边跟着变（不重画左边，免得滑块被重建、拖不下去）
 editorEl.addEventListener('input', (ev) => {
   const k = ev.target.dataset && ev.target.dataset.layout;
@@ -1432,12 +1575,100 @@ editorEl.addEventListener('focusout', (ev) => {
   }
 });
 
+function applyInlineFormat(btn) {
+  if (refuseReadonly()) return;
+  const target = btn.dataset.target;
+  const ta = editorEl.querySelector(`textarea[data-path="${target}"]`);
+  if (!ta) return;
+  const fmt = btn.dataset.fmt;
+  const val = ta.value;
+  const s = ta.selectionStart != null ? ta.selectionStart : val.length;
+  const e = ta.selectionEnd != null ? ta.selectionEnd : val.length;
+  const sel = val.slice(s, e);
+  let next = val;
+  let ns = s;
+  let ne = e;
+  if (fmt === 'bold' || fmt === 'code') {
+    const m = fmt === 'bold' ? '**' : '`';
+    const ml = m.length;
+    if (sel) {
+      if (sel.startsWith(m) && sel.endsWith(m) && sel.length >= ml * 2) {
+        const inner = sel.slice(ml, -ml);
+        next = val.slice(0, s) + inner + val.slice(e);
+        ns = s; ne = s + inner.length;
+      } else {
+        next = `${val.slice(0, s)}${m}${sel}${m}${val.slice(e)}`;
+        ns = s + ml; ne = e + ml;
+      }
+    } else {
+      const ph = fmt === 'bold' ? '关键成果' : '代码';
+      next = `${val.slice(0, s)}${m}${ph}${m}${val.slice(e)}`;
+      ns = s + ml; ne = s + ml + ph.length;
+    }
+  } else if (fmt === 'arrow' || fmt === 'dot') {
+    const ins = fmt === 'arrow' ? ' → ' : ' · ';
+    next = val.slice(0, s) + ins + val.slice(e);
+    ns = s + ins.length; ne = ns;
+  }
+  ta.value = next;
+  ta.focus();
+  try { ta.setSelectionRange(ns, ne); } catch (err) { /* ignore */ }
+  setPath(R(), target, next);
+  state.focusLoc = previewLocFor(target);
+  state.editLoc = state.focusLoc;
+  autoGrow(ta);
+  changed(false);
+}
+
+editorEl.addEventListener('mousedown', (ev) => {
+  if (ev.target.closest && ev.target.closest('.fmt-bar button')) ev.preventDefault();
+});
+
 editorEl.addEventListener('click', async (ev) => {
+  const fmtBtn = ev.target.closest('[data-fmt]');
+  if (fmtBtn) { ev.stopPropagation(); applyInlineFormat(fmtBtn); return; }
+  const jumpBtn = ev.target.closest('[data-sec-jump]');
+  if (jumpBtn) {
+    const card = editorEl.querySelector(`[data-sec-card="${jumpBtn.dataset.secJump}"]`);
+    if (card) {
+      endUserScroll();
+      const sticky = editorEl.querySelector('.editor-sticky');
+      const offset = sticky ? sticky.offsetHeight + 8 : 8;
+      const top = card.getBoundingClientRect().top - editorEl.getBoundingClientRect().top + editorEl.scrollTop - offset;
+      editorEl.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      const idx = jumpBtn.dataset.secJump;
+      highlightPreview(idx === 'profile' ? 'profile.name' : `sections.${idx}.title`, true);
+    }
+    return;
+  }
   const btn = ev.target.closest('[data-act]');
   if (!btn || btn.disabled) return;
   const act = btn.dataset.act;
   const path = btn.dataset.path;
   const r = R();
+  if (act === 'toggle-all-entries') {
+    const ids = [];
+    r.sections.forEach((s) => { if (s.kind === 'entries') s.entries.forEach((e) => ids.push(e.id)); });
+    const anyClosed = ids.some((id) => !state.openEntries.has(id));
+    if (anyClosed) ids.forEach((id) => state.openEntries.add(id));
+    else ids.forEach((id) => state.openEntries.delete(id));
+    renderEditor();
+    return;
+  }
+  if (act === 'editor-mode') {
+    const nextMode = btn.dataset.mode;
+    if (nextMode === state.editorMode) return;
+    if (state.editorMode === 'md' && state.mdDraft != null && state.mdDraft.trim() !== resumeMarkdown(r).trim()) {
+      const ok = await askConfirm('Markdown 内容有未同步的改动，切回表单前先同步到简历吗？（选取消将直接切回表单并放弃草稿）', '同步并切回');
+      if (ok && !applyMarkdownEditor()) return;
+    }
+    state.editorMode = nextMode;
+    state.mdDraft = nextMode === 'md' ? resumeMarkdown(r) : null;
+    renderEditor();
+    return;
+  }
+  if (act === 'md-apply') { applyMarkdownEditor(); return; }
+  if (act === 'md-reset') { state.mdDraft = resumeMarkdown(r); renderEditor(); toast('已恢复为当前简历内容'); return; }
   if (act === 'toggle-open') {
     const id = btn.dataset.id;
     if (state.openEntries.has(id)) state.openEntries.delete(id); else state.openEntries.add(id);
@@ -1562,12 +1793,272 @@ $('logoInput').addEventListener('change', async (ev) => {
   } catch (err) { toast(err.message); }
 });
 
-/* =================== 版式 =================== */
+function applyMarkdownEditor() {
+  if (refuseReadonly()) return false;
+  const text = ($('mdEditorText') && $('mdEditorText').value) || state.mdDraft || '';
+  const res = mergeFromMarkdown(R(), text);
+  if (res.reason) {
+    if ($('mdEditorHint')) $('mdEditorHint').textContent = `解析失败：${res.reason}`;
+    toast(`同步失败：${res.reason}`);
+    return false;
+  }
+  flushHistory();
+  activeDoc().resume = res.resume;
+  state.mdDraft = resumeMarkdown(res.resume);
+  changed(true);
+  toast(`已同步 Markdown（${res.stats.sections} 个分区 · ${res.stats.entries} 段经历${res.preservedMemos ? ` · 已保留 ${res.preservedMemos} 处面试备注` : ''}，可撤销）`);
+  return true;
+}
+
+/* =================== 版式、深色主题、模板画廊、取色板、分栏拖拽与自定义 CSS =================== */
+const THEME_ICON_SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+const THEME_ICON_MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+
+function applyTheme(dark, animate) {
+  const apply = () => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const btn = $('themeBtn');
+    if (btn) {
+      btn.innerHTML = dark ? THEME_ICON_SUN : THEME_ICON_MOON;
+      btn.title = dark ? '切换到浅色界面（简历纸面保持纯白）' : '切换到深色界面（简历纸面保持纯白）';
+      btn.setAttribute('aria-label', dark ? '切换到浅色模式' : '切换到深色模式');
+    }
+  };
+  const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (animate && document.startViewTransition && !reduced && !document.hidden) {
+    try { document.startViewTransition(apply); return; } catch (e) { /* 降级直接切换 */ }
+  }
+  apply();
+}
+
+function renderTplGallery() {
+  const grid = $('tplGrid');
+  if (!grid || !state.library) return;
+  const l = R().layout;
+  const cur = TEMPLATES[l.template] ? l.template : 'asu';
+  const ac = resolveAccent(l);
+  grid.innerHTML = Object.entries(TEMPLATES).map(([k, v]) => {
+    const active = k === cur;
+    return `<button type="button" class="tpl-card${active ? ' active' : ''}" data-tpl="${k}">
+      <div class="mini-sheet m-${k}" style="--t-accent:${ac.main};--t-soft:${ac.soft}">
+        <div class="ms-h"><span class="ms-name"></span><span class="ms-meta"></span></div>
+        <div class="ms-sec"></div><div class="ms-band"></div><div class="ms-ln"></div><div class="ms-ln s"></div>
+        <div class="ms-sec"></div><div class="ms-band"></div><div class="ms-ln"></div><div class="ms-ln s"></div>
+      </div>
+      <div class="tpl-head"><span>${esc(v.label)}</span>${active ? '<span class="tpl-check" aria-label="当前使用">✓</span>' : ''}</div>
+      <div class="tpl-desc">${esc(v.hint)}</div>
+    </button>`;
+  }).join('');
+}
+$('tplGrid').addEventListener('click', (ev) => {
+  const card = ev.target.closest('[data-tpl]');
+  if (!card || refuseReadonly()) return;
+  const k = card.dataset.tpl;
+  if (k === 'asu') delete R().layout.template; else R().layout.template = k;
+  changed(false);
+  renderTplGallery();
+  toast(`已切换为「${TEMPLATES[k].label}」（所有经历、备注与页边距均保持不变）`);
+});
+
+function renderColorPopover() {
+  const box = $('colorSwatches');
+  if (!box || !state.library) return;
+  const l = R().layout;
+  const ac = resolveAccent(l);
+  const customHex = HEX_COLOR_RE.test(str(l.accentHex).trim());
+  box.innerHTML = Object.entries(ACCENTS).map(([k, v]) => `<button type="button" class="swatch-btn${!customHex && l.accent === k ? ' on' : ''}" data-accent-key="${k}" title="${esc(v.label)}"><i style="background:${v.main}"></i><span>${esc(v.label)}</span></button>`).join('');
+  if ($('accentHexPicker') && document.activeElement !== $('accentHexPicker')) $('accentHexPicker').value = ac.main;
+  if ($('accentHexInput') && document.activeElement !== $('accentHexInput')) $('accentHexInput').value = ac.main;
+}
+function closeColorPopover() {
+  const pop = $('colorPopover');
+  if (pop) pop.classList.remove('open');
+}
+function toggleColorPopover() {
+  const pop = $('colorPopover');
+  const btn = $('colorTriggerBtn');
+  if (!pop || !btn) return;
+  if (pop.classList.contains('open')) { closeColorPopover(); return; }
+  renderColorPopover();
+  pop.classList.add('open');
+  const br = btn.getBoundingClientRect();
+  const pw = pop.offsetWidth || 252;
+  const ph = pop.offsetHeight || 220;
+  const left = Math.max(8, Math.min(br.left, window.innerWidth - pw - 8));
+  const top = br.bottom + 6 + ph <= window.innerHeight ? br.bottom + 6 : Math.max(8, br.top - ph - 6);
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+}
+$('colorTriggerBtn').addEventListener('click', (ev) => { ev.stopPropagation(); toggleColorPopover(); });
+$('colorCloseBtn').addEventListener('click', () => closeColorPopover());
+$('colorSwatches').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-accent-key]');
+  if (!b || refuseReadonly()) return;
+  R().layout.accent = b.dataset.accentKey;
+  delete R().layout.accentHex;
+  changed(false);
+  renderColorPopover();
+});
+$('accentHexPicker').addEventListener('input', (ev) => {
+  if (refuseReadonly()) return;
+  const hex = ev.target.value.toLowerCase();
+  $('accentHexInput').value = hex;
+  if (HEX_COLOR_RE.test(hex)) { R().layout.accentHex = hex; changed(false); }
+});
+function applyCustomHex() {
+  if (refuseReadonly()) return;
+  let v = str($('accentHexInput').value).trim().toLowerCase();
+  if (/^[0-9a-f]{6}$/.test(v)) v = `#${v}`;
+  if (!HEX_COLOR_RE.test(v)) { toast('请输入 6 位十六进制颜色，例如 #1f5c4e'); $('accentHexInput').focus(); return; }
+  R().layout.accentHex = v;
+  $('accentHexPicker').value = v;
+  $('accentHexInput').value = v;
+  changed(false);
+  renderColorPopover();
+  toast(`已应用自定义主题色 ${v}`);
+}
+$('accentHexApply').addEventListener('click', applyCustomHex);
+$('accentHexInput').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !composing(ev)) { ev.preventDefault(); applyCustomHex(); } });
+
+function applySavedPaneWidths() {
+  if (layoutMode() !== 'wide') { editorEl.style.width = ''; $('panel').style.width = ''; return; }
+  if (state.prefs.editorW) editorEl.style.width = `${Math.max(300, Math.min(680, Number(state.prefs.editorW)))}px`;
+  if (state.prefs.panelW && !$('panel').classList.contains('collapsed')) $('panel').style.width = `${Math.max(290, Math.min(560, Number(state.prefs.panelW)))}px`;
+}
+function initPaneResizers() {
+  const bind = (id, side) => {
+    const bar = $(id);
+    if (!bar) return;
+    bar.addEventListener('dblclick', () => {
+      if (side === 'left') { editorEl.style.width = ''; delete state.prefs.editorW; }
+      else { $('panel').style.width = ''; delete state.prefs.panelW; }
+      savePrefs();
+      fitZoom();
+      toast('已恢复默认栏宽');
+    });
+    bar.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0 || isNarrow()) return;
+      if (side === 'right' && (layoutMode() !== 'wide' || $('panel').classList.contains('collapsed'))) return;
+      ev.preventDefault();
+      bar.classList.add('active');
+      document.body.style.cursor = 'col-resize';
+      iframe.style.pointerEvents = 'none';
+      try { bar.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+      const target = side === 'left' ? editorEl : $('panel');
+      const startX = ev.clientX;
+      const startW = target.getBoundingClientRect().width;
+      let rafId = 0;
+      let lastW = startW;
+      const onMove = (e) => {
+        const dx = e.clientX - startX;
+        const raw = side === 'left' ? startW + dx : startW - dx;
+        const maxW = side === 'left' ? Math.min(680, Math.round(window.innerWidth * 0.56)) : Math.min(560, Math.round(window.innerWidth * 0.46));
+        const minW = side === 'left' ? 300 : 290;
+        lastW = Math.round(Math.max(minW, Math.min(maxW, raw)));
+        if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; target.style.width = `${lastW}px`; fitZoom(); });
+      };
+      const onUp = () => {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        bar.removeEventListener('pointermove', onMove);
+        bar.removeEventListener('pointerup', onUp);
+        bar.removeEventListener('pointercancel', onUp);
+        bar.classList.remove('active');
+        document.body.style.cursor = '';
+        iframe.style.pointerEvents = '';
+        target.style.width = `${lastW}px`;
+        if (side === 'left') state.prefs.editorW = lastW; else state.prefs.panelW = lastW;
+        savePrefs();
+        fitZoom();
+      };
+      bar.addEventListener('pointermove', onMove);
+      bar.addEventListener('pointerup', onUp);
+      bar.addEventListener('pointercancel', onUp);
+    });
+  };
+  bind('resizerLeft', 'left');
+  bind('resizerRight', 'right');
+}
+
+function renderBackupBar() {
+  const bar = $('backupBar');
+  if (!bar || !state.library) return;
+  const last = state.prefs.lastBackupAt || 0;
+  const snooze = state.prefs.backupSnoozeUntil || 0;
+  const now = Date.now();
+  const days = last ? Math.floor((now - last) / 86400000) : null;
+  const pristine = isPristine(state.library, SEED);
+  const due = !state.backupDismissed && !state.wsHandle && !pristine && snooze <= now && (days === null ? !!state.prefs.firstEditAt && (now - state.prefs.firstEditAt) >= 3 * 86400000 : days >= 14);
+  if (!pristine && !state.prefs.firstEditAt) { state.prefs.firstEditAt = now; savePrefs(); }
+  bar.classList.toggle('show', due);
+  if (due) {
+    $('backupBarText').textContent = days === null
+      ? '你已经在工作台里编辑过内容，但还没有下载过全部备份：浏览器清理缓存或换设备后数据会丢失，建议立即备份一份 JSON。'
+      : `距离上次下载全部备份已经过去 ${days} 天：建议定期留一份 JSON 备份，换电脑或清缓存都不怕。`;
+  }
+}
+
 function fillSelects() {
+  $('tplSkin').innerHTML = Object.entries(TEMPLATES).map(([k, v]) => `<option value="${k}" title="${v.hint}">${v.label}</option>`).join('');
+  $('fontFace').innerHTML = Object.entries(FONTS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+  $('headerAlign').innerHTML = Object.entries(HEADER_ALIGNS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   $('density').innerHTML = Object.entries(DENSITIES).map(([k, v]) => `<option value="${k}" title="${v.hint}">${v.label}</option>`).join('');
   $('accent').innerHTML = Object.entries(ACCENTS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+  $('targetStage').innerHTML = Object.entries(STAGES).map(([k, v]) => `<option value="${k}" title="${attr(v.hint)}">${v.label}</option>`).join('');
+  $('targetTone').innerHTML = Object.entries(REVIEW_TONES).map(([k, v]) => `<option value="${k}" title="${attr(v.hint)}">${v.label}</option>`).join('');
   $('channelList').innerHTML = CHANNELS.map((c) => `<option value="${c}"></option>`).join('');
 }
+$('tplSkin').addEventListener('change', (ev) => {
+  if (refuseReadonly()) { syncToolbar(); return; }
+  const v = ev.target.value;
+  if (v === 'asu') delete R().layout.template; else R().layout.template = v;
+  changed(false);
+});
+$('fontFace').addEventListener('change', (ev) => {
+  if (refuseReadonly()) { syncToolbar(); return; }
+  const v = ev.target.value;
+  if (v === 'default') delete R().layout.font; else R().layout.font = v;
+  changed(false);
+});
+$('headerAlign').addEventListener('change', (ev) => {
+  if (refuseReadonly()) { syncToolbar(); return; }
+  const v = ev.target.value;
+  if (v === 'left') delete R().layout.headerAlign; else R().layout.headerAlign = v;
+  changed(false);
+});
+$('targetStage').addEventListener('change', (ev) => {
+  if (refuseReadonly()) { syncToolbar(); return; }
+  const v = ev.target.value;
+  if (!v) delete R().target.stage; else R().target.stage = v;
+  changed(false);
+});
+$('targetTone').addEventListener('change', (ev) => {
+  if (refuseReadonly()) { syncToolbar(); return; }
+  const v = ev.target.value;
+  if (v === 'classic') delete R().target.tone; else R().target.tone = v;
+  changed(false);
+});
+$('cssInput').addEventListener('input', () => {
+  const res = sanitizeCustomCss($('cssInput').value);
+  $('cssError').textContent = res.error;
+});
+$('cssApplyBtn').addEventListener('click', () => {
+  if (refuseReadonly()) return;
+  const raw = $('cssInput').value.trim();
+  const res = sanitizeCustomCss(raw);
+  if (res.error) { $('cssError').textContent = res.error; return; }
+  if (raw) R().layout.customCss = raw; else delete R().layout.customCss;
+  changed(false);
+  $('cssDlg').close();
+  toast(raw ? '已应用自定义 CSS（仅作用于简历纸张，可撤销）' : '已清空自定义 CSS');
+});
+$('cssResetBtn').addEventListener('click', () => {
+  if (refuseReadonly()) return;
+  $('cssInput').value = '';
+  $('cssError').textContent = '';
+  delete R().layout.customCss;
+  changed(false);
+  toast('已恢复默认样式');
+});
 $('fontSize').addEventListener('change', (ev) => { R().layout.fontSize = Number(ev.target.value); changed(false); });
 $('syncScroll').addEventListener('change', (ev) => {
   state.prefs.syncScroll = ev.target.checked;
@@ -1576,7 +2067,18 @@ $('syncScroll').addEventListener('change', (ev) => {
   toast(ev.target.checked ? '已打开左右联动滚动' : '已关闭左右联动滚动：两边各滚各的，点输入框时右边仍会指到对应那一行');
 });
 $('density').addEventListener('change', (ev) => { R().layout.density = ev.target.value; changed(false); });
-$('accent').addEventListener('change', (ev) => { R().layout.accent = ev.target.value; changed(false); });
+$('accent').addEventListener('change', (ev) => { R().layout.accent = ev.target.value; delete R().layout.accentHex; changed(false); });
+$('lhRange').addEventListener('input', (ev) => {
+  if (refuseReadonly()) { syncToolbar(); return; }
+  R().layout.lineHeight = Math.round(Number(ev.target.value) * 100) / 100;
+  changed(false);
+});
+$('lhReset').addEventListener('click', () => {
+  if (refuseReadonly()) return;
+  delete R().layout.lineHeight;
+  changed(false);
+  toast('行距已恢复跟随密度');
+});
 $('photoWrapMenu').addEventListener('change', (ev) => { if (refuseReadonly()) { ev.target.checked = !ev.target.checked; return; } R().layout.photoWrap = ev.target.checked; changed(true); });
 /** 页边距滑块：拖的时候右边纸面跟着变，读数显示毫米；与默认不同时「复原」可点。 */
 function syncMargins() {
@@ -1756,6 +2258,7 @@ function renderAssistantRaw() {
   computeNext();
   updateNextChip();
   const issues = lintResume(R(), { fill: state.fill, mask: state.mask, geom: state.geom });
+  state.lastIssues = issues;
   const serious = issues.filter((i) => i.level !== 'info').length;
   const cnt = $('lintCount');
   cnt.textContent = serious;
@@ -1765,6 +2268,49 @@ function renderAssistantRaw() {
   else if (state.tab === 'prep') renderPrep();
   else if (state.tab === 'apply') renderApply();
   renderApps();
+  renderAnnotations();
+}
+
+/** 预览原稿右侧叠加体检批注编号，点击可双向联动定位（只在屏幕，打印/导出不带）。 */
+function renderAnnotations() {
+  let doc = null;
+  try { doc = iframe.contentDocument; } catch (e) { doc = null; }
+  if (!doc || !doc.body) return;
+  doc.querySelectorAll('.pf-ann-pin').forEach((n) => n.remove());
+  doc.querySelectorAll('.pf-ann-mark').forEach((n) => n.classList.remove('pf-ann-mark', 'lv-error', 'lv-warn', 'lv-info'));
+  if (!state.annotate) return;
+  const sheet = doc.querySelector('.sheet');
+  if (!sheet) return;
+  const sheetRect = sheet.getBoundingClientRect();
+  const rank = { error: 0, warn: 1, info: 2 };
+  const grouped = new Map();
+  (state.lastIssues || []).forEach((it, idx) => {
+    if (!it.loc) return;
+    const pLoc = previewLocFor(it.loc);
+    if (!pLoc) return;
+    const g = grouped.get(pLoc) || { loc: it.loc, pLoc, level: it.level, msgs: [], keys: [], num: idx + 1 };
+    if (rank[it.level] < rank[g.level]) g.level = it.level;
+    g.msgs.push(`${LV[it.level]}：${it.msg}`);
+    g.keys.push(`${it.level}|${it.loc}|${it.msg}`);
+    grouped.set(pLoc, g);
+  });
+  let pinNo = 0;
+  grouped.forEach((g) => {
+    const target = previewTarget(g.pLoc);
+    if (!target || target.near) return;
+    pinNo += 1;
+    const done = g.keys.every((k) => state.checkedIssues.has(k));
+    target.el.classList.add('pf-ann-mark', `lv-${g.level}`);
+    const r = target.el.getBoundingClientRect();
+    const pin = doc.createElement('button');
+    pin.type = 'button';
+    pin.className = `pf-ann-pin lv-${g.level}${done ? ' done' : ''}`;
+    pin.dataset.annLoc = g.loc;
+    pin.textContent = g.msgs.length > 1 ? `${pinNo}·${g.msgs.length}` : String(pinNo);
+    pin.title = `${g.msgs.join('\n')}\n（点一下定位修改）`;
+    pin.style.top = `${Math.max(4, Math.round(r.top - sheetRect.top))}px`;
+    sheet.appendChild(pin);
+  });
 }
 
 const LV = { error: '必改', warn: '建议', info: '提醒' };
@@ -1800,10 +2346,12 @@ function ackMemoAt(textLoc) {
   toast('已确认：投递前不再拦这条；面试准备、速览里仍排在最前。想恢复提醒，删掉备注里的“【已确认】”（Ctrl+Z 也可撤销）');
 }
 
-function issueList(issues) {
+function issueList(issues, withCheck) {
   // 机械性的问题（多余空格、英文句号、中英文空格、箭头）带「改」：一点就改好这一段，可撤销；
   // 和备注对不上的带「看备注」：打开那条的备注，口径和 ⚠ 都在里面
   return issues.map((i) => {
+    const key = `${i.level}|${i.loc}|${i.msg}`;
+    const done = withCheck && state.checkedIssues.has(key);
     const btns = [
       i.sel && `<button class="btn mini fix-btn" type="button" data-memo-edit="${attr(i.loc)}" data-sel="${attr(i.sel)}" title="${attr(`跳到这条，选中「${i.sel}」：直接输入新的写法（可撤销）`)}">改正文</button>`,
       i.memo && `<button class="btn mini fix-btn" type="button" data-memo-open="${attr(i.loc)}">看备注</button>`,
@@ -1812,7 +2360,8 @@ function issueList(issues) {
     ].filter(Boolean);
     // 一个按钮放右边；两个以上另起一行放在文字下面（并排会把文字挤成很窄的一列）
     const acts = btns.length > 1 ? `<span class="issue-acts">${btns.join('')}</span>` : btns.join('');
-    return `<div class="issue${btns.length > 1 ? ' wrap' : ''}" data-loc="${attr(i.loc)}"${i.tail ? ` data-tail="${i.tail}"` : ''}><span class="lv ${i.level}">${LV[i.level]}</span><span class="grow">${esc(i.msg)}</span>${acts}</div>`;
+    const chk = withCheck ? `<input class="issue-chk" type="checkbox" data-issue-chk="${attr(key)}" ${done ? 'checked' : ''} title="标记为本次已核对（仅记录阅读进度，不改变检查结果）">` : '';
+    return `<div class="issue${btns.length > 1 ? ' wrap' : ''}${done ? ' checked-off' : ''}" data-loc="${attr(i.loc)}"${i.tail ? ` data-tail="${i.tail}"` : ''}>${chk}<span class="lv ${i.level}">${LV[i.level]}</span><span class="grow">${esc(i.msg)}</span>${acts}</div>`;
   }).join('');
 }
 
@@ -1862,12 +2411,28 @@ async function runNext(i) {
   }
 }
 
+function healthCardHtml(issues) {
+  const ctx = { fill: state.fill, geom: state.geom, avail: lib().avail };
+  const h = resumeHealth(R(), issues, ctx);
+  const badges = typeof resumeBadges === 'function' ? resumeBadges(R(), issues, h, ctx) : [];
+  const cls = (sc) => (sc == null ? '' : sc >= 80 ? 'ok' : sc >= 60 ? 'warn' : 'bad');
+  const circ = 175.93; // 2 * pi * 28
+  const offset = (circ * (1 - Math.max(0, Math.min(100, h.total)) / 100)).toFixed(2);
+  const statusTitle = h.capped ? `存在 ${h.blockers} 处必改项` : h.total >= 85 ? '可直接投递水准' : h.total >= 70 ? '建议精修后投递' : '建议先逐条修复';
+  const statusSub = h.capped ? '总分封顶 65，先修必改项再投' : `本机五维健康度 · 已达成 ${badges.filter((b) => b.earned).length}/${badges.length} 徽章`;
+  const rows = h.dims.map((d) => `<div class="health-row" title="${attr(d.hint)}"><span>${esc(d.label)}</span><div class="health-bar"><i class="${cls(d.score)}" style="width:${d.score == null ? 0 : d.score}%"></i></div><span class="health-num">${d.score == null ? '—' : d.score}</span></div>`).join('');
+  const badgeHtml = badges.length
+    ? `<div class="badge-strip">${badges.map((b) => `<span class="ach-badge${b.earned ? ' earned' : ''}" title="${attr(b.desc)}"><i>${b.earned ? '✓' : '○'}</i>${esc(b.title)}</span>`).join('')}</div>`
+    : '';
+  return `<div class="health-card"><div class="health-top"><div class="gauge-wrap" title="本地综合健康度：${h.total}/100"><svg viewBox="0 0 66 66"><circle class="gauge-bg" cx="33" cy="33" r="28"/><circle class="gauge-fg ${cls(h.total)}" cx="33" cy="33" r="28" stroke-dasharray="${circ}" stroke-dashoffset="${offset}"/></svg><div class="gauge-num">${h.total}<small>健康度</small></div></div><div class="health-meta"><b>${esc(statusTitle)}</b><span class="muted">${esc(statusSub)}</span><div class="health-acts"><button class="btn mini${state.annotate ? ' on' : ''}" type="button" data-cmd="toggleAnnotate" title="在预览原稿右侧标出批注编号">${state.annotate ? '隐藏批注' : '原稿批注'}</button><button class="btn mini" type="button" data-cmd="reportHtml" title="导出独立离线杂志风 HTML 诊断报告">导出报告</button></div></div></div><div class="health-rows">${rows}</div>${badgeHtml}</div>`;
+}
+
 function renderLint(issues) {
   const n = (lv) => issues.filter((i) => i.level === lv).length;
-  $('pane-lint').innerHTML = `${todayHtml()}<div class="sub-title" style="margin-top:0">简历体检</div><div class="summary"><span><b>${n('error')}</b>必改</span><span><b>${n('warn')}</b>建议</span><span><b>${n('info')}</b>提醒</span></div>
-    ${issues.length ? issueList(issues) : '<p class="hint">没有发现问题。这里只查格式和明显问题，内容是否真实、能否经得起追问，还要靠你自己和「面试准备」。</p>'}
+  $('pane-lint').innerHTML = `${todayHtml()}${healthCardHtml(issues)}<div class="sub-title" style="margin-top:0">简历体检</div><div class="summary"><span><b>${n('error')}</b>必改</span><span><b>${n('warn')}</b>建议</span><span><b>${n('info')}</b>提醒</span></div>
+    ${issues.length ? issueList(issues, true) : '<p class="hint">没有发现问题。这里只查格式和明显问题，内容是否真实、能否经得起追问，还要靠你自己和「面试准备」。</p>'}
     ${skimHtml()}
-    <p class="hint">点一条问题会跳到对应位置。规则只在本机运行。</p>`;
+    <p class="hint">点一条问题会跳到对应位置；勾选左侧复选框可记录本次核对进度。规则只在本机运行。</p>`;
 }
 
 /* ---------- HR 扫一眼：6 秒里看得到什么 ----------
@@ -1958,8 +2523,15 @@ function renderJd() {
   const top = bulletIndex(r).map((b, k) => ({ b, k, h: jdHits(b, focus) })).filter((x) => x.h.length).sort((x, y) => y.h.length - x.h.length || x.k - y.k).slice(0, 5);
   const group = (list, ...st) => list.filter((t) => st.includes(t.status));
   const chip = (t) => {
-    const note = t.status === 'alt' ? `（写了 ${t.via}，满足“其一”）` : t.status === 'similar' ? `（写了同类 ${t.via}）` : t.status === 'covered' && t.via ? `（${t.via}）` : '';
-    return `<span class="chip ${t.status}" title="${attr(t.name + note)}">${esc(t.name)}${note ? `<small>${esc(note)}</small>` : ''}</span>`;
+    const depthLabel = t.depth === 'strong' ? '强·带结果' : t.depth === 'used' ? '经历应用' : t.depth === 'skill_only' ? '仅技能栏' : '';
+    const note = t.status === 'alt' ? `（写了 ${t.via}，满足“其一”）`
+      : t.status === 'similar' ? `（写了同类 ${t.via}）`
+      : t.status === 'covered' ? (t.via ? `（${t.via}${depthLabel ? ` · ${depthLabel}` : ''}）` : depthLabel ? `（${depthLabel}）` : '')
+      : '';
+    const cls = t.status === 'covered'
+      ? (t.depth === 'strong' ? 'ev-strong' : t.depth === 'skill_only' ? 'ev-skill' : 'ev-used')
+      : t.status;
+    return `<span class="chip ${cls}" title="${attr(t.name + note)}">${esc(t.name)}${note ? `<small>${esc(note)}</small>` : ''}</span>`;
   };
   const chips = (list, empty = '无') => (list.length ? `<div class="chips">${list.map(chip).join('')}</div>` : `<p class="hint">${empty}</p>`);
   const pct = m.total ? Math.round((m.covered / m.total) * 100) : 0;
@@ -1972,8 +2544,8 @@ function renderJd() {
   const av = lib().avail || {};
   const showAvail = conds.some((c) => /每周天数|实习时长|到岗/.test(c.kind)) || /实习/.test(`${r.target.role}\n${r.target.jd}`) || av.days || av.months || av.start;
   const condHtml = conds.length || showAvail ? `<div class="sub-title">硬门槛（HR 先看这些）</div>${conds.map((c) => `<div class="cond cond-${c.status}"><span class="chip ${condTag[c.status][0]}">${condTag[c.status][1]}</span><b>${esc(c.kind)}</b><span class="grow">${esc(c.need)}<span class="muted">　${esc(c.why)}</span></span></div>`).join('')}${showAvail ? availRowHtml() : ''}` : '';
-  box.innerHTML = `${condHtml}${pitchHtml(r)}<div class="sub-title">核心要求覆盖 ${m.total ? `${m.covered}/${m.total}（${pct}%）` : '—'}</div><div class="meter"><i style="width:${pct}%"></i></div>
-    <p class="hint" style="margin-top:2px">只算硬性要求里的技能词（技术、工具、产品 / 运营 / 设计方法）；“…优先 / 加分项”和计算机基础另列。</p>
+  box.innerHTML = `${condHtml}${pitchHtml(r)}<div class="sub-title">核心要求覆盖 ${m.total ? `${m.covered}/${m.total}（表面 ${pct}% · 经历印证 ${m.evidenceScore}%）` : '—'}</div><div class="meter"><i style="width:${m.total ? m.evidenceScore : 0}%"></i></div>
+    <p class="hint" style="margin-top:2px">按证据深度加权：正文应用且带结果（100%）＞ 经历实际应用（75%）＞ 仅列在技能栏（25%）。${m.skillOnlyCount ? `有 <b>${m.skillOnlyCount}</b> 项核心技能只挂在技能栏，建议在真实用过的项目里补出动作与结果。` : ''}</p>
     <div class="sub-title">简历已写到</div>${chips(group(core, 'covered', 'alt'))}
     ${group(core, 'similar').length ? `<div class="sub-title">写了同类（面试讲异同、迁移成本）</div>${chips(group(core, 'similar'))}` : ''}
     ${group(core, 'hidden').length ? `<div class="sub-title">只在本份隐藏的经历里</div>${chips(group(core, 'hidden'))}` : ''}
@@ -2094,6 +2666,16 @@ $('panel').addEventListener('click', async (ev) => {
   if (me) { editPhraseAt(me.dataset.memoEdit, me.dataset.sel); return; }
   const ak = ev.target.closest('[data-memo-ack]');
   if (ak) { ackMemoAt(ak.dataset.memoAck); return; }
+  const chk = ev.target.closest('.issue-chk[data-issue-chk]');
+  if (chk) {
+    ev.stopPropagation();
+    const k = chk.dataset.issueChk;
+    if (chk.checked) state.checkedIssues.add(k); else state.checkedIssues.delete(k);
+    const row = chk.closest('.issue');
+    if (row) row.classList.toggle('checked-off', chk.checked);
+    renderAnnotations();
+    return;
+  }
   const item = ev.target.closest('[data-loc]');
   if (item && item.dataset.loc) { locate(item.dataset.loc); if (item.dataset.tail) selectTail(item.dataset.loc, Number(item.dataset.tail)); }
 });
@@ -2190,6 +2772,8 @@ async function switchDoc(id) {
   state.library.activeId = id;
   state.openEntries = new Set();
   state.openMemos = new Set();
+  state.mdDraft = null;
+  state.checkedIssues = new Set();
   state.fileHandle = await recallHandle(id, false);
   state.fileDirty = false;
   resetHistory();
@@ -2961,9 +3545,60 @@ const commands = {
     if (state.holdRaw) bundle.raw = state.holdRaw;
     download(`简历工作台备份-${today()}.json`, JSON.stringify(bundle, null, 2), 'application/json');
     state.prefs.lastBackupAt = Date.now();
+    delete state.prefs.backupSnoozeUntil;
     savePrefs();
     updateStoreHint();
+    renderBackupBar();
     toast(`已开始下载备份（${state.library.docs.length} 份简历${state.library.apps.length ? `、${state.library.apps.length} 条投递记录` : ''}）。没看到下载提示的话，这个窗口可能不允许下载，请改用浏览器打开工作台`);
+  },
+  snoozeBackup: () => {
+    state.prefs.backupSnoozeUntil = Date.now() + 7 * 86400000;
+    savePrefs();
+    renderBackupBar();
+    toast('已推迟 7 天后再提醒备份');
+  },
+  dismissBackup: () => {
+    state.backupDismissed = true;
+    renderBackupBar();
+  },
+  toggleTheme: () => {
+    const next = document.documentElement.dataset.theme !== 'dark';
+    state.prefs.theme = next ? 'dark' : 'light';
+    savePrefs();
+    applyTheme(next, true);
+  },
+  tplGallery: () => {
+    renderTplGallery();
+    $('tplDlg').showModal();
+  },
+  toggleHeaderAlign: () => {
+    if (refuseReadonly()) return;
+    if (R().layout.headerAlign === 'center') delete R().layout.headerAlign; else R().layout.headerAlign = 'center';
+    changed(false);
+  },
+  toggleJustify: () => {
+    if (refuseReadonly()) return;
+    if (R().layout.justify) delete R().layout.justify; else R().layout.justify = true;
+    changed(false);
+  },
+  customCss: () => {
+    $('cssInput').value = R().layout.customCss || '';
+    $('cssError').textContent = '';
+    $('cssDlg').showModal();
+    $('cssInput').focus();
+  },
+  toggleAnnotate: () => {
+    state.annotate = !state.annotate;
+    syncToolbar();
+    renderAnnotations();
+    if (state.tab === 'lint') renderLint(state.lastIssues || []);
+    toast(state.annotate ? '已在预览原稿右侧标出体检批注编号：点击编号可跳回对应问题（打印与导出不带）' : '已隐藏预览批注');
+  },
+  reportHtml: () => {
+    const issues = state.lastIssues && state.lastIssues.length ? state.lastIssues : lintResume(R(), { fill: state.fill, mask: false, geom: state.geom });
+    const html = diagnosticReportHtml(R(), { mask: state.mask, issues, fill: state.fill, geom: state.geom, avail: lib().avail });
+    download(`简历体检报告-${fileBase()}.html`, html, 'text/html');
+    toast(`已导出离线体检诊断报告（${state.mask ? '已脱敏' : '未脱敏，分享前注意隐私'}）`);
   },
   history: openHistory,
   recordApp,
@@ -3001,7 +3636,7 @@ const commands = {
   quickNote: () => openQuickNote(),
   noteApply,
   reloadPreview: () => {
-    $('previewWrap').querySelectorAll('.preview-broken').forEach((n) => n.remove());
+    $('previewCanvas').querySelectorAll('.preview-broken').forEach((n) => n.remove());
     mountPreview();
     toast('已重新加载预览');
   },
@@ -3019,6 +3654,7 @@ const commands = {
   skim: () => {
     state.skim = !state.skim;
     applySkim();
+    syncToolbar();
     renderAssistant();
     // 打开时要看得到预览：单栏（窄屏）切到预览；两栏时助手是盖在预览上的抽屉，收起它
     if (state.skim && layoutMode() === 'narrow') setView('preview');
@@ -3046,6 +3682,7 @@ const commands = {
 };
 
 document.addEventListener('click', (ev) => {
+  if (!ev.target.closest('#colorPopover') && !ev.target.closest('#colorTriggerBtn')) closeColorPopover();
   // 在菜单里调下拉框、点说明文字时不收起菜单
   if (ev.target.closest('.menu') && !ev.target.closest('[data-cmd]')) return;
   const menuBtn = ev.target.closest('[data-menu]');
@@ -3089,6 +3726,7 @@ const composing = (ev) => ev.isComposing || ev.keyCode === 229; // 输入法还�
 function onKey(ev) {
   if (ev.key === 'Escape') {
     if (composing(ev)) return;
+    closeColorPopover();
     const menus = [...document.querySelectorAll('.menu.open')];
     menus.forEach((m) => m.classList.remove('open'));
     // 弹窗一律可以用 Esc 关掉（查找、投递记录、说明…），不用去摸右上角
