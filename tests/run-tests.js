@@ -10,7 +10,7 @@ const code = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage']
 const seed = JSON.parse(fs.readFileSync(path.join(src, 'seed.json'), 'utf8'));
 const ctx = vm.createContext({ console, TextDecoder, DecompressionStream });
 vm.runInContext(`${code}\nthis.api = {
-  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, resolveHeaderStyle, buildFileNamePreset, FILE_NAME_PRESETS, polishTextLine, polishResumeText, packLibrary, unpackLibrary, auditLibraryIntegrity, pruneOrphanSnaps, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
+  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, resolveHeaderStyle, buildFileNamePreset, FILE_NAME_PRESETS, polishTextLine, polishResumeText, syncProfileToDocs, packLibrary, unpackLibrary, auditLibraryIntegrity, pruneOrphanSnaps, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
   resolveAccent, TEMPLATES, ACCENTS, DENSITIES, HEADER_STYLES, INLINE_ICONS, TYPO_SPEC, TEXT_COLORS,
   sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, resumeMetrics, atsSimulate, pitchDrafts, cnNumText,
   fillerStats, pauseStats, rehearseReport, normRehearsals, lastRehearsal,
@@ -560,6 +560,28 @@ test('简历库完整性自检可识别并安全清理孤立快照，Word 导出
   rEn.layout.headerStyle = 'compact';
   const docHtml = A.wordDocHtml(rEn, { mask: false });
   assert.ok(docHtml.includes(': </b>') && docHtml.includes('text-align:center;') && docHtml.includes('"Calibri"'));
+});
+
+test('跨版本基本信息同步只更新通用资料与证件照，默认保留各份简历专属求职方向', () => {
+  const r1 = fresh();
+  r1.profile.email = 'updated@example.com';
+  r1.profile.city = '上海市';
+  r1.profile.homepage = 'https://github.com/updated';
+  r1.profile.identity = '2028 届本科 · 求职方向：后端开发';
+  r1.layout.photoW = 28;
+  const r2 = fresh();
+  r2.profile.email = 'old@example.com';
+  r2.profile.city = '示例市';
+  r2.profile.identity = '2028 届本科 · 求职方向：AI Agent 开发';
+  r2.layout.photoW = 25;
+  const lib = { activeId: 'd1', docs: [{ id: 'd1', name: '后端版', updatedAt: 1, resume: r1 }, { id: 'd2', name: 'Agent版', updatedAt: 1, resume: r2 }] };
+  const res = A.syncProfileToDocs(lib, 'd1', { contact: true, photo: true, identity: false, focus: false });
+  assert.strictEqual(res.updatedDocs, 1);
+  assert.strictEqual(r2.profile.email, 'updated@example.com');
+  assert.strictEqual(r2.profile.city, '上海市');
+  assert.strictEqual(r2.profile.homepage, 'https://github.com/updated');
+  assert.strictEqual(r2.layout.photoW, 28);
+  assert.strictEqual(r2.profile.identity, '2028 届本科 · 求职方向：AI Agent 开发');
 });
 
 console.log(`${passed} passed, ${failed.length} failed`);

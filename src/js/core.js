@@ -882,6 +882,50 @@ function polishResumeText(r) {
   return count;
 }
 
+/**
+ * 跨版本基本信息一键同步：把当前简历的通用个人资料（姓名/联系方式/主页/证件照等）同步到简历库里的其余版本，
+ * 默认保留各份简历专属的「身份与求职方向」和「技术定位」，避免换号/换照片后漏改某一版。
+ */
+function syncProfileToDocs(library, sourceDocId, opts) {
+  const o = Object.assign({ contact: true, photo: true, identity: false, focus: false }, opts || {});
+  const docs = library && Array.isArray(library.docs) ? library.docs : [];
+  const srcDoc = docs.find((d) => d && d.id === sourceDocId);
+  if (!srcDoc || !srcDoc.resume || !srcDoc.resume.profile) return { updatedDocs: 0, changedFields: 0 };
+  const sp = srcDoc.resume.profile;
+  const sl = srcDoc.resume.layout || {};
+  const keys = [];
+  if (o.contact) keys.push('name', 'phone', 'email', 'city', 'homepage');
+  if (o.photo) keys.push('photo');
+  if (o.identity) keys.push('identity');
+  if (o.focus) keys.push('focus');
+  let updatedDocs = 0;
+  let changedFields = 0;
+  const now = Date.now();
+  docs.forEach((d) => {
+    if (!d || d.id === sourceDocId || !d.resume || !d.resume.profile) return;
+    let touched = 0;
+    keys.forEach((k) => {
+      if (d.resume.profile[k] !== sp[k]) { d.resume.profile[k] = sp[k]; touched += 1; }
+    });
+    if (o.photo && d.resume.layout) {
+      ['photoW', 'photoY', 'photoWrap'].forEach((lk) => {
+        if (d.resume.layout[lk] !== sl[lk]) {
+          if (sl[lk] === undefined) delete d.resume.layout[lk];
+          else d.resume.layout[lk] = sl[lk];
+          touched += 1;
+        }
+      });
+    }
+    if (touched) {
+      d.updatedAt = now;
+      d.resume.updatedAt = now;
+      updatedDocs += 1;
+      changedFields += touched;
+    }
+  });
+  return { updatedDocs, changedFields };
+}
+
 function templateResume(key, profile, layout) {
   const t = RESUME_TEMPLATES[key];
   return normalize({
