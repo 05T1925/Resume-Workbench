@@ -157,6 +157,7 @@ function lintResume(resume, ctx) {
     }
   }
 
+  const isEn = !!(resume.layout && resume.layout.lang === 'en');
   const seen = new Map();
   const noNumber = [];
   const endings = { stop: [], none: [] };
@@ -166,11 +167,11 @@ function lintResume(resume, ctx) {
       s.lines.forEach((l, k) => {
         if (l.hidden) return;
         if (l.label && !l.text.trim()) out.push(issue('warn', `「${s.title}」第 ${k + 1} 行只有类别没有内容`, `sections.${si}.lines.${k}.text`));
-        checkText(out, l.text, `sections.${si}.lines.${k}.text`, `「${s.title}」`);
+        checkText(out, l.text, `sections.${si}.lines.${k}.text`, `「${s.title}」`, isEn);
       });
       return;
     }
-    const isEdu = /教育/.test(s.title);
+    const isEdu = /教育|education/i.test(s.title);
     const hidden = s.entries.filter((e) => e.hidden).length;
     if (hidden) out.push(issue('info', `「${s.title}」里有 ${hidden} 段经历在本版隐藏`, `sections.${si}.title`));
     const hiddenItems = s.entries.filter((e) => !e.hidden).reduce((n, e) => n + e.bullets.filter((b) => b.hidden && (b.label || b.text)).length, 0);
@@ -184,10 +185,10 @@ function lintResume(resume, ctx) {
       if (PLACEHOLDER.test(`${e.org} ${e.role} ${e.subtitle}`)) out.push(issue('error', `「${name}」还保留着占位文字`, `${base}.org`));
       if (!e.start && !e.end) out.push(issue('warn', `「${name}」没有时间`, `${base}.start`));
       [['start', e.start], ['end', e.end]].forEach(([key, v]) => {
-        if (v && v !== '至今' && !DATE_OK.test(v)) out.push(issue('warn', `「${name}」的时间「${v}」建议统一写成 2026.07 这种格式`, `${base}.${key}`));
+        if (v && v !== '至今' && !/^present$/i.test(v) && !DATE_OK.test(v)) out.push(issue('warn', `「${name}」的时间「${v}」建议统一写成 2026.07 这种格式`, `${base}.${key}`));
       });
       const sv = dateValue(e.start);
-      const ev = e.end === '至今' ? Infinity : dateValue(e.end);
+      const ev = (e.end === '至今' || /^present$/i.test(e.end)) ? Infinity : dateValue(e.end);
       if (sv !== null && ev !== null && sv > ev) out.push(issue('error', `「${name}」开始时间晚于结束时间`, `${base}.start`));
       if (sv !== null && prevStart !== null && sv > prevStart) out.push(issue('info', `「${s.title}」不是按时间倒序排的（「${name}」比上一段更新），一般把最近的放前面`, `${base}.start`));
       if (sv !== null) prevStart = sv;
@@ -212,12 +213,12 @@ function lintResume(resume, ctx) {
         const key = text.replace(/\s/g, '');
         if (seen.has(key)) out.push(issue('warn', `「${name}」有一条要点和「${seen.get(key)}」重复`, loc));
         else seen.set(key, name);
-        checkText(out, b.text, loc, `「${name}」`);
+        checkText(out, b.text, loc, `「${name}」`, isEn);
       });
       if (joinCount >= 2) out.push(issue('info', `「${name}」有 ${joinCount} 条以“参与”开头，面试官会追问你本人具体做了什么，可以写清个人动作`, `${base}.bullets.0.text`));
       if (dutyList.length) out.push(issue('info', `「${name}」的「${dutyList[0].label}」${dutyList.length > 1 ? `等 ${dutyList.length} 条` : ''}只写了职责（“负责 / 协助 / 参与 …”），没写怎么做、做成了什么：HR 读完记不住。补一句做法（用了什么方法、解决了什么问题）和结果（规模、效果、被谁用了）`, dutyList[0].loc));
-      checkText(out, e.subtitle, `${base}.subtitle`, `「${name}」副标题`);
-      checkText(out, e.note, `${base}.note`, `「${name}」`);
+      checkText(out, e.subtitle, `${base}.subtitle`, `「${name}」副标题`, isEn);
+      checkText(out, e.note, `${base}.note`, `「${name}」`, isEn);
     });
   });
   if (endings.stop.length && endings.none.length) {
@@ -1017,7 +1018,7 @@ function styleChecks(resume, out, traced) {
   }
 }
 
-function checkText(out, raw, loc, where) {
+function checkText(out, raw, loc, where, isEn) {
   const text = plain(raw).replace(/https?:\/\/\S+/g, '');
   if (!text) return;
   // 术语大小写只查正文：反引号里的代码名（`JobLease.java`、`json.loads`）和链接本来就该照原样写；
@@ -1030,29 +1031,53 @@ function checkText(out, raw, loc, where) {
       const before = prose[m.index - 1] || '';
       const after = prose[m.index + m[0].length] || '';
       if (/[./_\-]/.test(before) || /[./_\-]/.test(after)) continue;
-      if (m[0] !== right) out.push(issue('warn', `${where}写成了「${m[0]}」，规范写法是「${right}」`, loc));
+      if (m[0] !== right) {
+        const it = issue('warn', `${where}写成了「${m[0]}」，规范写法是「${right}」`, loc);
+        if (loc) {
+          const afterRaw = mapProse(raw, (v) => v.replace(new RegExp(re.source, 'g'), (hit, off, full) => {
+            const b = full[off - 1] || '';
+            const a = full[off + hit.length] || '';
+            return (/[./_\-]/.test(b) || /[./_\-]/.test(a)) ? hit : right;
+          }));
+          if (afterRaw !== raw) it.fix = { kind: `term:${right}`, loc, before: raw, after: afterRaw, label: `改为「${right}」` };
+        }
+        out.push(it);
+      }
       break;
     }
   });
   STRONG_CLAIMS.forEach((w) => {
     if (text.includes(w)) out.push(issue('warn', `${where}用了「${w}」，面试一定会被追问，确认有证据再保留`, loc));
   });
-  if (/[\u4e00-\u9fa5][,;:][\u4e00-\u9fa5]/.test(text)) out.push(issue('info', `${where}中文句子里夹了半角标点（, ; :），建议改成全角`, loc));
+  if (!isEn && /[\u4e00-\u9fa5][,;:][\u4e00-\u9fa5]/.test(text)) out.push(issue('info', `${where}中文句子里夹了半角标点（, ; :），建议改成全角`, loc));
   if (PLACEHOLDER.test(text)) out.push(issue('error', `${where}还保留着占位文字`, loc));
-  typography(out, text, loc, where);
+  typography(out, text, loc, where, raw);
 }
 
 /* ---------- 排版细节：打印后最显眼、又最容易漏看的几类 ---------- */
 const PAIRS = [['（', '）'], ['(', ')'], ['“', '”'], ['「', '」'], ['《', '》'], ['【', '】']];
-function typography(out, text, loc, where) {
+function typography(out, text, loc, where, raw) {
   const mixed = text.match(/（[^（）()]{0,40}\)|\([^（）()]{0,40}）/);
-  if (mixed) out.push(issue('warn', `${where}括号全角半角混用：「${mixed[0]}」`, loc));
-  else {
+  if (mixed) {
+    const it = issue('warn', `${where}括号全角半角混用：「${mixed[0]}」`, loc);
+    if (loc && raw) {
+      const fixed = mapProse(raw, (v) => v.replace(/（([^（）()]{0,40})\)/g, '（$1）').replace(/\(([^（）()]{0,40})）/g, '（$1）'));
+      if (fixed !== raw) it.fix = { kind: 'bracket', loc, before: raw, after: fixed, label: '统一为全角括号' };
+    }
+    out.push(it);
+  } else {
     const bad = PAIRS.find(([l, r]) => text.split(l).length !== text.split(r).length);
     if (bad) out.push(issue('warn', `${where}「${bad[0]}${bad[1]}」没有成对出现，检查是不是漏了一半`, loc));
   }
   const dup = text.match(/([，。；：、！？])\1/);
-  if (dup) out.push(issue('warn', `${where}出现了重复标点「${dup[0]}」`, loc));
+  if (dup) {
+    const it = issue('warn', `${where}出现了重复标点「${dup[0]}」`, loc);
+    if (loc && raw) {
+      const fixed = mapProse(raw, (v) => v.replace(/([，。；：、！？])\1+/g, '$1'));
+      if (fixed !== raw) it.fix = { kind: 'duppunct', loc, before: raw, after: fixed, label: '合并重复标点' };
+    }
+    out.push(it);
+  }
   const word = text.match(/的的|和和|(?<!参)与与/);
   if (word) out.push(issue('warn', `${where}疑似多打了字「${word[0]}」`, loc));
   if (/\s[，。；：、！？）」』”]/.test(text)) out.push(issue('info', `${where}中文标点前多了空格`, loc));

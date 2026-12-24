@@ -92,7 +92,7 @@ function inlineIconSvg(key, size) {
   const s = size || 13;
   return `<svg class="ri" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ic.d}"/></svg>`;
 }
-const FREE_KINDS = new Set(['text', 'heading', 'rect', 'circle', 'line', 'band', 'icon']);
+const FREE_KINDS = new Set(['text', 'heading', 'rect', 'circle', 'line', 'band', 'icon', 'image']);
 function normTypo(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const out = {};
@@ -110,14 +110,16 @@ function normFreeItems(raw) {
   const out = [];
   raw.slice(0, 60).forEach((it) => {
     if (!it || typeof it !== 'object' || !FREE_KINDS.has(it.kind)) return;
+    const img = it.kind === 'image' ? imageData(it.imgData) : '';
+    if (it.kind === 'image' && !img) return;
     const num = (v, min, max, def) => (Number.isFinite(Number(v)) ? Math.max(min, Math.min(max, Math.round(Number(v)))) : def);
     out.push({
       id: safeId(it.id) || uid('fl'),
       kind: it.kind,
       x: num(it.x, 0, 760, 40),
       y: num(it.y, 0, 2200, 40),
-      w: num(it.w, 16, 780, it.kind === 'line' ? 200 : it.kind === 'icon' ? 28 : 160),
-      h: num(it.h, 2, 600, it.kind === 'line' ? 3 : it.kind === 'icon' ? 28 : 36),
+      w: num(it.w, 16, 780, it.kind === 'line' ? 200 : it.kind === 'icon' ? 28 : it.kind === 'image' ? 96 : 160),
+      h: num(it.h, 2, 600, it.kind === 'line' ? 3 : it.kind === 'icon' ? 28 : it.kind === 'image' ? 96 : 36),
       text: str(it.text).slice(0, 500),
       fill: HEX_COLOR_RE.test(str(it.fill)) ? it.fill.toLowerCase() : (it.fill === 'transparent' ? 'transparent' : ''),
       stroke: HEX_COLOR_RE.test(str(it.stroke)) ? it.stroke.toLowerCase() : '',
@@ -126,6 +128,7 @@ function normFreeItems(raw) {
       opacity: Number.isFinite(Number(it.opacity)) ? Math.max(0.1, Math.min(1, Math.round(Number(it.opacity) * 100) / 100)) : 1,
       radius: num(it.radius, 0, 100, it.kind === 'circle' ? 99 : 4),
       icon: INLINE_ICONS[it.icon] ? it.icon : 'star',
+      ...(img ? { imgData: img } : {}),
       groupId: safeId(it.groupId) || '',
     });
   });
@@ -291,6 +294,7 @@ function normalize(raw) {
         ...(Number.isFinite(l.lineHeight) && l.lineHeight >= 1.15 && l.lineHeight <= 1.75 ? { lineHeight: Math.round(l.lineHeight * 100) / 100 } : {}),
         ...(HEX_COLOR_RE.test(str(l.textColor)) && l.textColor.toLowerCase() !== '#151515' ? { textColor: l.textColor.toLowerCase() } : {}),
         ...(l.paperMode === 'long' ? { paperMode: 'long' } : {}),
+        ...(l.lang === 'en' ? { lang: 'en' } : {}),
         ...(normTypo(l.typo) ? { typo: normTypo(l.typo) } : {}),
         ...(normFreeItems(l.freeItems) ? { freeItems: normFreeItems(l.freeItems) } : {}),
         ...(str(l.customCss).trim() && !sanitizeCustomCss(l.customCss).error ? { customCss: str(l.customCss).trim() } : {}),
@@ -424,7 +428,47 @@ function richHtml(text) {
   }).join('');
 }
 
-const dateText = (e) => (e.start && e.end ? `${e.start} - ${e.end}` : (e.start || e.end || ''));
+const dateText = (e, lang) => {
+  const s = str(e.start);
+  const en = lang === 'en' ? str(e.end).replace(/^至今$/, 'Present') : str(e.end);
+  const sep = lang === 'en' ? ' – ' : ' - ';
+  return s && en ? `${s}${sep}${en}` : (s || en || '');
+};
+
+/** 整份简历查找并替换文本（不区分大小写，只改字面文本，不破坏字段结构）。返回 { count, paths }。 */
+function replaceInResume(resume, query, replacement, onlyPath) {
+  const q = str(query);
+  if (!q) return { count: 0, paths: [] };
+  const rep = str(replacement);
+  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  let count = 0;
+  const paths = [];
+  const touch = (path) => {
+    if (onlyPath && path !== onlyPath) return;
+    const cur = getPath(resume, path);
+    if (typeof cur !== 'string' || !cur) return;
+    let local = 0;
+    const next = cur.replace(re, () => { local += 1; return rep; });
+    if (local) {
+      setPath(resume, path, next);
+      count += local;
+      paths.push(path);
+    }
+  };
+  ['profile.name', 'profile.identity', 'profile.focus', 'profile.city'].forEach(touch);
+  (resume.sections || []).forEach((s, si) => {
+    touch(`sections.${si}.title`);
+    if (s.kind === 'lines') {
+      s.lines.forEach((_, k) => { touch(`sections.${si}.lines.${k}.label`); touch(`sections.${si}.lines.${k}.text`); touch(`sections.${si}.lines.${k}.memo`); });
+      return;
+    }
+    s.entries.forEach((e, j) => {
+      ['org', 'role', 'subtitle', 'note', 'memo'].forEach((f) => touch(`sections.${si}.entries.${j}.${f}`));
+      e.bullets.forEach((_, k) => { touch(`sections.${si}.entries.${j}.bullets.${k}.label`); touch(`sections.${si}.entries.${j}.bullets.${k}.text`); touch(`sections.${si}.entries.${j}.bullets.${k}.memo`); });
+    });
+  });
+  return { count, paths };
+}
 
 /* ---------- 脱敏：发给别人帮忙看简历时用 ---------- */
 function maskPhone(v) {

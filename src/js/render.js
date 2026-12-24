@@ -30,34 +30,36 @@ function locAttr(on, path) {
   return on ? ` data-loc="${path}"` : '';
 }
 
-function entryHtml(e, base, assets, loc) {
+function entryHtml(e, base, assets, loc, lang) {
+  const colon = lang === 'en' ? ': ' : '：';
   const logo = logoSrc(e, assets);
   const bullets = e.bullets.map((b, k) => ({ b, k })).filter(({ b }) => shownItem(b));
-  let html = `<div class="company"${locAttr(loc, `${base}.org`)}>${logo ? `<img class="company-logo" src="${logo}" alt="">` : ''}<div class="company-name">${esc(e.org)}${e.role ? ` · ${esc(e.role)}` : ''}</div><div class="company-meta">${esc(dateText(e))}</div></div>`;
+  let html = `<div class="company"${locAttr(loc, `${base}.org`)}>${logo ? `<img class="company-logo" src="${logo}" alt="">` : ''}<div class="company-name">${esc(e.org)}${e.role ? ` · ${esc(e.role)}` : ''}</div><div class="company-meta">${esc(dateText(e, lang))}</div></div>`;
   if (e.note) html += `<div class="edu-line"${locAttr(loc, `${base}.note`)}>${richHtml(e.note)}</div>`;
   if (e.subtitle || bullets.length) {
     html += '<article class="project">';
     if (e.subtitle) html += `<div class="project-title"${locAttr(loc, `${base}.subtitle`)}>${esc(e.subtitle).replace(/\s\|\s/g, '　|　')}</div>`;
     if (bullets.length) {
-      html += `<ul>${bullets.map(({ b, k }) => `<li${locAttr(loc, `${base}.bullets.${k}.text`)}>${b.label ? `<strong>${esc(b.label)}：</strong>` : ''}${richHtml(b.text)}</li>`).join('')}</ul>`;
+      html += `<ul>${bullets.map(({ b, k }) => `<li${locAttr(loc, `${base}.bullets.${k}.text`)}>${b.label ? `<strong>${esc(b.label)}${colon}</strong>` : ''}${richHtml(b.text)}</li>`).join('')}</ul>`;
     }
     html += '</article>';
   }
   return html;
 }
 
-function sectionHtml(s, si, assets, loc) {
+function sectionHtml(s, si, assets, loc, lang) {
+  const colon = lang === 'en' ? ': ' : '：';
   const title = `<h2 class="section-title"${locAttr(loc, `sections.${si}.title`)}>${esc(s.title)}</h2>`;
   if (s.kind === 'lines') {
     const lines = s.lines.map((l, k) => ({ l, k })).filter(({ l }) => shownItem(l));
     if (!lines.length) return '';
-    return `<section class="section">${title}${lines.map(({ l, k }) => `<div class="skills-line"${locAttr(loc, `sections.${si}.lines.${k}.text`)}>${l.label ? `<strong>${esc(l.label)}：</strong>` : ''}${richHtml(l.text)}</div>`).join('')}</section>`;
+    return `<section class="section">${title}${lines.map(({ l, k }) => `<div class="skills-line"${locAttr(loc, `sections.${si}.lines.${k}.text`)}>${l.label ? `<strong>${esc(l.label)}${colon}</strong>` : ''}${richHtml(l.text)}</div>`).join('')}</section>`;
   }
   // 还什么都没填的经历（新建空白简历里的那段教育经历）不画：不然预览里是一条空的灰带
   const filled = (e) => !!(e.org || e.role || e.start || e.end || e.note || e.subtitle || e.bullets.some(shownItem));
   const entries = s.entries.map((e, j) => ({ e, j })).filter(({ e }) => !e.hidden && filled(e));
   if (!entries.length) return '';
-  return `<section class="section">${title}${entries.map(({ e, j }) => entryHtml(e, `sections.${si}.entries.${j}`, assets, loc)).join('')}</section>`;
+  return `<section class="section">${title}${entries.map(({ e, j }) => entryHtml(e, `sections.${si}.entries.${j}`, assets, loc, lang)).join('')}</section>`;
 }
 
 function headerHtml(p, assets, loc) {
@@ -103,6 +105,8 @@ function freeLayerHtml(layout, loc) {
     } else if (it.kind === 'icon') {
       style.push(`color:${it.color || ac.main}`);
       inner = inlineIconSvg(it.icon || 'star', Math.min(it.w, it.h));
+    } else if (it.kind === 'image' && it.imgData) {
+      inner = `<img src="${esc(it.imgData)}" alt="" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:${it.radius || 4}px;display:block">`;
     } else {
       style.push(`background:${fill}`, `border-radius:${it.kind === 'circle' ? '50%' : `${it.radius || 4}px`}`);
       if (stroke) style.push(`border:1.5px solid ${stroke}`);
@@ -120,8 +124,9 @@ function sheetHtml(resume, opts) {
   const tpl = TEMPLATES[r.layout.template] ? r.layout.template : 'asu';
   const align = HEADER_ALIGNS[r.layout.headerAlign] ? r.layout.headerAlign : 'left';
   const isLong = r.layout.paperMode === 'long';
-  const guide = opts.guide && !isLong ? '<div class="page-guide" id="pageGuide"><span>A4 第一页到此为止</span></div>' : '';
-  return `<main class="sheet${isLong ? ' paper-long' : ''}" data-template="${tpl}" data-header-align="${align}"${densityAttrs(r.layout.density)}>${headerHtml(r.profile, opts.assets, loc)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, loc)).join('')}${freeLayerHtml(r.layout, loc)}${guide}</main>`;
+  const lang = r.layout.lang === 'en' ? 'en' : 'zh';
+  const guide = opts.guide && !isLong ? `<div class="page-guide" id="pageGuide"><span>${lang === 'en' ? 'End of Page 1 (A4)' : 'A4 第一页到此为止'}</span></div>` : '';
+  return `<main class="sheet${isLong ? ' paper-long' : ''}" data-template="${tpl}" data-header-align="${align}" data-lang="${lang}"${densityAttrs(r.layout.density)}>${headerHtml(r.profile, opts.assets, loc)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, loc, lang)).join('')}${freeLayerHtml(r.layout, loc)}${guide}</main>`;
 }
 
 /** 照片的尺寸、位置、绕排（版式里没有这几项的旧数据按默认）。 */
@@ -132,7 +137,9 @@ function photoBox(layout) {
 
 function extraCss(layout) {
   const accent = resolveAccent(layout);
-  const font = FONTS[layout.font] || FONTS.default;
+  const font = layout.lang === 'en' && (!layout.font || layout.font === 'default')
+    ? { stack: '"Inter", "Helvetica Neue", "Segoe UI", "PingFang SC", Arial, sans-serif' }
+    : (FONTS[layout.font] || FONTS.default);
   const ph = photoBox(layout);
   const pg = pageBox(layout);
   const custom = layout.customCss ? sanitizeCustomCss(layout.customCss).css : '';
@@ -273,8 +280,9 @@ ${typoCss}
   body.free-mode .fl-item.fl-grouped { outline-style: dashed; }
   .fl-grip { display: none; position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 2px; background: #2458b8; box-shadow: 0 0 0 1px rgba(36, 88, 184, .5); cursor: nwse-resize; }
   body.free-mode .fl-item.fl-sel .fl-grip, body.free-mode .fl-item:hover .fl-grip { display: block; }
-  /* 纸面双击就地编辑状态 */
+  /* 纸面双击就地编辑状态 + 页边距安全线（仅屏幕） */
   .pf-inline-edit { outline: 2px solid #2458b8 !important; background: #fff !important; border-radius: 3px; cursor: text !important; box-shadow: 0 0 0 4px rgba(36, 88, 184, .18) !important; }
+  body.pf-safe-guide .sheet::after { content: ""; position: absolute; top: ${pg.t}mm; right: ${pg.x}mm; bottom: ${pg.b}mm; left: ${pg.x}mm; border: 1px dashed rgba(36, 88, 184, .38); pointer-events: none; z-index: 7; }
 }
 @media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin, .fl-grip { display: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
 }
