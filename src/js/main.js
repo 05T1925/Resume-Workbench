@@ -25,7 +25,7 @@ function soonInterview() {
   fillSelects();
   try { state.prefs = JSON.parse(STORE.getItem(PREFS_KEY) || '{}') || {}; } catch (e) { state.prefs = {}; }
   const prefs = state.prefs;
-  applyTheme(prefs.theme === 'dark', false);
+  applyAppearance(false);
   const firstRun = !prefs.seenTips;
   // 脱敏只在这次打开有效：下次打开默认关着，免得忘了关、把打码的简历当正式版投出去
   state.mask = false;
@@ -61,6 +61,7 @@ function soonInterview() {
     }
   }
   state.library = library;
+  if (prefs.uiFollowResume) applyAppearance(false);
   state.fileHandle = await recallHandle(library.activeId, migrated);
   if (migrated && state.fileHandle) rememberHandle(library.activeId, state.fileHandle);
   resetHistory();

@@ -11,7 +11,7 @@ const seed = JSON.parse(fs.readFileSync(path.join(src, 'seed.json'), 'utf8'));
 const ctx = vm.createContext({ console, TextDecoder, DecompressionStream });
 vm.runInContext(`${code}\nthis.api = {
   normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, resolveHeaderStyle, buildFileNamePreset, FILE_NAME_PRESETS, polishTextLine, polishResumeText, syncProfileToDocs, packLibrary, unpackLibrary, auditLibraryIntegrity, pruneOrphanSnaps, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
-  resolveAccent, TEMPLATES, ACCENTS, DENSITIES, HEADER_STYLES, INLINE_ICONS, TYPO_SPEC, TEXT_COLORS,
+  resolveAccent, TEMPLATES, ACCENTS, DENSITIES, HEADER_STYLES, INLINE_ICONS, TYPO_SPEC, TEXT_COLORS, UI_THEMES, resolveUiTheme,
   sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, resumeMetrics, atsSimulate, pitchDrafts, cnNumText,
   fillerStats, pauseStats, rehearseReport, normRehearsals, lastRehearsal,
   normJourney, backupBundle, parseImport, mergeJourney, parseDrills,
@@ -582,6 +582,25 @@ test('跨版本基本信息同步只更新通用资料与证件照，默认保�
   assert.strictEqual(r2.profile.homepage, 'https://github.com/updated');
   assert.strictEqual(r2.layout.photoW, 28);
   assert.strictEqual(r2.profile.identity, '2028 届本科 · 求职方向：AI Agent 开发');
+});
+
+test('工作台外观主题引擎支持 6 套画风、深/浅活动栏、跟随系统、自定义主色与跟随简历色', () => {
+  assert.strictEqual(Object.keys(A.UI_THEMES).length, 6);
+  const tSlate = A.resolveUiTheme({ uiTheme: 'slate', themeMode: 'light', railStyle: 'light' }, null, false);
+  assert.strictEqual(tSlate.key, 'slate');
+  assert.strictEqual(tSlate.isDark, false);
+  assert.strictEqual(tSlate.vars['--rail-bg'], A.UI_THEMES.slate.sidebar);
+  assert.strictEqual(tSlate.vars['--blue'], A.UI_THEMES.slate.accent);
+  // 跟随系统深色
+  const tAutoDark = A.resolveUiTheme({ uiTheme: 'sand', themeMode: 'auto', railStyle: 'tinted' }, null, true);
+  assert.strictEqual(tAutoDark.isDark, true);
+  assert.strictEqual(tAutoDark.vars['--rail-bg'], A.UI_THEMES.sand.railDark);
+  // 跟随当前简历主题色
+  const r = fresh();
+  r.layout.accentHex = '#b8326a';
+  const tFollow = A.resolveUiTheme({ uiTheme: 'pine', themeMode: 'light', uiFollowResume: true }, r.layout, false);
+  assert.strictEqual(tFollow.accent, '#b8326a');
+  assert.strictEqual(tFollow.vars['--blue'], '#b8326a');
 });
 
 console.log(`${passed} passed, ${failed.length} failed`);

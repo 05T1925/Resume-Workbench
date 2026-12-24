@@ -3,22 +3,163 @@
 /* =================== 版式、深色主题、模板画廊、取色板、分栏拖拽与自定义 CSS =================== */
 const THEME_ICON_SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
 const THEME_ICON_MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+const sysDarkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+let themeTransitioning = false;
 
-function applyTheme(dark, animate) {
+function applyAppearance(animate) {
   const apply = () => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const layout = state.library && activeDoc() ? R().layout : null;
+    const th = resolveUiTheme(state.prefs, layout, !!(sysDarkQuery && sysDarkQuery.matches));
+    const root = document.documentElement;
+    root.dataset.theme = th.isDark ? 'dark' : 'light';
+    root.dataset.uiCompact = state.prefs.uiCompact ? '1' : '0';
+    Object.entries(th.vars).forEach(([k, v]) => root.style.setProperty(k, v));
     const btn = $('themeBtn');
     if (btn) {
-      btn.innerHTML = `${dark ? THEME_ICON_SUN : THEME_ICON_MOON}<span>${dark ? '浅色' : '深色'}</span>`;
-      btn.title = dark ? '切换到浅色界面（简历纸面保持纯白）' : '切换到深色界面（简历纸面保持纯白）';
-      btn.setAttribute('aria-label', dark ? '切换到浅色模式' : '切换到深色模式');
+      btn.innerHTML = `${th.isDark ? THEME_ICON_SUN : THEME_ICON_MOON}<span>${th.isDark ? '浅色' : '深色'}</span>`;
+      btn.title = th.isDark ? '快速切换到浅色界面（简历纸面保持纯白）' : '快速切换到深色界面（简历纸面保持纯白）';
+      btn.setAttribute('aria-label', th.isDark ? '切换到浅色模式' : '切换到深色模式');
     }
+    if ($('appearanceDlg') && $('appearanceDlg').open) renderAppearanceDlg();
   };
   const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (animate && document.startViewTransition && !reduced && !document.hidden) {
-    try { document.startViewTransition(apply); return; } catch (e) { /* 降级直接切换 */ }
+  if (animate && !themeTransitioning && document.startViewTransition && !reduced && !document.hidden) {
+    try {
+      themeTransitioning = true;
+      const vt = document.startViewTransition(apply);
+      vt.finished.finally(() => { themeTransitioning = false; });
+      return;
+    } catch (e) { themeTransitioning = false; }
   }
   apply();
+}
+function applyTheme(dark, animate) {
+  state.prefs.themeMode = dark ? 'dark' : 'light';
+  state.prefs.theme = state.prefs.themeMode;
+  applyAppearance(animate);
+}
+if (sysDarkQuery && sysDarkQuery.addEventListener) {
+  sysDarkQuery.addEventListener('change', () => {
+    if (state.prefs && state.prefs.themeMode === 'auto') applyAppearance(false);
+  });
+}
+
+function renderAppearanceDlg() {
+  const body = $('appearanceBody');
+  if (!body) return;
+  const p = state.prefs || {};
+  const layout = state.library && activeDoc() ? R().layout : null;
+  const th = resolveUiTheme(p, layout, !!(sysDarkQuery && sysDarkQuery.matches));
+  const cards = Object.entries(UI_THEMES).map(([k, v]) => {
+    const active = th.key === k;
+    const railBg = p.railStyle === 'light' ? (th.isDark ? v.darkSidebar : v.sidebar) : (th.isDark ? v.railDark : v.rail);
+    const deskBg = th.isDark ? v.darkBg : v.bg;
+    const sideBg = th.isDark ? v.darkSidebar : v.sidebar;
+    const barCol = th.isDark ? v.darkAccent : v.accent;
+    return `<button type="button" class="theme-card${active ? ' on' : ''}" data-ui-theme="${k}">
+      <div class="theme-preview">
+        <div class="tp-rail" style="background:${railBg}"></div>
+        <div class="tp-side" style="background:${sideBg}"><span class="tp-bar" style="background:${barCol};width:75%"></span><span class="tp-ln"></span><span class="tp-ln" style="width:60%"></span></div>
+        <div class="tp-desk" style="background:${deskBg}"><div class="tp-sheet"><span class="tp-bar" style="background:${barCol}"></span><span class="tp-ln"></span><span class="tp-ln" style="width:72%"></span></div></div>
+      </div>
+      <b><span>${esc(v.label)}</span>${active ? '<span class="tpl-check">✓</span>' : ''}</b>
+      <small>${esc(v.desc)}</small>
+    </button>`;
+  }).join('');
+  const curHex = HEX_COLOR_RE.test(str(p.uiAccentHex)) ? p.uiAccentHex.toLowerCase() : th.accent;
+  body.innerHTML = `
+    <div class="sub-title" style="margin-top:0">选择工作台画风（6 套原创配色，简历打印纸面始终纯白）</div>
+    <div class="theme-grid">${cards}</div>
+    <div class="app-sec">
+      <div class="app-sec-row">
+        <div><b>明暗模式</b><div class="muted">可跟随操作系统自动切换深浅色</div></div>
+        <div class="app-seg" role="group" aria-label="明暗模式">
+          <button type="button" class="${th.mode === 'light' ? 'on' : ''}" data-ui-mode="light">浅色</button>
+          <button type="button" class="${th.mode === 'dark' ? 'on' : ''}" data-ui-mode="dark">深色</button>
+          <button type="button" class="${th.mode === 'auto' ? 'on' : ''}" data-ui-mode="auto">跟随系统</button>
+        </div>
+      </div>
+    </div>
+    <div class="app-sec">
+      <div class="app-sec-row">
+        <div><b>左侧活动栏风格</b><div class="muted">喜欢通透明亮可选「浅色通透」，喜欢沉稳聚焦可选「深色沉稳」</div></div>
+        <div class="app-seg" role="group" aria-label="活动栏风格">
+          <button type="button" class="${th.railStyle === 'tinted' ? 'on' : ''}" data-ui-rail="tinted">深色沉稳</button>
+          <button type="button" class="${th.railStyle === 'light' ? 'on' : ''}" data-ui-rail="light">浅色通透</button>
+        </div>
+      </div>
+    </div>
+    <div class="app-sec">
+      <div class="app-sec-row">
+        <div><b>自定义工作台主色</b><div class="muted">任意十六进制取色，或开启「跟随简历主题色」随当前简历自动协调</div></div>
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="uiFollowResumeChk" ${p.uiFollowResume ? 'checked' : ''}>跟随简历主题色</label>
+          <input type="color" id="uiAccentPicker" value="${curHex}" ${p.uiFollowResume ? 'disabled' : ''} style="width:32px;height:26px;padding:1px;border:1px solid var(--line-strong);border-radius:6px;background:transparent;cursor:pointer">
+          <input type="text" id="uiAccentHex" value="${curHex}" maxlength="7" ${p.uiFollowResume ? 'disabled' : ''} style="width:76px;height:26px;padding:0 6px;font-family:Consolas,monospace;font-size:12px">
+          ${p.uiAccentHex ? '<button type="button" class="btn mini ghost" data-ui-clear-hex="1">恢复画风色</button>' : ''}
+        </div>
+      </div>
+    </div>
+    <div class="app-sec" style="margin-bottom:0">
+      <div class="app-sec-row">
+        <div><b>界面紧凑度</b><div class="muted">13 寸笔记本或内容较多时，紧凑模式可在单屏展示更多表单与检查项</div></div>
+        <div class="app-seg" role="group" aria-label="界面紧凑度">
+          <button type="button" class="${!p.uiCompact ? 'on' : ''}" data-ui-compact="0">标准舒适</button>
+          <button type="button" class="${p.uiCompact ? 'on' : ''}" data-ui-compact="1">高密紧凑</button>
+        </div>
+      </div>
+    </div>`;
+}
+function openAppearanceDlg() {
+  renderAppearanceDlg();
+  if (!$('appearanceDlg').open) $('appearanceDlg').showModal();
+}
+if ($('appearanceBody')) {
+  $('appearanceBody').addEventListener('click', (ev) => {
+    const t = ev.target.closest('[data-ui-theme]');
+    if (t) { state.prefs.uiTheme = t.dataset.uiTheme; delete state.prefs.uiAccentHex; state.prefs.uiFollowResume = false; savePrefs(); applyAppearance(true); return; }
+    const m = ev.target.closest('[data-ui-mode]');
+    if (m) { state.prefs.themeMode = m.dataset.uiMode; state.prefs.theme = m.dataset.uiMode === 'dark' ? 'dark' : 'light'; savePrefs(); applyAppearance(true); return; }
+    const r = ev.target.closest('[data-ui-rail]');
+    if (r) { state.prefs.railStyle = r.dataset.uiRail; savePrefs(); applyAppearance(false); return; }
+    const c = ev.target.closest('[data-ui-compact]');
+    if (c) { state.prefs.uiCompact = c.dataset.uiCompact === '1'; savePrefs(); applyAppearance(false); setTimeout(fitZoom, 0); return; }
+    if (ev.target.closest('[data-ui-clear-hex]')) { delete state.prefs.uiAccentHex; savePrefs(); applyAppearance(false); }
+  });
+  $('appearanceBody').addEventListener('change', (ev) => {
+    if (ev.target && ev.target.id === 'uiFollowResumeChk') {
+      state.prefs.uiFollowResume = ev.target.checked;
+      savePrefs();
+      applyAppearance(false);
+    } else if (ev.target && ev.target.id === 'uiAccentHex') {
+      const v = ev.target.value.trim();
+      if (HEX_COLOR_RE.test(v)) { state.prefs.uiAccentHex = v.toLowerCase(); state.prefs.uiFollowResume = false; savePrefs(); applyAppearance(false); }
+      else toast('请输入 6 位十六进制颜色，如 #2858a8');
+    }
+  });
+  $('appearanceBody').addEventListener('input', (ev) => {
+    if (ev.target && ev.target.id === 'uiAccentPicker') {
+      state.prefs.uiAccentHex = ev.target.value.toLowerCase();
+      state.prefs.uiFollowResume = false;
+      savePrefs();
+      applyAppearance(false);
+    }
+  });
+}
+if ($('appearanceResetBtn')) {
+  $('appearanceResetBtn').addEventListener('click', () => {
+    delete state.prefs.uiTheme;
+    delete state.prefs.uiAccentHex;
+    delete state.prefs.uiFollowResume;
+    delete state.prefs.railStyle;
+    delete state.prefs.uiCompact;
+    state.prefs.themeMode = 'light';
+    state.prefs.theme = 'light';
+    savePrefs();
+    applyAppearance(true);
+    setTimeout(fitZoom, 0);
+    toast('已恢复默认工作台外观');
+  });
 }
 
 const STYLE_PRESETS_KEY = 'resume-studio.presets.v1';
@@ -64,6 +205,10 @@ function renderTplGallery() {
   const grid = $('tplGrid');
   if (!grid || !state.library) return;
   renderStylePresets();
+  if ($('tplFillBadge') && $('fill')) {
+    $('tplFillBadge').className = $('fill').className;
+    $('tplFillBadge').textContent = $('fill').textContent;
+  }
   const l = R().layout;
   const cur = TEMPLATES[l.template] ? l.template : 'asu';
   const ac = resolveAccent(l);
@@ -519,6 +664,7 @@ function cmdItems() {
     { cat: '编辑', label: '一键全文排版清洗（标点空格 / 箭头 / 机械格式）', kw: 'polish clean fix lint format 清洗 标点 空格 格式', run: () => commands.polishText() },
     { cat: '编辑', label: '在简历与备注中查找', kw: 'find search 查找 搜索', kbd: 'Ctrl+F', run: () => commands.find() },
     { cat: '视图', label: '切换 专注模式（隐藏右侧助手栏）', kw: 'zen focus 专注 全屏', run: () => commands.toggleZen() },
+    { cat: '视图', label: '打开 工作台外观与画风设置（6 套主题 / 浅色活动栏 / 自定义配色）', kw: 'appearance theme palette color rail 外观 画风 颜色 配色 主题 活动栏', run: () => commands.appearance() },
     { cat: '视图', label: '切换 浅色 / 深色界面主题', kw: 'dark light theme 深色 暗色 浅色', run: () => commands.toggleTheme() },
     { cat: '视图', label: '切换 HR 6 秒扫读视角', kw: 'skim hr 扫读 视角', run: () => commands.skim() },
     { cat: '视图', label: '打开 ATS 机读解析模拟', kw: 'ats parser 机读 招聘系统', run: () => commands.atsSim() },

@@ -926,6 +926,109 @@ function syncProfileToDocs(library, sourceDocId, opts) {
   return { updatedDocs, changedFields };
 }
 
+const UI_THEMES = {
+  pine: {
+    label: '松墨纸砚', desc: '暖米纸底 · 深松墨绿',
+    accent: '#1f6b5c', darkAccent: '#56c4a6', brand: '#163832', rail: '#16332e', railDark: '#0f1917',
+    bg: '#f2f1ec', sidebar: '#f9f8f4', subtle: '#f3f2ec', line: '#e3e2dc', lineStrong: '#cbcbc2',
+    darkBg: '#121515', darkSidebar: '#181c1c', darkSurface: '#1f2524', darkSubtle: '#262d2c', darkLine: '#2c3432',
+  },
+  slate: {
+    label: '海盐石板', desc: '冷雾白底 · 经典灰蓝',
+    accent: '#2858a8', darkAccent: '#6ea4ff', brand: '#1b355c', rail: '#16243a', railDark: '#0f1623',
+    bg: '#eff2f6', sidebar: '#f8f9fb', subtle: '#f1f4f8', line: '#dfe4ec', lineStrong: '#c5cedb',
+    darkBg: '#12151b', darkSidebar: '#171b23', darkSurface: '#1e2430', darkSubtle: '#252d3b', darkLine: '#2d3545',
+  },
+  ink: {
+    label: '极简墨白', desc: '纯白纸面 · 零干扰炭黑',
+    accent: '#26292e', darkAccent: '#c4cad4', brand: '#181a1d', rail: '#181a1d', railDark: '#0e1012',
+    bg: '#f3f3f4', sidebar: '#fafafa', subtle: '#f2f2f3', line: '#e4e4e7', lineStrong: '#ccccd2',
+    darkBg: '#121315', darkSidebar: '#18191c', darkSurface: '#202226', darkSubtle: '#282b30', darkLine: '#30333a',
+  },
+  sand: {
+    label: '暖杏陶土', desc: '亚麻暖底 · 陶土暖褐',
+    accent: '#9f4e2e', darkAccent: '#e79776', brand: '#592917', rail: '#2c1e1a', railDark: '#191210',
+    bg: '#f4efe8', sidebar: '#faf7f2', subtle: '#f3ede4', line: '#e4dbd0', lineStrong: '#cfc2b3',
+    darkBg: '#161312', darkSidebar: '#1d1917', darkSurface: '#26201d', darkSubtle: '#302824', darkLine: '#3a302b',
+  },
+  indigo: {
+    label: '靛青夜瓷', desc: '清瓷微蓝 · 现代靛青',
+    accent: '#444cb8', darkAccent: '#8e96ff', brand: '#282d73', rail: '#1c2042', railDark: '#111428',
+    bg: '#f1f3f9', sidebar: '#f8f9fd', subtle: '#eef1f9', line: '#dfe3f0', lineStrong: '#c5cce0',
+    darkBg: '#12131d', darkSidebar: '#171926', darkSurface: '#1f2233', darkSubtle: '#272b40', darkLine: '#30354d',
+  },
+  sage: {
+    label: '雾绿书房', desc: '护眼雾绿 · 柔和青苔',
+    accent: '#35704a', darkAccent: '#6fd195', brand: '#20452d', rail: '#1c3324', railDark: '#101c14',
+    bg: '#eef3ef', sidebar: '#f7faf7', subtle: '#edf3ee', line: '#dce6de', lineStrong: '#c1d1c4',
+    darkBg: '#121714', darkSidebar: '#171e1a', darkSurface: '#1e2722', darkSubtle: '#25312a', darkLine: '#2d3b33',
+  },
+};
+
+function mixHex(hex, targetHex, ratio) {
+  const parse = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const toH = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  const a = parse(hex);
+  const b = parse(targetHex);
+  return `#${toH(a[0] * (1 - ratio) + b[0] * ratio)}${toH(a[1] * (1 - ratio) + b[1] * ratio)}${toH(a[2] * (1 - ratio) + b[2] * ratio)}`;
+}
+
+/** 计算当前工作台外观的完整 CSS 变量集合（支持 6 套画风、深浅/跟随系统、深/浅活动栏与自定义主色）。 */
+function resolveUiTheme(prefs, resumeLayout, systemDark) {
+  const p = prefs || {};
+  const mode = ['light', 'dark', 'auto'].includes(p.themeMode) ? p.themeMode : (p.theme === 'dark' ? 'dark' : 'light');
+  const isDark = mode === 'dark' || (mode === 'auto' && !!systemDark);
+  const key = UI_THEMES[p.uiTheme] ? p.uiTheme : 'pine';
+  const base = UI_THEMES[key];
+  const railStyle = p.railStyle === 'light' ? 'light' : 'tinted';
+  let customHex = '';
+  if (p.uiFollowResume && resumeLayout) customHex = resolveAccent(resumeLayout).main;
+  else if (HEX_COLOR_RE.test(str(p.uiAccentHex))) customHex = p.uiAccentHex.toLowerCase();
+  const accent = isDark
+    ? (customHex ? mixHex(customHex, '#ffffff', 0.36) : base.darkAccent)
+    : (customHex || base.accent);
+  const accentSoft = isDark ? mixHex(accent, base.darkSurface, 0.78) : mixHex(accent, '#ffffff', 0.88);
+  const brand = isDark ? '#e8eceb' : (customHex ? mixHex(customHex, '#000000', 0.36) : base.brand);
+  const brandHover = isDark ? mixHex(accent, '#000000', 0.16) : mixHex(brand, '#ffffff', 0.14);
+  const primaryBg = isDark ? mixHex(customHex || base.accent, '#000000', 0.08) : brand;
+  const primaryHover = isDark ? mixHex(primaryBg, '#ffffff', 0.12) : brandHover;
+  const tintedRail = isDark ? (customHex ? mixHex(customHex, '#0b0e10', 0.86) : base.railDark) : (customHex ? mixHex(customHex, '#0e1416', 0.72) : base.rail);
+  const isLightRail = railStyle === 'light';
+  const railBg = isLightRail ? (isDark ? base.darkSidebar : base.sidebar) : tintedRail;
+  const railFg = isLightRail ? (isDark ? '#98a4a0' : '#5c6664') : 'rgba(232, 240, 238, .74)';
+  const railHoverFg = isLightRail ? (isDark ? '#ffffff' : '#18201e') : '#ffffff';
+  const railHoverBg = isLightRail ? (isDark ? 'rgba(255,255,255,.07)' : 'rgba(20,28,32,.06)') : 'rgba(255,255,255,.10)';
+  const railActiveBg = isLightRail ? accentSoft : 'rgba(255,255,255,.14)';
+  const railActiveFg = isLightRail ? accent : '#ffffff';
+  const railInd = isLightRail ? accent : (isDark ? accent : mixHex(accent, '#ffffff', 0.42));
+  const railBorder = isLightRail ? (isDark ? base.darkLine : base.line) : 'rgba(255,255,255,.08)';
+  const vars = {
+    '--blue': accent,
+    '--blue-soft': accentSoft,
+    '--brand': brand,
+    '--brand-hover': brandHover,
+    '--primary-bg': primaryBg,
+    '--primary-hover': primaryHover,
+    '--bg': isDark ? base.darkBg : base.bg,
+    '--sidebar': isDark ? base.darkSidebar : base.sidebar,
+    '--surface': isDark ? base.darkSurface : '#ffffff',
+    '--subtle': isDark ? base.darkSubtle : base.subtle,
+    '--line': isDark ? base.darkLine : base.line,
+    '--line-strong': isDark ? mixHex(base.darkLine, '#ffffff', 0.14) : base.lineStrong,
+    '--selected': accentSoft,
+    '--rail-bg': railBg,
+    '--rail-fg': railFg,
+    '--rail-hover-fg': railHoverFg,
+    '--rail-hover-bg': railHoverBg,
+    '--rail-active-bg': railActiveBg,
+    '--rail-active-fg': railActiveFg,
+    '--rail-ind': railInd,
+    '--rail-border': railBorder,
+    '--rail-sep': isLightRail ? (isDark ? base.darkLine : base.line) : 'rgba(255,255,255,.14)',
+  };
+  return { key, mode, isDark, railStyle, accent, vars };
+}
+
 function templateResume(key, profile, layout) {
   const t = RESUME_TEMPLATES[key];
   return normalize({

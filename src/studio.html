@@ -80,6 +80,7 @@
           <button data-cmd="atsSim">ATS 机读解析模拟…</button>
           <button data-cmd="find">查找（Ctrl+F）</button>
           <button data-cmd="mask">脱敏（隐去姓名、电话、邮箱、照片）</button>
+          <button data-cmd="appearance">界面外观与画风配色…</button>
           <button data-cmd="toggleTheme">切换浅色 / 深色界面</button>
           <button data-cmd="exportPng">导出高清 PNG 图片</button>
           <button data-cmd="exportSvg">导出矢量 SVG 图片</button>
@@ -120,7 +121,8 @@
       <button type="button" class="rail-btn" data-cmd="quickTailor" title="极速裁切板：按毫米开关经历与排分区"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 8l12 10M20 6 8 16"/></svg><span>裁切</span></button>
       <button type="button" class="rail-btn" id="insightsBtn" data-cmd="insights" title="评分迭代趋势与成就勋章墙"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg><span>趋势</span></button>
       <button type="button" class="rail-btn" id="zenBtn" data-cmd="toggleZen" title="专注模式：隐藏右侧助手栏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg><span>专注</span></button>
-      <button type="button" class="rail-btn" id="themeBtn" data-cmd="toggleTheme" title="切换浅色 / 深色界面（简历纸面保持纯白）" aria-label="切换深色模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg><span>深色</span></button>
+      <button type="button" class="rail-btn" id="appearanceBtn" data-cmd="appearance" title="界面画风与配色设置：6 套主题、浅/深活动栏与自定义主色"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a1.5 1.5 0 0 1 0-3h3a5 5 0 0 0 5-5 5 5 0 0 0-9-5Z"/><circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none"/><circle cx="10.5" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="8" r="1" fill="currentColor" stroke="none"/></svg><span>外观</span></button>
+      <button type="button" class="rail-btn" id="themeBtn" data-cmd="toggleTheme" title="快速切换浅色 / 深色界面（简历纸面保持纯白）" aria-label="切换深色模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg><span>深色</span></button>
       <button type="button" class="rail-btn" data-cmd="diagnostics" title="工作台数据完整性与存储自检"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3l7 4v5c0 5-3.5 8-7 9-3.5-1-7-4-7-9V7z"/><path d="M9.5 12.5 11 14l3.5-3.5"/></svg><span>自检</span></button>
       <button type="button" class="rail-btn" data-cmd="help" title="使用说明与快捷键（?）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4"/><path d="M12 17h.01"/></svg><span>说明</span></button>
     </nav>
@@ -262,7 +264,7 @@
   </div>
 
   <dialog id="tplDlg" class="tpl-dlg">
-    <div class="dlg-head"><span class="grow">模板画廊（13 套零位移纯 CSS 皮肤 · 含 3 套极省空间排版）</span><button class="btn mini primary" type="button" data-cmd="saveStylePreset" title="把当前皮肤、配色、字体与精细间距存为个人预设">＋ 存为我的样式</button><button class="btn mini" data-cmd="closeTop">关闭</button></div>
+    <div class="dlg-head"><span class="grow">模板画廊（13 套零位移纯 CSS 皮肤 · 含 3 套极省空间排版）</span><span class="badge ok" id="tplFillBadge" title="切换模板时实时更新 A4 占用">—</span><button class="btn mini primary" type="button" data-cmd="saveStylePreset" title="把当前皮肤、配色、字体与精细间距存为个人预设">＋ 存为我的样式</button><button class="btn mini" data-cmd="closeTop">关闭</button></div>
     <div class="dlg-body">
       <div class="preset-bar" id="stylePresetBar" hidden></div>
       <div class="tpl-filter" id="tplFilter" role="tablist" aria-label="按风格筛选模板">
@@ -404,6 +406,11 @@
   <dialog id="diagDlg" class="wide">
     <div class="dlg-head"><span class="grow">工作台健康与数据完整性自检</span><button class="btn mini" data-cmd="closeTop">关闭</button></div>
     <div class="dlg-body" id="diagBody"></div>
+  </dialog>
+
+  <dialog id="appearanceDlg" class="wide">
+    <div class="dlg-head"><span class="grow">工作台外观与画风设置（不影响简历打印配色）</span><button class="btn mini" type="button" id="appearanceResetBtn">恢复默认</button><button class="btn mini" data-cmd="closeTop">关闭</button></div>
+    <div class="dlg-body" id="appearanceBody"></div>
   </dialog>
 
   <dialog id="practiceDlg" class="practice">
