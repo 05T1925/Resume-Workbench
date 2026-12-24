@@ -471,6 +471,25 @@ async function snapNow(doc, label) {
   histMark[doc.id] = { at: Date.now(), text };
 }
 
+/** 手动保存一版带备注名的里程碑快照（存入本机 IndexedDB 历史，可随时对比或恢复）。 */
+async function manualSnapshot() {
+  if (typeof ensureMdSynced === 'function' && !(await ensureMdSynced(false))) return;
+  const doc = activeDoc();
+  if (!doc) return;
+  const def = doc.resume && doc.resume.target && doc.resume.target.company
+    ? `投递${doc.resume.target.company}前`
+    : '里程碑定稿';
+  const label = await askText('给这版里程碑快照起个备注名（方便日后对比或回退）', def);
+  if (!label) return;
+  try {
+    await snapNow(doc, label.trim());
+    if ($('histDlg') && $('histDlg').open) openHistory();
+    toast(`已保存里程碑快照「${label.trim()}」，可在「文件 → 历史版本」随时对比或恢复`);
+  } catch (e) {
+    toast('当前浏览器不支持本地历史数据库，建议改用「文件 → 下载全部备份」');
+  }
+}
+
 /** 打开或切换到某份简历时：内容和最近一次历史不同，就先留一版“打开时”。 */
 async function ensureBaseline(docId) {
   try {

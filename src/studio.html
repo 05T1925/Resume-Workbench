@@ -207,6 +207,17 @@
   .item-no { width: 22px; height: 22px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); font-size: 11.5px; font-weight: 700; line-height: 22px; text-align: center; }
   .item input { font-weight: 650; }
   .item-actions { grid-column: 2; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  .bullet-pill { margin-left: auto; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-variant-numeric: tabular-nums; background: var(--subtle); color: var(--muted); white-space: nowrap; }
+  .bullet-pill.ok { background: #e6f4ea; color: var(--ok); font-weight: 600; }
+  .bullet-pill.warn { background: #fff4e0; color: var(--warn); font-weight: 600; }
+  html[data-theme="dark"] .bullet-pill.ok { background: #193625; color: #6ed892; }
+  html[data-theme="dark"] .bullet-pill.warn { background: #382a13; color: #f4be67; }
+  .diag-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .diag-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--sidebar); }
+  .diag-card b { display: block; font-size: 18px; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .diag-card span { font-size: 11.5px; color: var(--muted); }
+  .diag-row { display: flex; align-items: center; gap: 8px; padding: 7px 2px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+  .diag-row:last-child { border-bottom: 0; }
   .fmt-bar { display: inline-flex; align-items: center; gap: 2px; margin-right: 4px; padding: 1px 3px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
   .fmt-bar button { height: 21px; min-width: 22px; padding: 0 5px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 700; cursor: pointer; }
   .fmt-bar button:hover { background: var(--blue-soft); color: var(--blue); }
@@ -1030,7 +1041,9 @@
         <button data-cmd="pdfCheck" title="准备投出去的那份 PDF：招聘系统能不能读出文字、联系方式、页数大小文件名、是不是最新版">检查要投递的 PDF…</button>
         <button data-cmd="save">保存到文件　Ctrl+S</button>
         <button data-cmd="saveAs">另存为…</button>
+        <button data-cmd="manualSnap" title="立即给当前简历打一个带名称的里程碑快照，方便大幅改稿前留退路">存个里程碑快照…</button>
         <button data-cmd="history">历史版本与最近删除…</button>
+        <button data-cmd="diagnostics" title="检查本机存储配额、数据库状态、图片去重与孤立快照完整性">工作台数据自检…</button>
         <button data-cmd="reloadPreview">重新加载预览（版面没跟上时）</button>
         <button data-cmd="backup">下载全部备份（含投递记录）</button>
         <button data-cmd="restore">恢复备份…</button>
@@ -1380,8 +1393,13 @@
   </dialog>
 
   <dialog id="histDlg">
-    <div class="dlg-head"><span class="grow">历史版本与最近删除</span><button class="btn mini" data-cmd="closeDlg">关闭</button></div>
+    <div class="dlg-head"><span class="grow">历史版本与最近删除</span><button class="btn mini primary" data-cmd="manualSnap">＋ 立即存一版快照</button><button class="btn mini" data-cmd="closeDlg">关闭</button></div>
     <div class="dlg-body" id="histBody"></div>
+  </dialog>
+
+  <dialog id="diagDlg" class="wide">
+    <div class="dlg-head"><span class="grow">工作台健康与数据完整性自检</span><button class="btn mini" data-cmd="closeTop">关闭</button></div>
+    <div class="dlg-body" id="diagBody"></div>
   </dialog>
 
   <dialog id="practiceDlg" class="practice">

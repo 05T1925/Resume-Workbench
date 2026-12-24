@@ -103,9 +103,20 @@ function field(label, path, value, opts = {}) {
   return `<label class="${cls}">${label}<input data-path="${path}" value="${attr(value)}" placeholder="${attr(opts.ph)}"></label>`;
 }
 
+function bulletCraftInfo(text) {
+  const clean = plain(text || '').replace(/\s+/g, '');
+  const len = clean.length;
+  if (!len) return { cls: '', label: '0 字', title: '尚未填写正文' };
+  const hasMetric = /\d/.test(clean);
+  if (len > 90) return { cls: 'warn', label: `偏长 ${len} 字`, title: '单条要点超过 90 字容易占 3 行以上，建议拆条或精简' };
+  if (hasMetric) return { cls: 'ok', label: `${len} 字 · 含数据`, title: '字数适中且包含量化数字' };
+  return { cls: '', label: `${len} 字`, title: '建议尽可能补充可核验的数字结果（口径写进备注）' };
+}
+
 function itemsHtml(list, basePath, kind) {
   return list.map((it, i) => {
     const memoOpen = state.openMemos.has(it.id);
+    const craft = kind === 'entries' ? bulletCraftInfo(it.text) : null;
     return `<div class="item${it.hidden ? ' is-hidden' : ''}">
       <span class="item-no" title="${it.hidden ? '这一条在本版隐藏：不打印，内容留着' : ''}">${it.hidden ? '隐' : i + 1}</span>
       <input data-path="${basePath}.${i}.label" value="${attr(it.label)}" placeholder="${kind === 'lines' ? '类别，如：后端' : '小标题，如：可靠异步任务'}">
@@ -126,6 +137,7 @@ function itemsHtml(list, basePath, kind) {
         ${kind === 'entries' && it.text.trim() ? `<button class="btn mini" data-act="ai-bullet" data-path="${basePath}.${i}" title="生成这条的改写提示词，AI 回复贴回来后逐条审阅">AI 改写</button>` : ''}
         <button class="btn mini" data-act="toggle-item" data-path="${basePath}.${i}" title="${it.hidden ? '在这一份里重新显示' : '只是这一份不想印（比如压回一页）：不打印、不导出，内容和备注都留着'}">${it.hidden ? '显示' : '隐藏'}</button>
         <button class="btn mini danger" data-act="remove" data-path="${basePath}" data-index="${i}">删除</button>
+        ${craft ? `<span class="bullet-pill${craft.cls ? ` ${craft.cls}` : ''}" data-bullet-meta="${basePath}.${i}.text" title="${attr(craft.title)}">${esc(craft.label)}</span>` : ''}
       </div>
     </div>`;
   }).join('') + `<button class="btn add" data-act="add-item" data-path="${basePath}">＋ 添加一条</button>`;
@@ -2892,6 +2904,15 @@ editorEl.addEventListener('input', (ev) => {
     return;
   }
   onFieldInput(ev);
+  if (ev.target && ev.target.dataset && ev.target.dataset.path) {
+    const pill = editorEl.querySelector(`.bullet-pill[data-bullet-meta="${ev.target.dataset.path}"]`);
+    if (pill) {
+      const c = bulletCraftInfo(ev.target.value);
+      pill.className = `bullet-pill${c.cls ? ` ${c.cls}` : ''}`;
+      pill.textContent = c.label;
+      pill.title = c.title;
+    }
+  }
 });
 function applyFreePropInput(target) {
   if (!target || !target.dataset) return false;
@@ -5700,30 +5721,37 @@ const commands = {
     download(`简历体检报告-${fileBase()}.html`, html, 'text/html');
     toast(`已导出离线体检诊断报告（${state.mask ? '已脱敏' : '未脱敏，分享前注意隐私'}）`);
   },
-  wordDoc: () => {
+  wordDoc: async () => {
+    if (!(await ensureMdSynced(false))) return;
     download(exportName('doc'), wordDocHtml(R(), { mask: state.mask }), 'application/msword;charset=utf-8');
     toast('已导出 Word 兼容版（.doc）：可用 Word 或 WPS 直接打开编辑');
   },
-  exportSvg: () => {
+  exportSvg: async () => {
+    if (!(await ensureMdSynced(false))) return;
     const bs = paperBaseSize(R().layout);
-    const h = Math.max(bs.h, iframe.offsetHeight || bs.h);
+    const sh = iframe.contentDocument && iframe.contentDocument.querySelector('.sheet');
+    const h = Math.max(bs.h, Math.min(3600, sh ? Math.ceil(sh.scrollHeight) : (iframe.offsetHeight || bs.h)));
     const svg = resumeSvgMarkup(R(), previewOpts({ css: ASU_CSS }), bs.w, h);
     download(exportName('svg'), svg, 'image/svg+xml;charset=utf-8');
-    toast('已导出矢量 SVG 简历图片');
+    toast(`已导出矢量 SVG 简历图片（${bs.w}×${h}）`);
   },
-  exportPng: () => {
+  exportPng: async () => {
+    if (state._pngBusy) return;
+    if (!(await ensureMdSynced(false))) return;
+    state._pngBusy = true;
     const bs = paperBaseSize(R().layout);
     const w = bs.w;
-    const h = Math.max(bs.h, iframe.offsetHeight || bs.h);
+    const sh = iframe.contentDocument && iframe.contentDocument.querySelector('.sheet');
+    const h = Math.max(bs.h, Math.min(3600, sh ? Math.ceil(sh.scrollHeight) : (iframe.offsetHeight || bs.h)));
     const svg = resumeSvgMarkup(R(), previewOpts({ css: ASU_CSS }), w, h);
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
     const img = new Image();
     img.onload = () => {
       try {
-        const scale = 2;
+        const scale = w * h * 4 > 16000000 ? 1.5 : 2;
         const c = document.createElement('canvas');
-        c.width = w * scale;
-        c.height = h * scale;
+        c.width = Math.round(w * scale);
+        c.height = Math.round(h * scale);
         const ctx = c.getContext('2d');
         ctx.fillStyle = R().layout.paperBg || '#ffffff';
         ctx.fillRect(0, 0, c.width, c.height);
@@ -5731,21 +5759,23 @@ const commands = {
         ctx.drawImage(img, 0, 0);
         URL.revokeObjectURL(url);
         c.toBlob((blob) => {
+          state._pngBusy = false;
           if (!blob) { toast('PNG 生成失败，请改用「导出 PDF」或「矢量 SVG」'); return; }
           const a = document.createElement('a');
           a.href = URL.createObjectURL(blob);
           a.download = exportName('png');
           a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-          toast(`已导出高清 PNG 图片（${w * scale}×${h * scale}）`);
+          toast(`已导出高清 PNG 图片（${c.width}×${c.height}）`);
         }, 'image/png');
       } catch (e) {
+        state._pngBusy = false;
         URL.revokeObjectURL(url);
         toast('浏览器限制了画布图片导出，已改为导出矢量 SVG');
         commands.exportSvg();
       }
     };
-    img.onerror = () => { URL.revokeObjectURL(url); toast('PNG 渲染失败，请尝试导出 PDF 或 SVG'); };
+    img.onerror = () => { state._pngBusy = false; URL.revokeObjectURL(url); toast('PNG 渲染失败，请尝试导出 PDF 或 SVG'); };
     img.src = url;
   },
   toggleEditor: () => {
@@ -5791,6 +5821,8 @@ const commands = {
     setTimeout(fitZoom, 0);
     toast(state.zen ? '已进入专注模式：右侧助手栏已隐藏（再次点击「专注」恢复）' : '已退出专注模式');
   },
+  manualSnap: () => { if (typeof manualSnapshot === 'function') manualSnapshot(); },
+  diagnostics: () => openDiagnostics(),
   atsSim: openAtsSim,
   cmdPalette: openCmdPalette,
   tour: startTour,
@@ -5881,9 +5913,9 @@ const commands = {
   },
   pdf: exportPdf,
   printAnyway: () => { $('reviewDlg').close(); printNow(); },
-  html: () => { download(exportName('html'), documentHtml(R(), previewOpts({ locatable: false, guide: false })), 'text/html'); toast('已导出单文件 HTML'); },
-  md: () => { download(exportName('md'), resumeMarkdown(R(), { mask: state.mask }), 'text/markdown'); toast('已导出 Markdown'); },
-  plainTxt: () => { download(exportName('txt'), resumePlainText(R(), { mask: state.mask }), 'text/plain;charset=utf-8'); toast('已导出纯文本简历（.txt，无 Markdown 符号）'); },
+  html: async () => { if (!(await ensureMdSynced(false))) return; download(exportName('html'), documentHtml(R(), previewOpts({ locatable: false, guide: false })), 'text/html'); toast('已导出单文件 HTML'); },
+  md: async () => { if (!(await ensureMdSynced(false))) return; download(exportName('md'), resumeMarkdown(R(), { mask: state.mask }), 'text/markdown'); toast('已导出 Markdown'); },
+  plainTxt: async () => { if (!(await ensureMdSynced(false))) return; download(exportName('txt'), resumePlainText(R(), { mask: state.mask }), 'text/plain;charset=utf-8'); toast('已导出纯文本简历（.txt，无 Markdown 符号）'); },
   offerCompare: () => { if (typeof openOfferCompare === 'function') openOfferCompare(); },
   prepMd: () => { download(`${exportFileName(R())}-面试准备稿.md`, prepMarkdown(), 'text/markdown'); toast('已导出面试准备稿（含备注，只给自己看）'); },
   copyPrep: async () => { await copyAndTell(prepMarkdown(), '已复制面试准备稿'); },
@@ -6019,6 +6051,8 @@ function cmdItems() {
     { cat: '投递', label: '打开 Offer 薪资与总包横向对比', kw: 'offer salary package compare 薪资 总包 对比', run: () => commands.offerCompare() },
     { cat: '导出', label: '下载全部数据备份（JSON）', kw: 'backup json 备份', run: () => commands.backup() },
     { cat: '助手', label: '切换到 体检 / JD 匹配 / 面试准备 / 投递 / 网申', kw: 'tab jd prep apps apply 助手', run: () => { showHelper(); setTab('jd'); savePrefs(); renderAssistant(); } },
+    { cat: '文档', label: '立即保存一版带名称的里程碑快照', kw: 'snapshot milestone backup history 快照 里程碑 存档', run: () => commands.manualSnap() },
+    { cat: '文档', label: '运行 工作台健康与数据完整性自检', kw: 'diagnostics storage health audit 自检 诊断 存储', run: () => commands.diagnostics() },
     { cat: '文档', label: '管理我的简历（切换 / 复制 / 新建）', kw: 'docs resume 简历 多版本', run: () => commands.docs() },
     { cat: '文档', label: '导入旧简历（Word / PDF / 文本）', kw: 'import docx pdf 导入', run: () => commands.importOpen() },
     { cat: '版式', label: '打开精细排版与正文墨色矩阵', kw: 'typo spacing margin ink 间距 字号 颜色', run: () => commands.typoModal() },
@@ -6105,11 +6139,11 @@ function openAtsSim() {
 }
 
 const TOUR_STEPS = [
-  { sel: '#editor .editor-sticky', title: '表单 / Markdown 双向直编 + 行内微栏', desc: '顶部随时切换表单与带行号 Markdown 直编，章节胶囊一键直达；正文里支持 Ctrl+B 加粗、Ctrl+E 代码、Ctrl+Shift+H 高亮成果。' },
-  { sel: '#previewBar', title: '10 套零位移皮肤 + 自由取色与精细排版', desc: '点「模板画廊」预览 10 套纯 CSS 皮肤，点色点支持 8 组预设与任意 #HEX 取色；支持页头居中、正文两端对齐、自定义行距与「自动一页」。' },
-  { sel: '#panel', title: '五维健康度仪表盘、客观徽章与趋势图', desc: '实时评估基础完整、版面视觉、表达质量、成果证据与岗位印证；支持一键修复机械格式问题、原稿侧边批注与杂志风离线报告导出。' },
-  { sel: '#cmdBtn', title: '⌘K / Ctrl+K 全局命令面板与专注模式', desc: '随时按 Ctrl+K 快速切换皮肤、开启 ATS 机读模拟、导出 Word/PDF 或切换深色模式；点右侧「专注」可隐藏助手栏全神精修。' },
-  { sel: '[data-cmd="pdf"]', title: '多格式离线导出 + 投递后面试闭环', desc: '支持 PDF、Word(.doc)、HTML、Markdown 与离线诊断报告；右侧「投递」「面试准备」还能冻结版本并完成口述演练。' },
+  { sel: '#editor .editor-sticky', title: '表单 / Markdown / 版面微调 + 极速裁切', desc: '顶部随时切换表单、带行号 Markdown 与版面微调；点「裁切」或顶栏占用率即可按毫米查看各段高度并快速显隐经历。' },
+  { sel: '#previewBar', title: '13 套零位移皮肤 + 页头压缩与精调', desc: '点「模板画廊」预览 13 套纯 CSS 皮肤（含 3 套极省高密模板），支持独立页头整合/单行压缩、极密间距、「自动一页」与「精调 ▾」。' },
+  { sel: '#panel', title: '五维健康度 + A4 空间预算分析仪', desc: '实时拆解页头与各分区毫米占比，提供一页压行建议、一键排版清洗、原稿侧边批注与离线诊断报告导出。' },
+  { sel: '#cmdBtn', title: '⌘K / Ctrl+K 全局命令面板与专注模式', desc: '随时按 Ctrl+K 快速切换皮肤、极速裁切、全文清洗、开启 ATS 机读模拟或切换深色模式；点右侧「专注」可全神精修。' },
+  { sel: '[data-cmd="pdf"]', title: '多格式离线导出 + 投递与面试闭环', desc: '支持 PDF、Word(.doc)、PNG、SVG、纯文本与里程碑快照；右侧「投递」「面试准备」可冻结版本、核算 Offer 与口述演练。' },
 ];
 let tourIdx = 0;
 function renderTourStep() {
@@ -6306,6 +6340,63 @@ $('tailorBody').addEventListener('change', (ev) => {
   changed(true);
   renderTailorDlg();
   toast(e.hidden ? `已隐藏「${e.org || '该段经历'}」（内容与备注保留，Ctrl+Z 可撤销）` : `已重新显示「${e.org || '该段经历'}」`);
+});
+
+async function openDiagnostics() {
+  const body = $('diagBody');
+  if (!body || !state.library) return;
+  const info = auditLibraryIntegrity(state.library);
+  const usedBytes = storageUsage(STORE);
+  const usedKb = Math.max(1, Math.round(usedBytes / 1024));
+  const quotaPct = Math.max(1, Math.round((usedBytes / STORAGE_QUOTA_CHARS) * 100));
+  let idbOk = false;
+  let histN = 0;
+  try {
+    const hs = await listHistory(activeDoc().id);
+    idbOk = true;
+    histN = hs.length;
+  } catch (e) { idbOk = false; }
+  const mdDirty = state.editorMode === 'md' && state.mdDraft != null && state.mdDraft.trim() !== resumeMarkdown(R()).trim();
+  const lastBk = state.prefs.lastBackupAt;
+  const bkDays = lastBk ? Math.floor((Date.now() - lastBk) / 86400000) : null;
+  const rows = [
+    ['本地存储（localStorage）', STORE.ok ? '正常可写' : '受限（仅内存）', STORE.ok ? 'tone-green' : 'tone-red', `${usedKb} KB · 占浏览器配额 ${quotaPct}%`],
+    ['历史数据库（IndexedDB）', idbOk ? '正常' : '不可用', idbOk ? 'tone-green' : 'tone-amber', idbOk ? `当前简历保留 ${histN} 版历史快照` : '无法保存自动历史，请定期下载备份'],
+    ['图片去重资产库', info.assetCount ? `已去重 ${info.assetCount} 张` : '暂无外置图片', 'tone-blue', '证件照、经历图标与纸面插图多版本共享同一份编码'],
+    ['简历库引用完整性', info.healthy ? '完整无孤立项' : `发现 ${info.orphanSnaps.length} 份孤立快照`, info.healthy ? 'tone-green' : 'tone-amber', `共 ${info.docCount} 份简历 · ${info.appCount} 条投递 · ${info.snapCount} 份冻结版`],
+    ['编辑区草稿状态', mdDirty ? '有未同步 Markdown 草稿' : '全部已同步', mdDirty ? 'tone-amber' : 'tone-green', mdDirty ? '保存、切换或导出前会自动提示同步' : '表单 / Markdown / 预览三方数据一致'],
+    ['最近离线备份', lastBk ? (bkDays ? `${bkDays} 天前` : '今天已备份') : '尚未下载备份', !lastBk || bkDays >= 7 ? 'tone-amber' : 'tone-green', '换电脑或清浏览器缓存前建议保留一份 JSON 备份'],
+  ];
+  body.innerHTML = `<div class="diag-grid">
+      <div class="diag-card"><b>${usedKb} KB</b><span>本机存储占用（${quotaPct}%）</span></div>
+      <div class="diag-card"><b>${info.docCount} 份 / ${info.appCount} 条</b><span>简历版本 / 投递记录</span></div>
+      <div class="diag-card"><b>${histN} 版</b><span>当前简历历史快照</span></div>
+    </div>
+    <div>${rows.map(([k, st, tone, sub]) => `<div class="diag-row"><b style="width:168px;flex:none">${esc(k)}</b><span class="pill ${tone}">${esc(st)}</span><span class="muted grow">${esc(sub)}</span></div>`).join('')}</div>
+    <div class="row" style="margin-top:14px;justify-content:flex-end;gap:8px">
+      ${info.orphanSnaps.length ? `<button class="btn mini" type="button" data-diag-act="prune">清理 ${info.orphanSnaps.length} 份孤立快照</button>` : ''}
+      <button class="btn mini" type="button" data-diag-act="snap">立即存一版里程碑快照</button>
+      <button class="btn mini primary" type="button" data-diag-act="backup">下载完整备份（JSON）</button>
+    </div>`;
+  if (!$('diagDlg').open) $('diagDlg').showModal();
+}
+$('diagBody').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-diag-act]');
+  if (!b) return;
+  const act = b.dataset.diagAct;
+  if (act === 'prune') {
+    if (refuseReadonly()) return;
+    const n = pruneOrphanSnaps(state.library);
+    persist();
+    openDiagnostics();
+    toast(n ? `已清理 ${n} 份未被投递记录引用的孤立快照` : '没有需要清理的孤立快照');
+  } else if (act === 'snap') {
+    $('diagDlg').close();
+    commands.manualSnap();
+  } else if (act === 'backup') {
+    commands.backup();
+    setTimeout(() => { if ($('diagDlg').open) openDiagnostics(); }, 100);
+  }
 });
 
 function renderAll() {
