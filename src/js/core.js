@@ -5,7 +5,7 @@ const FONT_SIZES = [9, 9.5, 10, 10.5, 11];
 const DENSITIES = {
   ultra: { label: '极密', hint: '极限压页：超多实习/项目硬塞进一页', lh: 1.16 },
   compact: { label: '紧凑', hint: '经历多，压缩留白', lh: 1.24 },
-  standard: { label: '标准', hint: 'ASu 默认间距', lh: 1.34 },
+  standard: { label: '标准', hint: '经典平衡间距', lh: 1.34 },
   relaxed: { label: '舒展', hint: '内容少，增加呼吸感', lh: 1.42 },
 };
 const ACCENTS = {
@@ -33,7 +33,7 @@ function resolveAccent(layout) {
 }
 // 简历视觉皮肤（纯 CSS 装饰，不改变 DOM 结构与内容，切换皮肤 100% 保留所有经历与交互）
 const TEMPLATES = {
-  asu: { label: 'ASu 经典', cat: 'tech', hint: '主题色底线 + 浅灰经历色带，技术岗高密度标配' },
+  asu: { label: '经典单栏', cat: 'tech', hint: '主题色底线 + 浅灰经历色带，技术岗高密度标配' },
   minimal: { label: '极简线条', cat: 'modern', hint: '去背景色带、细底线，清爽利落适合外企与大厂' },
   sidebar: { label: '左侧色条', cat: 'modern', hint: '左缘主题色细线 + 浅底分区标题，层次清晰' },
   academic: { label: '居中学术', cat: 'biz', hint: '分区标题两侧细横线，稳重规整适合算法与科研' },
@@ -670,8 +670,33 @@ function roleGap(a, b) {
 function exportFileName(r) {
   if (r.target.fileName.trim()) return safeFileName(r.target.fileName);
   const school = (r.sections.find((s) => s.kind === 'entries' && /教育/.test(s.title)) || { entries: [] }).entries[0];
-  const role = r.target.role || (r.profile.identity.match(/求职方向[：:]\s*([^·|]+)/) || [])[1] || '';
+  const role = r.target.role || (r.profile.identity.match(/求职(?:方向|意向|岗位)[：:]\s*([^·|｜]+)/) || [])[1] || '';
   return safeFileName([r.profile.name, role.trim().replace(/\s*\/\s*/g, '·'), school ? school.org : ''].filter(Boolean).join('-'));
+}
+
+const FILE_NAME_PRESETS = [
+  { key: 'default', label: '姓名-岗位-学校' },
+  { key: 'company', label: '公司-姓名-岗位' },
+  { key: 'phone', label: '姓名-岗位-电话' },
+  { key: 'grad', label: '姓名-届次学历-岗位' },
+];
+/** 按常见校招/社招命名规范生成安全导出文件名（不含扩展名）。 */
+function buildFileNamePreset(r, presetKey) {
+  const edu = (r.sections.find((s) => s.kind === 'entries' && /教育/.test(s.title)) || { entries: [] }).entries[0];
+  const school = edu ? edu.org.trim() : '';
+  const role = (r.target.role || (r.profile.identity.match(/求职(?:方向|意向|岗位)[：:]\s*([^·|｜]+)/) || [])[1] || '').trim().replace(/\s*\/\s*/g, '·');
+  const name = str(r.profile.name).trim();
+  const company = str(r.target.company).trim();
+  const phone = str(r.profile.phone).replace(/[^\d+]/g, '');
+  const gradMatch = `${r.profile.identity || ''} ${edu ? edu.role || '' : ''}`.match(/(\d{2,4}\s*届|\d+\s*年(?:工作)?经验|本科|硕士|博士|研究生)/g);
+  const grad = gradMatch ? [...new Set(gradMatch.map((s) => s.replace(/\s+/g, '')))].slice(0, 2).join('') : '';
+  let parts;
+  if (presetKey === 'company') parts = [company, name, role];
+  else if (presetKey === 'phone') parts = [name, role, phone];
+  else if (presetKey === 'grad') parts = [name, grad || school, role];
+  else parts = [name, role, school];
+  const joined = parts.filter(Boolean).join('-');
+  return safeFileName(joined || name || '简历');
 }
 
 /**

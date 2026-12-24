@@ -10,7 +10,7 @@ const code = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage']
 const seed = JSON.parse(fs.readFileSync(path.join(src, 'seed.json'), 'utf8'));
 const ctx = vm.createContext({ console, TextDecoder, DecompressionStream });
 vm.runInContext(`${code}\nthis.api = {
-  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, resolveHeaderStyle, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
+  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, resolveHeaderStyle, buildFileNamePreset, FILE_NAME_PRESETS, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
   resolveAccent, TEMPLATES, ACCENTS, DENSITIES, HEADER_STYLES, INLINE_ICONS, TYPO_SPEC, TEXT_COLORS,
   sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, resumeMetrics, atsSimulate, pitchDrafts, cnNumText,
   fillerStats, pauseStats, rehearseReport, normRehearsals, lastRehearsal,
@@ -494,6 +494,21 @@ test('页头压缩整合（整合极简/单行极省）、极密间距、9pt 字
   delete n3.layout.headerStyle;
   assert.strictEqual(A.resolveHeaderStyle(n3.layout), 'compact');
   assert.ok(A.extraCss(n3.layout).includes('data-template="atsdense"'));
+});
+
+test('导出文件名快捷规范支持校招/社招 4 种规则并自动清理非法字符', () => {
+  const r = fresh();
+  r.target.company = '示例/科技:总部';
+  r.target.role = '后端 / Agent 开发';
+  assert.strictEqual(A.FILE_NAME_PRESETS.length, 4);
+  const fDefault = A.buildFileNamePreset(r, 'default');
+  const fCompany = A.buildFileNamePreset(r, 'company');
+  const fPhone = A.buildFileNamePreset(r, 'phone');
+  const fGrad = A.buildFileNamePreset(r, 'grad');
+  assert.ok(fDefault.includes('张示例') && fDefault.includes('示例大学') && !/[\/\\:*?"<>|]/.test(fDefault));
+  assert.ok(fCompany.startsWith('示例') && fCompany.includes('张示例') && !/[\/\\:*?"<>|]/.test(fCompany));
+  assert.ok(fPhone.includes('13800000000') && fPhone.includes('张示例'));
+  assert.ok(fGrad.includes('张示例') && /2028届|本科/.test(fGrad));
 });
 
 console.log(`${passed} passed, ${failed.length} failed`);
