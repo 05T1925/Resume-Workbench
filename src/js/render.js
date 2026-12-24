@@ -493,35 +493,44 @@ function wordDocHtml(resume, opts) {
   const p = r.profile;
   const ac = resolveAccent(r.layout);
   const pg = pageBox(r.layout);
+  const lang = r.layout && r.layout.lang === 'en' ? 'en' : 'zh';
+  const colon = lang === 'en' ? ': ' : '：';
+  const hStyle = resolveHeaderStyle(r.layout);
   const title = esc(o.mask ? maskedFileName(resume) : exportFileName(resume));
   const contacts = [p.phone, p.email, p.city, p.homepage].filter(Boolean).map(esc).join(' &nbsp;|&nbsp; ');
   const parts = [];
-  parts.push(`<div class="hd"><h1>${esc(p.name)}</h1>${contacts ? `<p class="meta">${contacts}</p>` : ''}${p.identity ? `<p class="meta"><b>${esc(p.identity)}</b></p>` : ''}${p.focus ? `<p class="meta"><b>${esc(p.focus)}</b></p>` : ''}</div>`);
+  if (hStyle === 'compact' || hStyle === 'inline') {
+    const merged = [p.phone, p.email, p.city, p.identity].filter(Boolean).map(esc).join(' &nbsp;|&nbsp; ');
+    const subLine = [p.focus, p.homepage].filter(Boolean).map(esc).join(' &nbsp;|&nbsp; ');
+    parts.push(`<div class="hd"><h1>${esc(p.name)}</h1>${merged ? `<p class="meta">${merged}</p>` : ''}${subLine ? `<p class="meta">${subLine}</p>` : ''}</div>`);
+  } else {
+    parts.push(`<div class="hd"><h1>${esc(p.name)}</h1>${contacts ? `<p class="meta">${contacts}</p>` : ''}${p.identity ? `<p class="meta"><b>${esc(p.identity)}</b></p>` : ''}${p.focus ? `<p class="meta"><b>${esc(p.focus)}</b></p>` : ''}</div>`);
+  }
   r.sections.forEach((s) => {
     if (s.kind === 'lines') {
       const ls = s.lines.filter(shownItem);
       if (!ls.length) return;
       parts.push(`<h2>${esc(s.title)}</h2>`);
-      ls.forEach((l) => parts.push(`<p class="ln">${l.label ? `<b>${esc(l.label)}：</b>` : ''}${richHtml(l.text)}</p>`));
+      ls.forEach((l) => parts.push(`<p class="ln">${l.label ? `<b>${esc(l.label)}${colon}</b>` : ''}${richHtml(l.text)}</p>`));
       return;
     }
     const es = visibleEntries(s);
     if (!es.length) return;
     parts.push(`<h2>${esc(s.title)}</h2>`);
     es.forEach((e) => {
-      const dt = dateText(e);
+      const dt = dateText(e, lang);
       parts.push(`<table class="ent" width="100%" cellspacing="0" cellpadding="0"><tr><td><b>${esc(e.org)}${e.role ? ` · ${esc(e.role)}` : ''}</b></td><td align="right" class="dt">${esc(dt)}</td></tr></table>`);
       if (e.note) parts.push(`<p class="ln">${richHtml(e.note)}</p>`);
       if (e.subtitle) parts.push(`<p class="sub">${esc(e.subtitle)}</p>`);
       const bs = e.bullets.filter(shownItem);
-      if (bs.length) parts.push(`<ul>${bs.map((b) => `<li>${b.label ? `<b>${esc(b.label)}：</b>` : ''}${richHtml(b.text)}</li>`).join('')}</ul>`);
+      if (bs.length) parts.push(`<ul>${bs.map((b) => `<li>${b.label ? `<b>${esc(b.label)}${colon}</b>` : ''}${richHtml(b.text)}</li>`).join('')}</ul>`);
     });
   });
   return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${title}</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]--><style>
 @page WordSection1{size:210mm 297mm;margin:${pg.t}mm ${pg.x}mm ${pg.b}mm ${pg.x}mm;}
 div.WordSection1{page:WordSection1;}
-body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;font-size:${r.layout.fontSize}pt;line-height:${r.layout.lineHeight || 1.38};color:#151515;margin:0;}
-.hd{margin-bottom:6pt;${r.layout.headerAlign === 'center' ? 'text-align:center;' : ''}}
+body{font-family:${lang === 'en' ? '"Calibri","Arial","PingFang SC",sans-serif' : '"Microsoft YaHei","PingFang SC",sans-serif'};font-size:${r.layout.fontSize}pt;line-height:${r.layout.lineHeight || 1.38};color:#151515;margin:0;}
+.hd{margin-bottom:6pt;${r.layout.headerAlign === 'center' || hStyle === 'compact' ? 'text-align:center;' : ''}}
 h1{font-size:18pt;margin:0 0 3pt;color:${ac.main};}
 .meta{margin:1pt 0;font-size:10pt;color:#333;}
 h2{font-size:13pt;color:${ac.main};border-bottom:1.5pt solid ${ac.main};padding-bottom:2pt;margin:10pt 0 4pt;}

@@ -401,5 +401,50 @@ async function listTrash() {
   return all.reverse().map(({ key, value }) => ({ key, at: value.at, id: safeId(value.doc && value.doc.id), name: str(value.doc && value.doc.name) || '未命名简历', resume: normalize(value.doc && value.doc.resume).value })).filter((t) => t.resume);
 }
 
+/** 本地简历库完整性与存储资产诊断（纯函数，无副作用）。 */
+function auditLibraryIntegrity(library) {
+  const lib = library || {};
+  const docs = Array.isArray(lib.docs) ? lib.docs : [];
+  const apps = Array.isArray(lib.apps) ? lib.apps : [];
+  const snaps = lib.snaps && typeof lib.snaps === 'object' ? lib.snaps : {};
+  const docIds = new Set();
+  const dupDocIds = [];
+  docs.forEach((d) => {
+    if (!d || !d.id) return;
+    if (docIds.has(d.id)) dupDocIds.push(d.id);
+    else docIds.add(d.id);
+  });
+  const usedSnapIds = new Set(apps.map((a) => a && a.snapId).filter(Boolean));
+  const orphanSnaps = Object.keys(snaps).filter((id) => !usedSnapIds.has(id));
+  const danglingApps = apps.filter((a) => a && a.docId && !docIds.has(a.docId)).map((a) => a.id);
+  let packedBytes = 0;
+  let assetCount = 0;
+  try {
+    const packed = packLibrary(lib);
+    packedBytes = packed.length;
+    const raw = JSON.parse(packed);
+    assetCount = raw && raw.assets ? Object.keys(raw.assets).length : 0;
+  } catch (e) { /* ignore */ }
+  return {
+    docCount: docs.length,
+    appCount: apps.length,
+    snapCount: Object.keys(snaps).length,
+    orphanSnaps,
+    danglingApps,
+    dupDocIds,
+    assetCount,
+    packedBytes,
+    healthy: !dupDocIds.length && !orphanSnaps.length,
+  };
+}
+
+/** 安全清理未被任何投递记录引用的孤立冻结快照，返回清理条数。 */
+function pruneOrphanSnaps(library) {
+  if (!library || !library.snaps || typeof library.snaps !== 'object') return 0;
+  const info = auditLibraryIntegrity(library);
+  info.orphanSnaps.forEach((id) => { delete library.snaps[id]; });
+  return info.orphanSnaps.length;
+}
+
 // 全局唯一的本机存储入口；不可用时自动降级为内存（见 safeStore）
 const STORE = safeStore();

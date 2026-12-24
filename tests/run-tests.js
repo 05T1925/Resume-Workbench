@@ -10,7 +10,7 @@ const code = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage']
 const seed = JSON.parse(fs.readFileSync(path.join(src, 'seed.json'), 'utf8'));
 const ctx = vm.createContext({ console, TextDecoder, DecompressionStream });
 vm.runInContext(`${code}\nthis.api = {
-  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, resolveHeaderStyle, buildFileNamePreset, FILE_NAME_PRESETS, polishTextLine, polishResumeText, packLibrary, unpackLibrary, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
+  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, resolveHeaderStyle, buildFileNamePreset, FILE_NAME_PRESETS, polishTextLine, polishResumeText, packLibrary, unpackLibrary, auditLibraryIntegrity, pruneOrphanSnaps, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
   resolveAccent, TEMPLATES, ACCENTS, DENSITIES, HEADER_STYLES, INLINE_ICONS, TYPO_SPEC, TEXT_COLORS,
   sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, resumeMetrics, atsSimulate, pitchDrafts, cnNumText,
   fillerStats, pauseStats, rehearseReport, normRehearsals, lastRehearsal,
@@ -537,6 +537,29 @@ test('简历库存储序列化对画布插图 imgData 同样执行资产去重�
   const restored = A.unpackLibrary(packed);
   assert.strictEqual(restored.docs[0].resume.layout.freeItems[0].imgData, img);
   assert.strictEqual(restored.docs[1].resume.layout.freeItems[0].imgData, img);
+});
+
+test('简历库完整性自检可识别并安全清理孤立快照，Word 导出适配英文与整合页头', () => {
+  const r = fresh();
+  const lib = {
+    activeId: 'd1',
+    docs: [{ id: 'd1', name: '主简历', updatedAt: 1, resume: r }],
+    apps: [{ id: 'a1', docId: 'd1', snapId: 's_used' }],
+    snaps: { s_used: r, s_orphan_1: r, s_orphan_2: r },
+  };
+  const info = A.auditLibraryIntegrity(lib);
+  assert.strictEqual(info.healthy, false);
+  assert.strictEqual(info.orphanSnaps.length, 2);
+  const removed = A.pruneOrphanSnaps(lib);
+  assert.strictEqual(removed, 2);
+  assert.strictEqual(A.auditLibraryIntegrity(lib).healthy, true);
+  assert.ok(lib.snaps.s_used && !lib.snaps.s_orphan_1);
+  // Word 导出适配英文冒号与整合页头
+  const rEn = fresh();
+  rEn.layout.lang = 'en';
+  rEn.layout.headerStyle = 'compact';
+  const docHtml = A.wordDocHtml(rEn, { mask: false });
+  assert.ok(docHtml.includes(': </b>') && docHtml.includes('text-align:center;') && docHtml.includes('"Calibri"'));
 });
 
 console.log(`${passed} passed, ${failed.length} failed`);
