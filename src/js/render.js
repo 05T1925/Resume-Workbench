@@ -87,8 +87,10 @@ function densityAttrs(density) {
 function sheetHtml(resume, opts) {
   const r = opts.mask ? maskedResume(resume) : resume;
   const loc = !!opts.locatable;
+  const tpl = TEMPLATES[r.layout.template] ? r.layout.template : 'asu';
+  const align = HEADER_ALIGNS[r.layout.headerAlign] ? r.layout.headerAlign : 'left';
   const guide = opts.guide ? '<div class="page-guide" id="pageGuide"><span>A4 第一页到此为止</span></div>' : '';
-  return `<main class="sheet"${densityAttrs(r.layout.density)}>${headerHtml(r.profile, opts.assets, loc)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, loc)).join('')}${guide}</main>`;
+  return `<main class="sheet" data-template="${tpl}" data-header-align="${align}"${densityAttrs(r.layout.density)}>${headerHtml(r.profile, opts.assets, loc)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, loc)).join('')}${guide}</main>`;
 }
 
 /** 照片的尺寸、位置、绕排（版式里没有这几项的旧数据按默认）。 */
@@ -98,17 +100,22 @@ function photoBox(layout) {
 }
 
 function extraCss(layout) {
-  const accent = ACCENTS[layout.accent] || ACCENTS.blue;
+  const accent = resolveAccent(layout);
+  const font = FONTS[layout.font] || FONTS.default;
   const ph = photoBox(layout);
   const pg = pageBox(layout);
+  const custom = layout.customCss ? sanitizeCustomCss(layout.customCss).css : '';
+  const lhCss = Number.isFinite(layout.lineHeight) && layout.lineHeight >= 1.15 && layout.lineHeight <= 1.75 ? `.sheet { line-height: ${layout.lineHeight} !important; }\n` : '';
+  const justCss = layout.justify ? `.sheet li, .sheet .skills-line, .sheet .edu-line { text-align: justify; text-justify: inter-ideograph; }\n` : '';
   // 色条与代码底色在打印时也保留：不依赖用户在打印窗口里勾选“背景图形”
   // 照片：靠右浮动。绕排时页头是普通块，浮动伸进下面的分区，分区标题（flow-root）的下划线停在照片左边、正文绕着照片换行；
   // 不绕排时页头是 flow-root，把照片整个包住——就是以前“照片单独占一栏”的样子
   // 页边距：打印用 @page，屏幕上的纸面用同样的内边距，两边一页放多少字一致
   return `@page { size: A4; margin: ${pg.t}mm ${pg.x}mm ${pg.b}mm; }
 @media screen { .sheet { padding: ${pg.t}mm ${pg.x}mm ${pg.b}mm; } }
-body { font-size: ${layout.fontSize}pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.sheet { display: flow-root; }
+:root { --accent-main: ${accent.main}; --accent-sub: ${accent.sub}; --accent-soft: ${accent.soft || '#eef3fc'}; }
+body { font-family: ${font.stack}; font-size: ${layout.fontSize}pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+${lhCss}${justCss}.sheet { display: flow-root; }
 .header-grid { display: ${ph.wrap ? 'block' : 'flow-root'}; }
 .header-text { padding-bottom: 1mm; }
 .header-grid .profile-photo-slot { float: right; width: ${ph.w}mm; height: ${ph.h}mm; margin: ${ph.y}mm 0 2mm 6mm; cursor: default; }
@@ -123,6 +130,37 @@ body { font-size: ${layout.fontSize}pt; -webkit-print-color-adjust: exact; print
 .edu-line { margin: 2px 0 0 2px; }
 .skills-line { margin: 1px 0 0 2px; }
 a.link { color: ${accent.main}; text-decoration: none; }
+/* 表头居中对齐 */
+.sheet[data-header-align="center"] .header-text { text-align: center; }
+.sheet[data-header-align="center"] .meta-row { justify-content: center; flex-wrap: wrap; }
+/* 多套零位移纯 CSS 简历皮肤（打印与屏幕一致） */
+.sheet[data-template="minimal"] .section-title { font-size: 15pt; letter-spacing: .04em; border-bottom-width: 1px; padding-bottom: 3px; }
+.sheet[data-template="minimal"] .company { background: transparent; padding: 2px 0; min-height: 22px; border-bottom: 1px dashed #d8dde6; border-radius: 0; }
+.sheet[data-template="minimal"] .project-title { font-size: 10.4pt; }
+.sheet[data-template="sidebar"] { box-shadow: inset 4.5px 0 0 ${accent.main}; }
+.sheet[data-template="sidebar"] .section-title { font-size: 15.5pt; border-bottom: 0; padding: 3px 9px; border-left: 3.5px solid ${accent.main}; background: ${accent.soft || '#eef3fc'}; border-radius: 0 4px 4px 0; }
+.sheet[data-template="sidebar"] .company { background: transparent; padding: 2px 2px; min-height: 23px; }
+.sheet[data-template="academic"] .header-text h1 { color: ${accent.main}; letter-spacing: .04em; }
+.sheet[data-template="academic"] .section-title { display: flex; align-items: center; gap: 10px; font-size: 15.5pt; border-bottom: 0; }
+.sheet[data-template="academic"] .section-title::before, .sheet[data-template="academic"] .section-title::after { content: ""; flex: 1; height: 1px; background: ${accent.main}; opacity: .45; }
+.sheet[data-template="academic"] .company { background: transparent; padding: 2px 0; min-height: 22px; }
+.sheet[data-template="pill"] .header-text h1 { color: ${accent.main}; }
+.sheet[data-template="pill"] .section-title { font-size: 14.8pt; border-bottom: 0; padding: 3px 12px; display: inline-block; border-radius: 999px; background: ${accent.soft || '#eef3fc'}; margin-bottom: 5px; }
+.sheet[data-template="pill"] .company { background: #f7f8fa; border-left: 3px solid ${accent.main}; border-radius: 4px; }
+.sheet[data-template="banner"] .header-grid { padding: 10px 14px; margin: -2mm -2mm 3mm; border-radius: 8px; background: ${accent.main}; color: #fff; }
+.sheet[data-template="banner"] .header-grid h1, .sheet[data-template="banner"] .header-grid .meta-row, .sheet[data-template="banner"] .header-grid .separator, .sheet[data-template="banner"] .header-grid a.link { color: #fff; }
+.sheet[data-template="banner"] .header-grid .meta-icon { filter: brightness(0) invert(1); }
+.sheet[data-template="banner"] .header-grid .profile-photo-slot { border-radius: 4px; overflow: hidden; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }
+.sheet[data-template="banner"] .section-title { font-size: 16pt; border-bottom-width: 1.5px; }
+.sheet[data-template="editorial"] .header-text { border-bottom: 2px solid ${accent.main}; padding-bottom: 2.5mm; margin-bottom: 1.5mm; }
+.sheet[data-template="editorial"] .header-text h1 { letter-spacing: .06em; color: ${accent.main}; }
+.sheet[data-template="editorial"] .section-title { font-size: 14.5pt; letter-spacing: .08em; border-bottom: 1px solid #d5dbe4; padding-bottom: 3px; }
+.sheet[data-template="editorial"] .company { background: transparent; padding: 2px 0 2px 8px; border-left: 2.5px solid ${accent.main}; border-radius: 0; min-height: 22px; }
+.sheet[data-template="editorial"] .project { padding-left: 8px; border-left: 1px solid #e6eaf0; }
+.sheet[data-template="dualbar"] .header-text { border-bottom: 3px double ${accent.main}; padding-bottom: 2mm; margin-bottom: 1mm; }
+.sheet[data-template="dualbar"] .section-title { display: flex; align-items: center; gap: 7px; font-size: 15.5pt; border-bottom: 1px solid #d8dde6; padding-bottom: 3px; }
+.sheet[data-template="dualbar"] .section-title::before { content: ""; width: 7px; height: 15px; border-radius: 2px; background: ${accent.main}; flex: none; }
+.sheet[data-template="dualbar"] .company { background: ${accent.soft || '#eef3fc'}; padding: 4px 8px; border-radius: 4px; }
 .sheet[data-density="relaxed"] { line-height: 1.42; }
 .sheet[data-density="relaxed"] .section { margin-top: 12px; }
 .sheet[data-density="relaxed"] .company { margin: 8px 0 5px; }
@@ -144,6 +182,15 @@ a.link { color: ${accent.main}; text-decoration: none; }
   body.pf-skim li, body.pf-skim .skills-line, body.pf-skim .edu-line, body.pf-skim .project-title, body.pf-skim .company-meta { color: rgba(0, 0, 0, .16); }
   body.pf-skim li strong, body.pf-skim .skills-line strong, body.pf-skim .edu-line strong { color: #151515; }
   body.pf-skim li .code, body.pf-skim li .link { color: inherit; background: transparent; }
+  /* 原稿批注徽标（只在屏幕上，打印不带） */
+  .pf-ann-pin { position: absolute; right: 2mm; min-width: 18px; height: 18px; padding: 0 4px; border: 0; border-radius: 999px; background: #596273; color: #fff; font: 700 10px/18px "Microsoft YaHei", sans-serif; text-align: center; cursor: pointer; z-index: 6; box-shadow: 0 2px 6px rgba(15, 23, 42, .22); }
+  .pf-ann-pin.lv-error { background: #d93025; }
+  .pf-ann-pin.lv-warn { background: #d68400; }
+  .pf-ann-pin.lv-info { background: #2458b8; }
+  .pf-ann-pin.done { background: #1d7a3e; opacity: .72; }
+  .pf-ann-pin:hover { transform: scale(1.14); }
+  .pf-ann-mark { background-color: rgba(255, 230, 150, .28); box-shadow: inset 2.5px 0 0 rgba(214, 132, 0, .75); }
+  .pf-ann-mark.lv-error { background-color: rgba(253, 236, 234, .65); box-shadow: inset 2.5px 0 0 #d93025; }
   /* 刚改过的那一行闪一下：看得出“右边已经跟着变了” */
   .pf-changed { animation: pf-changed .9s ease-out; }
   @keyframes pf-changed { 0% { outline: 3px solid rgba(52, 168, 83, .85); outline-offset: 1px; } 100% { outline: 3px solid rgba(52, 168, 83, 0); outline-offset: 1px; } }
@@ -160,7 +207,7 @@ a.link { color: ${accent.main}; text-decoration: none; }
   .profile-photo-slot[data-loc]:hover .photo-grip, .profile-photo-slot.dragging .photo-grip { display: block; }
   .photo-tip { position: absolute; left: 50%; top: 100%; margin-top: 6px; transform: translateX(-50%); padding: 2px 6px; border-radius: 4px; background: rgba(31, 41, 55, .88); color: #fff; font: 11px/1.4 "Microsoft YaHei", sans-serif; white-space: nowrap; pointer-events: none; }
 }
-@media print { .page-guide, .photo-grip, .photo-tip, .drop-line { display: none !important; } .sheet { position: static; } }`;
+@media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin { display: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
 }
 
 /** 完整 HTML 文档：预览 iframe 与“导出 HTML”共用。 */

@@ -3,17 +3,120 @@
 const SCHEMA = 1;
 const FONT_SIZES = [9.5, 10, 10.5, 11];
 const DENSITIES = {
-  compact: { label: '紧凑', hint: '经历多，压缩留白' },
-  standard: { label: '标准', hint: 'ASu 默认间距' },
-  relaxed: { label: '舒展', hint: '内容少，增加呼吸感' },
+  compact: { label: '紧凑', hint: '经历多，压缩留白', lh: 1.24 },
+  standard: { label: '标准', hint: 'ASu 默认间距', lh: 1.34 },
+  relaxed: { label: '舒展', hint: '内容少，增加呼吸感', lh: 1.42 },
 };
 const ACCENTS = {
-  blue: { label: 'ASu 蓝', main: '#2458b8', sub: '#244b9b' },
-  black: { label: '稳重黑', main: '#222222', sub: '#333333' },
-  green: { label: '墨绿', main: '#1f6f5c', sub: '#1f6f5c' },
-  wine: { label: '酒红', main: '#8a2a3b', sub: '#7a2535' },
+  blue: { label: '经典蓝', main: '#2458b8', sub: '#1d448f', soft: '#eef3fc' },
+  navy: { label: '深海藏青', main: '#1e3a5f', sub: '#162c49', soft: '#edf2f7' },
+  black: { label: '稳重墨黑', main: '#222428', sub: '#383b42', soft: '#f2f3f5' },
+  green: { label: '松石墨绿', main: '#1f6f5c', sub: '#185748', soft: '#edf6f3' },
+  teal: { label: '青灰瓷蓝', main: '#3c6e78', sub: '#2f5760', soft: '#eef5f7' },
+  wine: { label: '沉稳酒红', main: '#8a2a3b', sub: '#712230', soft: '#f9eff1' },
+  indigo: { label: '优雅靛青', main: '#3949ab', sub: '#2c3887', soft: '#eef0fa' },
+  amber: { label: '暖褐琥珀', main: '#8a5318', sub: '#6f4212', soft: '#faf3eb' },
+};
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+/** 由任意 #RRGGBB 计算主色、深一档副标题色与极浅底纹色（全浏览器兼容，不依赖 color-mix）。 */
+function resolveAccent(layout) {
+  const hex = layout && HEX_COLOR_RE.test(str(layout.accentHex)) ? layout.accentHex.toLowerCase() : '';
+  if (!hex) return ACCENTS[layout && layout.accent] || ACCENTS.blue;
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const toHex = (x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0');
+  const sub = `#${toHex(r * 0.82)}${toHex(g * 0.82)}${toHex(b * 0.82)}`;
+  const soft = `#${toHex(r * 0.1 + 255 * 0.9)}${toHex(g * 0.1 + 255 * 0.9)}${toHex(b * 0.1 + 255 * 0.9)}`;
+  return { label: hex.toUpperCase(), main: hex, sub, soft };
+}
+// 简历视觉皮肤（纯 CSS 装饰，不改变 DOM 结构与内容，切换皮肤 100% 保留所有经历与交互）
+const TEMPLATES = {
+  asu: { label: 'ASu 经典', hint: '主题色底线 + 浅灰经历色带，技术岗高密度标配' },
+  minimal: { label: '极简线条', hint: '去背景色带、细底线，清爽利落适合外企与大厂' },
+  sidebar: { label: '左侧色条', hint: '左缘主题色细线 + 浅底分区标题，层次清晰' },
+  academic: { label: '居中学术', hint: '分区标题两侧细横线，稳重规整适合算法与科研' },
+  pill: { label: '轻盈胶囊', hint: '圆角浅底分区标签 + 左侧色边经历，现代柔和' },
+  banner: { label: '顶部色带', hint: '顶部主题色横幅页头，视觉焦点鲜明' },
+  editorial: { label: '期刊衬线', hint: '左竖引线 + 精巧细线分隔，排版杂志般精致' },
+  dualbar: { label: '双线商务', hint: '页头双底线 + 主题色方标，大气稳重适合社招' },
+};
+// 跨平台零体积系统字体栈（不打包重型字库，保持单文件轻量与文字型 PDF）
+const FONTS = {
+  default: { label: '经典混排', stack: '"Times New Roman", "SimHei", "黑体", "Microsoft YaHei", sans-serif' },
+  sans: { label: '现代无衬线', stack: '"PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Segoe UI", system-ui, sans-serif' },
+  serif: { label: '优雅衬线', stack: '"Songti SC", "SimSun", "Noto Serif SC", Georgia, "Times New Roman", serif' },
+  humanist: { label: '温润人文', stack: '"Kaiti SC", "STKaiti", "KaiTi", "FangSong", "Songti SC", serif' },
+};
+const HEADER_ALIGNS = {
+  left: { label: '靠左对齐' },
+  center: { label: '居中对齐' },
+};
+// 求职阶段：影响体检提示侧重与 AI 审阅上下文
+const STAGES = {
+  '': { label: '通用（不限阶段）', hint: '按通用高标准检查结构、表达与成果证据' },
+  first_intern: { label: '首次实习', hint: '允许以课程项目 / 个人项目证明动手能力，重点看实现与验证过程' },
+  daily_intern: { label: '日常实习', hint: '突出具体任务落地、个人实现动作和可验证结果' },
+  summer_intern: { label: '暑期实习', hint: '突出独立交付范围、技术取舍与工程深度' },
+  campus: { label: '应届校招', hint: '重点看从问题定位到上线交付的闭环与个人边界' },
+  experienced: { label: '社招 / 有工作经验', hint: '重点看业务规模、关键架构决策、约束权衡与线上收益' },
+  switch: { label: '转行 / 跨专业', hint: '重点看可迁移能力与目标岗位对口项目的真实产出' },
+};
+// AI 审阅语气：只改表达风格，不改变事实与证据底线
+const REVIEW_TONES = {
+  classic: { label: '经典面试官', hint: '客观平衡：先指出有依据的动作，再点出最影响通过率的保留意见' },
+  gentle: { label: '温和鼓励', hint: '像有耐心的求职导师：先肯定亮点，再用易懂的话给下一步改进建议' },
+  sharp: { label: '犀利挑刺', hint: '直指包装与实际动作的落差，挑战最强主张与证据边界（对事不对人）' },
 };
 const BUILTIN_LOGOS = {};
+
+/**
+ * 安全校验并隔离用户自定义 CSS：
+ * 禁止 @ 规则、url()、image-set()、expression()、反斜杠转义与 </style 标签，
+ * 只接受普通 "选择器 { 属性: 值 }" 规则，并将每个选择器自动限定在 .sheet 内部。
+ * 纯字符串解析，无 DOM 依赖，Node/浏览器行为一致。
+ */
+function sanitizeCustomCss(raw) {
+  const src = str(raw).trim();
+  if (!src) return { css: '', error: '' };
+  if (src.length > 16000) return { css: '', error: '自定义 CSS 不能超过 16000 字' };
+  if (/\\|@|url\s*\(|image-set\s*\(|expression\s*\(|javascript\s*:|<\/style/i.test(src)) {
+    return { css: '', error: '只支持普通 CSS 规则，不允许 @ 规则、url() 外部资源、转义字符或脚本' };
+  }
+  const clean = src.replace(/\/\*[\s\S]*?\*\//g, '').trim();
+  if (!clean) return { css: '', error: '' };
+  const rules = [];
+  let i = 0;
+  while (i < clean.length) {
+    while (i < clean.length && /\s/.test(clean[i])) i += 1;
+    if (i >= clean.length) break;
+    const open = clean.indexOf('{', i);
+    if (open < 0) return { css: '', error: 'CSS 语法不完整：缺少左大括号 {' };
+    const close = clean.indexOf('}', open + 1);
+    if (close < 0) return { css: '', error: 'CSS 语法不完整：缺少右大括号 }' };
+    const sel = clean.slice(i, open).trim();
+    const body = clean.slice(open + 1, close).trim();
+    if (!sel || sel.includes('{') || sel.includes('}')) return { css: '', error: `无效的选择器：「${sel.slice(0, 30)}」` };
+    if (body.includes('{')) return { css: '', error: '不支持嵌套规则，请使用平铺选择器' };
+    const decls = body.split(';').map((d) => d.trim()).filter(Boolean).filter((d) => {
+      const colon = d.indexOf(':');
+      if (colon <= 0) return false;
+      const prop = d.slice(0, colon).trim().toLowerCase();
+      const val = d.slice(colon + 1).trim();
+      return /^[a-z0-9-]+$/.test(prop) && !!val && !/^(behavior|-moz-binding)$/.test(prop);
+    });
+    if (!decls.length) return { css: '', error: `选择器「${sel.slice(0, 30)}」里没有有效的样式属性` };
+    const scopedSel = sel.split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
+      if (s === '.sheet' || s === 'main.sheet') return '.sheet';
+      if (/^\.sheet[\s.:[\]>+~]/.test(s)) return s;
+      return `.sheet :is(${s})`;
+    }).join(', ');
+    rules.push(`${scopedSel} { ${decls.join('; ')}; }`);
+    i = close + 1;
+  }
+  if (!rules.length) return { css: '', error: '没有识别到有效的 CSS 规则' };
+  return { css: rules.join('\n'), error: '' };
+}
 // 证件照：宽度 16–36mm（高按 25:32 的证件照比例），往下挪 0–40mm；正文默认绕开照片排，照片旁边不留空
 const PHOTO = { minW: 16, maxW: 36, defW: 25, maxY: 40, ratio: 32 / 25 };
 // 页边距（mm）：上、下、左右。默认是 ASu 的 7 / 8 / 10。上边距调小整页内容一起往上移；左右调小每行多放几个字。
@@ -101,6 +204,13 @@ function normalize(raw) {
         fontSize: FONT_SIZES.includes(l.fontSize) ? l.fontSize : 10,
         density,
         accent: ACCENTS[l.accent] ? l.accent : 'blue',
+        ...(HEX_COLOR_RE.test(str(l.accentHex)) ? { accentHex: l.accentHex.toLowerCase() } : {}),
+        ...(TEMPLATES[l.template] && l.template !== 'asu' ? { template: l.template } : {}),
+        ...(FONTS[l.font] && l.font !== 'default' ? { font: l.font } : {}),
+        ...(HEADER_ALIGNS[l.headerAlign] && l.headerAlign !== 'left' ? { headerAlign: l.headerAlign } : {}),
+        ...(l.justify === true ? { justify: true } : {}),
+        ...(Number.isFinite(l.lineHeight) && l.lineHeight >= 1.15 && l.lineHeight <= 1.75 ? { lineHeight: Math.round(l.lineHeight * 100) / 100 } : {}),
+        ...(str(l.customCss).trim() && !sanitizeCustomCss(l.customCss).error ? { customCss: str(l.customCss).trim() } : {}),
         photoW: Number.isFinite(l.photoW) ? clampHalf(l.photoW, PHOTO.minW, PHOTO.maxW) : PHOTO.defW,
         photoY: Number.isFinite(l.photoY) ? clampHalf(l.photoY, 0, PHOTO.maxY) : 0,
         photoWrap: typeof l.photoWrap === 'boolean' ? l.photoWrap : true,
@@ -113,7 +223,11 @@ function normalize(raw) {
         identity: str(p.identity), focus: str(p.focus),
         photo: !photo ? '' : (imageData(photo) || 'default'),
       },
-      target: { company: str(t.company), role: str(t.role), jd: str(t.jd), fileName: str(t.fileName) },
+      target: {
+        company: str(t.company), role: str(t.role), jd: str(t.jd), fileName: str(t.fileName),
+        ...(STAGES[t.stage] && t.stage ? { stage: t.stage } : {}),
+        ...(REVIEW_TONES[t.tone] && t.tone !== 'classic' ? { tone: t.tone } : {}),
+      },
       // 面试准备：自我介绍、行为面故事（只给自己看，不打印）
       prep: { intro1: str(pr.intro1), intro3: str(pr.intro3), stories: normStories(pr.stories) },
       sections,
