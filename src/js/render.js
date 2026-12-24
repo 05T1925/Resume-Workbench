@@ -83,14 +83,45 @@ function densityAttrs(density) {
   return '';
 }
 
+/** 自由画布叠加层：可选装饰元素（文本、标题、图形、色带、矢量图标），打印与导出均保留。 */
+function freeLayerHtml(layout, loc) {
+  const items = layout && Array.isArray(layout.freeItems) ? layout.freeItems : [];
+  if (!items.length) return '';
+  const ac = resolveAccent(layout);
+  return `<div class="free-layer">${items.map((it) => {
+    const style = [`left:${it.x}px`, `top:${it.y}px`, `width:${it.w}px`, `height:${it.h}px`, `opacity:${it.opacity != null ? it.opacity : 1}`];
+    const col = it.color || (it.kind === 'heading' ? ac.main : (layout.textColor || '#151515'));
+    const fill = it.fill || (it.kind === 'band' ? ac.soft : it.kind === 'rect' || it.kind === 'circle' ? ac.soft : it.kind === 'line' ? ac.main : 'transparent');
+    const stroke = it.stroke || (it.kind === 'rect' || it.kind === 'circle' ? ac.main : '');
+    let inner = '';
+    if (it.kind === 'text' || it.kind === 'heading') {
+      style.push(`color:${col}`, `font-size:${it.fontSize || (it.kind === 'heading' ? 18 : 12)}px`, `font-weight:${it.kind === 'heading' ? 700 : 400}`);
+      if (fill && fill !== 'transparent') style.push(`background:${fill}`, `border-radius:${it.radius || 4}px`, 'padding:4px 8px');
+      inner = `<div class="fl-txt">${richHtml(it.text || (it.kind === 'heading' ? '自定义标题' : '双击或左侧改文字'))}</div>`;
+    } else if (it.kind === 'line') {
+      style.push(`background:${fill}`, 'border-radius:99px');
+    } else if (it.kind === 'icon') {
+      style.push(`color:${it.color || ac.main}`);
+      inner = inlineIconSvg(it.icon || 'star', Math.min(it.w, it.h));
+    } else {
+      style.push(`background:${fill}`, `border-radius:${it.kind === 'circle' ? '50%' : `${it.radius || 4}px`}`);
+      if (stroke) style.push(`border:1.5px solid ${stroke}`);
+      if (it.text) inner = `<div class="fl-txt" style="color:${col};font-size:${it.fontSize || 12}px;padding:4px 8px">${richHtml(it.text)}</div>`;
+    }
+    const grip = loc ? '<span class="fl-grip" title="拖动调整大小"></span>' : '';
+    return `<div class="fl-item fl-${it.kind}" data-free-id="${esc(it.id)}"${it.groupId ? ` data-free-group="${esc(it.groupId)}"` : ''} style="${style.join(';')}">${inner}${grip}</div>`;
+  }).join('')}</div>`;
+}
+
 /** opts: { assets, mask, locatable, guide } */
 function sheetHtml(resume, opts) {
   const r = opts.mask ? maskedResume(resume) : resume;
   const loc = !!opts.locatable;
   const tpl = TEMPLATES[r.layout.template] ? r.layout.template : 'asu';
   const align = HEADER_ALIGNS[r.layout.headerAlign] ? r.layout.headerAlign : 'left';
-  const guide = opts.guide ? '<div class="page-guide" id="pageGuide"><span>A4 第一页到此为止</span></div>' : '';
-  return `<main class="sheet" data-template="${tpl}" data-header-align="${align}"${densityAttrs(r.layout.density)}>${headerHtml(r.profile, opts.assets, loc)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, loc)).join('')}${guide}</main>`;
+  const isLong = r.layout.paperMode === 'long';
+  const guide = opts.guide && !isLong ? '<div class="page-guide" id="pageGuide"><span>A4 第一页到此为止</span></div>' : '';
+  return `<main class="sheet${isLong ? ' paper-long' : ''}" data-template="${tpl}" data-header-align="${align}"${densityAttrs(r.layout.density)}>${headerHtml(r.profile, opts.assets, loc)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, loc)).join('')}${freeLayerHtml(r.layout, loc)}${guide}</main>`;
 }
 
 /** 照片的尺寸、位置、绕排（版式里没有这几项的旧数据按默认）。 */
@@ -107,15 +138,26 @@ function extraCss(layout) {
   const custom = layout.customCss ? sanitizeCustomCss(layout.customCss).css : '';
   const lhCss = Number.isFinite(layout.lineHeight) && layout.lineHeight >= 1.15 && layout.lineHeight <= 1.75 ? `.sheet { line-height: ${layout.lineHeight} !important; }\n` : '';
   const justCss = layout.justify ? `.sheet li, .sheet .skills-line, .sheet .edu-line { text-align: justify; text-justify: inter-ideograph; }\n` : '';
+  const ink = HEX_COLOR_RE.test(str(layout.textColor)) ? layout.textColor.toLowerCase() : '#151515';
+  const tp = layout.typo || {};
+  const typoCss = [
+    tp.namePt ? `.header-text h1 { font-size: ${tp.namePt}pt !important; }` : '',
+    tp.secPt ? `.section-title { font-size: ${tp.secPt}pt !important; }` : '',
+    tp.secGap != null ? `.section { margin-top: ${tp.secGap}px !important; }` : '',
+    tp.entryGap != null ? `.company { margin-top: ${tp.entryGap}px !important; }` : '',
+    tp.bulletGap != null ? `.sheet li { margin-top: ${tp.bulletGap}px !important; margin-bottom: ${tp.bulletGap}px !important; }` : '',
+  ].filter(Boolean).join('\n');
+  const longCss = layout.paperMode === 'long' ? `.sheet.paper-long { min-height: auto !important; height: auto !important; padding-bottom: 12mm !important; }\n` : '';
   // 色条与代码底色在打印时也保留：不依赖用户在打印窗口里勾选“背景图形”
   // 照片：靠右浮动。绕排时页头是普通块，浮动伸进下面的分区，分区标题（flow-root）的下划线停在照片左边、正文绕着照片换行；
   // 不绕排时页头是 flow-root，把照片整个包住——就是以前“照片单独占一栏”的样子
   // 页边距：打印用 @page，屏幕上的纸面用同样的内边距，两边一页放多少字一致
   return `@page { size: A4; margin: ${pg.t}mm ${pg.x}mm ${pg.b}mm; }
 @media screen { .sheet { padding: ${pg.t}mm ${pg.x}mm ${pg.b}mm; } }
-:root { --accent-main: ${accent.main}; --accent-sub: ${accent.sub}; --accent-soft: ${accent.soft || '#eef3fc'}; }
-body { font-family: ${font.stack}; font-size: ${layout.fontSize}pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-${lhCss}${justCss}.sheet { display: flow-root; }
+:root { --accent-main: ${accent.main}; --accent-sub: ${accent.sub}; --accent-soft: ${accent.soft || '#eef3fc'}; --ink-body: ${ink}; }
+body { font-family: ${font.stack}; font-size: ${layout.fontSize}pt; color: ${ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sheet, .sheet li, .sheet .skills-line, .sheet .edu-line, .sheet .meta-row { color: ${ink}; }
+${lhCss}${justCss}${longCss}.sheet { display: flow-root; }
 .header-grid { display: ${ph.wrap ? 'block' : 'flow-root'}; }
 .header-text { padding-bottom: 1mm; }
 .header-grid .profile-photo-slot { float: right; width: ${ph.w}mm; height: ${ph.h}mm; margin: ${ph.y}mm 0 2mm 6mm; cursor: default; }
@@ -170,6 +212,14 @@ a.link { color: ${accent.main}; text-decoration: none; }
 .sheet[data-template="executive"] .section-title { font-size: 15pt; letter-spacing: .05em; border-bottom: 1.5px solid ${accent.main}; padding-bottom: 2px; }
 .sheet[data-template="executive"] .company { background: transparent; padding: 3px 0; border-bottom: 1px solid #e6eaf0; min-height: 22px; }
 mark.hl { padding: 0 3px; border-radius: 3px; background: ${accent.soft || '#eef3fc'}; color: ${accent.sub}; font-weight: 600; }
+.ri-wrap { display: inline-flex; align-items: center; vertical-align: -2px; margin-right: 2px; color: ${accent.main}; }
+.ri-wrap svg { display: block; }
+.free-layer { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.fl-item { position: absolute; box-sizing: border-box; pointer-events: none; display: flex; align-items: center; justify-content: center; }
+.fl-item.fl-text, .fl-item.fl-heading { justify-content: flex-start; align-items: flex-start; line-height: 1.45; word-break: break-word; }
+.fl-item .fl-txt { width: 100%; }
+.fl-item svg.ri { width: 100%; height: 100%; }
+${typoCss}
 .sheet[data-density="relaxed"] { line-height: 1.42; }
 .sheet[data-density="relaxed"] .section { margin-top: 12px; }
 .sheet[data-density="relaxed"] .company { margin: 8px 0 5px; }
@@ -215,14 +265,33 @@ mark.hl { padding: 0 3px; border-radius: 3px; background: ${accent.soft || '#eef
   .photo-grip { display: none; position: absolute; left: -6px; bottom: -6px; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 3px; background: #2458b8; box-shadow: 0 0 0 1px rgba(36, 88, 184, .5); cursor: nesw-resize; }
   .profile-photo-slot[data-loc]:hover .photo-grip, .profile-photo-slot.dragging .photo-grip { display: block; }
   .photo-tip { position: absolute; left: 50%; top: 100%; margin-top: 6px; transform: translateX(-50%); padding: 2px 6px; border-radius: 4px; background: rgba(31, 41, 55, .88); color: #fff; font: 11px/1.4 "Microsoft YaHei", sans-serif; white-space: nowrap; pointer-events: none; }
+  /* 自由画布模式：网格底纹与可拖拽装饰元素 */
+  body.free-mode .sheet.free-grid { background-image: linear-gradient(to right, rgba(36, 88, 184, .09) 1px, transparent 1px), linear-gradient(to bottom, rgba(36, 88, 184, .09) 1px, transparent 1px); background-size: 16px 16px; }
+  body.free-mode .fl-item { pointer-events: auto; cursor: move; user-select: none; }
+  body.free-mode .fl-item:hover { outline: 1.5px dashed rgba(36, 88, 184, .75); outline-offset: 2px; }
+  body.free-mode .fl-item.fl-sel { outline: 2px solid #2458b8; outline-offset: 2px; }
+  body.free-mode .fl-item.fl-grouped { outline-style: dashed; }
+  .fl-grip { display: none; position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 2px; background: #2458b8; box-shadow: 0 0 0 1px rgba(36, 88, 184, .5); cursor: nwse-resize; }
+  body.free-mode .fl-item.fl-sel .fl-grip, body.free-mode .fl-item:hover .fl-grip { display: block; }
+  /* 纸面双击就地编辑状态 */
+  .pf-inline-edit { outline: 2px solid #2458b8 !important; background: #fff !important; border-radius: 3px; cursor: text !important; box-shadow: 0 0 0 4px rgba(36, 88, 184, .18) !important; }
 }
-@media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin { display: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
+@media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin, .fl-grip { display: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
 }
 
 /** 完整 HTML 文档：预览 iframe 与“导出 HTML”共用。 */
 function documentHtml(resume, opts) {
   const title = esc(opts.mask ? maskedFileName(resume) : exportFileName(resume));
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${title}</title><style>${opts.css}\n</style><style id="extra">${extraCss(resume.layout)}</style></head><body data-page-mode="paged">${sheetHtml(resume, opts)}</body></html>`;
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${title}</title><style>${opts.css}\n</style><style id="extra">${extraCss(resume.layout)}</style></head><body data-page-mode="${resume.layout.paperMode === 'long' ? 'long' : 'paged'}">${sheetHtml(resume, opts)}</body></html>`;
+}
+
+/** 独立矢量 SVG 导出（通过 foreignObject 内嵌全部内联样式与数据图片，100% 离线，可用于导出 SVG 与高清 PNG）。 */
+function resumeSvgMarkup(resume, opts, width, height) {
+  const w = width || 794;
+  const h = height || 1123;
+  const body = sheetHtml(resume, Object.assign({}, opts, { locatable: false, guide: false }));
+  const css = `${opts.css || ''}\n${extraCss(resume.layout)}\nhtml,body{margin:0;padding:0;background:#fff;}\n.sheet{margin:0!important;box-shadow:none!important;width:${w}px!important;min-height:${h}px!important;}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml"><style>${css.replace(/<\/style/gi, '<\\/style')}</style>${body}</div></foreignObject></svg>`;
 }
 
 /** 离线 Word 兼容导出（.doc HTML 格式，零依赖，Microsoft Word 与 WPS 均能直接打开与二次编辑）。 */

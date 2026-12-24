@@ -54,6 +54,83 @@ const HEADER_ALIGNS = {
   left: { label: '靠左对齐' },
   center: { label: '居中对齐' },
 };
+const TEXT_COLORS = {
+  ink: { label: '纯墨黑', hex: '#151515' },
+  charcoal: { label: '暖炭灰', hex: '#282c34' },
+  slate: { label: '深石板', hex: '#334155' },
+  navy: { label: '藏青墨', hex: '#1e293b' },
+};
+const TYPO_SPEC = {
+  namePt: { label: '姓名字号', unit: 'pt', min: 16, max: 32, step: 0.5, def: 24 },
+  secPt: { label: '分区字号', unit: 'pt', min: 12, max: 22, step: 0.5, def: 17 },
+  secGap: { label: '分区上距', unit: 'px', min: 4, max: 24, step: 1, def: 10 },
+  entryGap: { label: '经历间距', unit: 'px', min: 2, max: 18, step: 1, def: 6 },
+  bulletGap: { label: '要点间距', unit: 'px', min: 0, max: 10, step: 0.5, def: 2 },
+};
+// 16 个原创极简矢量图标（纯几何路径，零外链，支持行内短码 :name: 与自由画布插入）
+const INLINE_ICONS = {
+  phone: { label: '电话', d: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2' },
+  mail: { label: '邮箱', d: 'M3 6h18v12H3zM3 7l9 6 9-6' },
+  github: { label: '代码仓', d: 'M9 19c-4.5 1.4-4.5-2.5-6-3m12 6v-3.5a3.4 3.4 0 0 0-.9-2.6c3.1-.4 6.4-1.5 6.4-7a5.4 5.4 0 0 0-1.5-3.8 5 5 0 0 0-.1-3.7s-1.2-.4-3.9 1.5a13.4 13.4 0 0 0-7 0C5.3 1.6 4.1 2 4.1 2a5 5 0 0 0-.1 3.7 5.4 5.4 0 0 0-1.5 3.8c0 5.4 3.3 6.6 6.4 7a3.4 3.4 0 0 0-.9 2.6V22' },
+  edu: { label: '教育', d: 'M2 10l10-5 10 5-10 5-10-5zm4 2.5V17c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5' },
+  work: { label: '工作', d: 'M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' },
+  award: { label: '奖项', d: 'M12 15a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm-3.2-.8L7 22l5-3 5 3-1.8-7.8' },
+  pin: { label: '位置', d: 'M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10zm0-8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z' },
+  globe: { label: '网站', d: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20' },
+  code: { label: '技术', d: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16' },
+  link: { label: '链接', d: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5' },
+  star: { label: '星标', d: 'M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9z' },
+  user: { label: '个人', d: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 9a7 7 0 0 1 14 0' },
+  bolt: { label: '性能', d: 'M13 2L4 14h7l-1 8 9-12h-7z' },
+  chart: { label: '数据', d: 'M4 20h16M7 16v-5M12 16V8M17 16v-8' },
+  spark: { label: '亮点', d: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z' },
+  layers: { label: '架构', d: 'M12 3l9 4.5-9 4.5-9-4.5zM3 12.5l9 4.5 9-4.5M3 17l9 4.5 9-4.5' },
+};
+function inlineIconSvg(key, size) {
+  const ic = INLINE_ICONS[key];
+  if (!ic) return '';
+  const s = size || 13;
+  return `<svg class="ri" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ic.d}"/></svg>`;
+}
+const FREE_KINDS = new Set(['text', 'heading', 'rect', 'circle', 'line', 'band', 'icon']);
+function normTypo(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = {};
+  Object.entries(TYPO_SPEC).forEach(([k, sp]) => {
+    const v = Number(raw[k]);
+    if (Number.isFinite(v) && v >= sp.min && v <= sp.max) {
+      const r = Math.round(v * 2) / 2;
+      if (r !== sp.def) out[k] = r;
+    }
+  });
+  return Object.keys(out).length ? out : null;
+}
+function normFreeItems(raw) {
+  if (!Array.isArray(raw) || !raw.length) return null;
+  const out = [];
+  raw.slice(0, 60).forEach((it) => {
+    if (!it || typeof it !== 'object' || !FREE_KINDS.has(it.kind)) return;
+    const num = (v, min, max, def) => (Number.isFinite(Number(v)) ? Math.max(min, Math.min(max, Math.round(Number(v)))) : def);
+    out.push({
+      id: safeId(it.id) || uid('fl'),
+      kind: it.kind,
+      x: num(it.x, 0, 760, 40),
+      y: num(it.y, 0, 2200, 40),
+      w: num(it.w, 16, 780, it.kind === 'line' ? 200 : it.kind === 'icon' ? 28 : 160),
+      h: num(it.h, 2, 600, it.kind === 'line' ? 3 : it.kind === 'icon' ? 28 : 36),
+      text: str(it.text).slice(0, 500),
+      fill: HEX_COLOR_RE.test(str(it.fill)) ? it.fill.toLowerCase() : (it.fill === 'transparent' ? 'transparent' : ''),
+      stroke: HEX_COLOR_RE.test(str(it.stroke)) ? it.stroke.toLowerCase() : '',
+      color: HEX_COLOR_RE.test(str(it.color)) ? it.color.toLowerCase() : '',
+      fontSize: num(it.fontSize, 8, 42, it.kind === 'heading' ? 18 : 12),
+      opacity: Number.isFinite(Number(it.opacity)) ? Math.max(0.1, Math.min(1, Math.round(Number(it.opacity) * 100) / 100)) : 1,
+      radius: num(it.radius, 0, 100, it.kind === 'circle' ? 99 : 4),
+      icon: INLINE_ICONS[it.icon] ? it.icon : 'star',
+      groupId: safeId(it.groupId) || '',
+    });
+  });
+  return out.length ? out : null;
+}
 // 求职阶段：影响体检提示侧重与 AI 审阅上下文
 const STAGES = {
   '': { label: '通用（不限阶段）', hint: '按通用高标准检查结构、表达与成果证据' },
@@ -212,6 +289,10 @@ function normalize(raw) {
         ...(HEADER_ALIGNS[l.headerAlign] && l.headerAlign !== 'left' ? { headerAlign: l.headerAlign } : {}),
         ...(l.justify === true ? { justify: true } : {}),
         ...(Number.isFinite(l.lineHeight) && l.lineHeight >= 1.15 && l.lineHeight <= 1.75 ? { lineHeight: Math.round(l.lineHeight * 100) / 100 } : {}),
+        ...(HEX_COLOR_RE.test(str(l.textColor)) && l.textColor.toLowerCase() !== '#151515' ? { textColor: l.textColor.toLowerCase() } : {}),
+        ...(l.paperMode === 'long' ? { paperMode: 'long' } : {}),
+        ...(normTypo(l.typo) ? { typo: normTypo(l.typo) } : {}),
+        ...(normFreeItems(l.freeItems) ? { freeItems: normFreeItems(l.freeItems) } : {}),
         ...(str(l.customCss).trim() && !sanitizeCustomCss(l.customCss).error ? { customCss: str(l.customCss).trim() } : {}),
         photoW: Number.isFinite(l.photoW) ? clampHalf(l.photoW, PHOTO.minW, PHOTO.maxW) : PHOTO.defW,
         photoY: Number.isFinite(l.photoY) ? clampHalf(l.photoY, 0, PHOTO.maxY) : 0,
@@ -262,11 +343,12 @@ function normStories(raw) {
   return out;
 }
 
-/* ---------- 富文本标记：**加粗**、==高亮==、`代码`、裸链接 ---------- */
+/* ---------- 富文本标记：**加粗**、==高亮==、`代码`、:图标:、裸链接 ---------- */
 // 链接到空白或中文标点为止：后面紧跟的（开源）「」“”：也不算网址的一部分（否则点进去是错的地址）
 // 也停在汉字、反引号、星号、等号、【】、破折号、省略号、竖线前：“https://a.dev/x的接口”“`https://…`”“**https://…**”
 const URL_BODY = '[^\\s，。；、！？）)\\]（「」『』《》：“”"\'<>`*【】—…｜|\\u4e00-\\u9fa5]+';
-const RICH_TOKEN = new RegExp(`(\\*\\*[^*]+\\*\\*|==[^=]+==|\`[^\`]+\`|https?:\\/\\/${URL_BODY})`, 'g');
+const ICON_RE_PART = `:(?:${Object.keys(INLINE_ICONS).join('|')}):`;
+const RICH_TOKEN = new RegExp(`(\\*\\*[^*]+\\*\\*|==[^=]+==|\`[^\`]+\`|${ICON_RE_PART}|https?:\\/\\/${URL_BODY})`, 'g');
 
 function parseRich(text) {
   const src = str(text);
@@ -280,6 +362,7 @@ function parseRich(text) {
     if (tok.startsWith('**')) out.push({ t: 'bold', v: tok.slice(2, -2) });
     else if (tok.startsWith('==')) out.push({ t: 'mark', v: tok.slice(2, -2) });
     else if (tok.startsWith('`')) out.push({ t: 'code', v: tok.slice(1, -1) });
+    else if (tok.startsWith(':') && tok.endsWith(':') && INLINE_ICONS[tok.slice(1, -1)]) out.push({ t: 'icon', v: '', name: tok.slice(1, -1) });
     else {
       // 句末的英文标点（“见 https://a.dev.”）不是网址的一部分
       const url = tok.replace(/[.,;:!?]+$/, '');
@@ -295,7 +378,7 @@ function parseRich(text) {
 const plain = (text) => parseRich(text).map((s) => s.v).join('');
 
 /**
- * 原文（带 **加粗**、==高亮==、`代码` 标记）里，显示出来的最后 n 个字从哪个位置开始：体检说“最后一行只剩这几个字”时，
+ * 原文（带 **加粗**、==高亮==、`代码`、:图标: 标记）里，显示出来的最后 n 个字从哪个位置开始：体检说“最后一行只剩这几个字”时，
  * 跳到输入框把它们选中。标记符号不算字；n 比全文还长时返回 0。
  */
 function tailStart(text, n) {
@@ -310,6 +393,7 @@ function tailStart(text, n) {
     const tok = m[0];
     if (tok.startsWith('**') || tok.startsWith('==')) segs.push({ at: m.index + 2, v: tok.slice(2, -2) });
     else if (tok.startsWith('`')) segs.push({ at: m.index + 1, v: tok.slice(1, -1) });
+    else if (tok.startsWith(':') && tok.endsWith(':') && INLINE_ICONS[tok.slice(1, -1)]) { /* 图标不算字 */ }
     else segs.push({ at: m.index, v: tok });
     last = m.index + tok.length;
   }
@@ -334,6 +418,7 @@ function richHtml(text) {
     if (s.t === 'bold') return `<strong>${esc(s.v)}</strong>`;
     if (s.t === 'mark') return `<mark class="hl">${esc(s.v)}</mark>`;
     if (s.t === 'code') return `<span class="code">${esc(s.v)}</span>`;
+    if (s.t === 'icon') return `<span class="ri-wrap" title="${esc(INLINE_ICONS[s.name].label)}">${inlineIconSvg(s.name, 13)}</span>`;
     if (s.t === 'link') return `<a class="link" href="${esc(s.v)}">${esc(s.v)}</a>`;
     return esc(s.v);
   }).join('');
