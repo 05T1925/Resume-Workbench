@@ -576,6 +576,7 @@ function syncToolbar() {
   if ($('tplOpenLabel')) $('tplOpenLabel').textContent = TEMPLATES[tplKey].label;
   $('fontFace').value = FONTS[l.font] ? l.font : 'default';
   $('headerAlign').value = HEADER_ALIGNS[l.headerAlign] ? l.headerAlign : 'left';
+  if ($('headerStyle')) $('headerStyle').value = l.headerStyle && HEADER_STYLES[l.headerStyle] ? l.headerStyle : 'auto';
   if ($('alignToggleBtn')) $('alignToggleBtn').classList.toggle('on', l.headerAlign === 'center');
   if ($('justifyToggleBtn')) $('justifyToggleBtn').classList.toggle('on', !!l.justify);
   $('fontSize').value = String(l.fontSize);
@@ -3458,7 +3459,7 @@ $('stylePresetBar').addEventListener('click', (ev) => {
   const p = loadStylePresets()[Number(ap.dataset.presetApply)];
   if (!p || !p.layout) return;
   const cur = R().layout;
-  ['template', 'accent', 'accentHex', 'textColor', 'font', 'fontSize', 'density', 'lineHeight', 'justify', 'headerAlign', 'typo', 'marginT', 'marginB', 'marginX'].forEach((k) => {
+  ['template', 'accent', 'accentHex', 'textColor', 'font', 'fontSize', 'density', 'lineHeight', 'justify', 'headerAlign', 'headerStyle', 'typo', 'marginT', 'marginB', 'marginX'].forEach((k) => {
     if (p.layout[k] !== undefined) cur[k] = clone(p.layout[k]); else delete cur[k];
   });
   changed(false);
@@ -3646,6 +3647,7 @@ function fillSelects() {
   $('tplSkin').innerHTML = Object.entries(TEMPLATES).map(([k, v]) => `<option value="${k}" title="${v.hint}">${v.label}</option>`).join('');
   $('fontFace').innerHTML = Object.entries(FONTS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   $('headerAlign').innerHTML = Object.entries(HEADER_ALIGNS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+  if ($('headerStyle')) $('headerStyle').innerHTML = Object.entries(HEADER_STYLES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   $('density').innerHTML = Object.entries(DENSITIES).map(([k, v]) => `<option value="${k}" title="${v.hint}">${v.label}</option>`).join('');
   $('accent').innerHTML = Object.entries(ACCENTS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   $('targetStage').innerHTML = Object.entries(STAGES).map(([k, v]) => `<option value="${k}" title="${attr(v.hint)}">${v.label}</option>`).join('');
@@ -3668,6 +3670,12 @@ $('headerAlign').addEventListener('change', (ev) => {
   if (refuseReadonly()) { syncToolbar(); return; }
   const v = ev.target.value;
   if (v === 'left') delete R().layout.headerAlign; else R().layout.headerAlign = v;
+  changed(false);
+});
+$('headerStyle').addEventListener('change', (ev) => {
+  if (refuseReadonly()) { syncToolbar(); return; }
+  const v = ev.target.value;
+  if (v === 'auto') delete R().layout.headerStyle; else R().layout.headerStyle = v;
   changed(false);
 });
 $('targetStage').addEventListener('change', (ev) => {
@@ -3756,10 +3764,11 @@ function autoFit() {
   if (!state.previewReady) return;
   const doc = iframe.contentDocument;
   const candidates = [[11, 'relaxed'], [10.5, 'relaxed'], [10.5, 'standard'], [10, 'standard'], [10.5, 'compact'], [10, 'compact'], [9.5, 'standard'], [9.5, 'compact']];
+  const deepCandidates = [[9.5, 'ultra'], [9, 'compact'], [9, 'ultra']];
   const base = R();
   let last = null;
-  const tryAll = (extra) => {
-    for (const [fontSize, density] of candidates) {
+  const tryList = (list, extra) => {
+    for (const [fontSize, density] of list) {
       const layout = Object.assign({}, base.layout, extra, { fontSize, density });
       doc.getElementById('extra').textContent = extraCss(layout);
       doc.body.innerHTML = sheetHtml(Object.assign({}, base, { layout }), previewOpts());
@@ -3770,26 +3779,36 @@ function autoFit() {
     return null;
   };
   document.body.classList.add('measuring-pending');
-  let chosen = tryAll({});
+  let chosen = tryList(candidates, {});
   const fallback = last;
-  // 字号、间距都试过还放不下：页边距收到 上下 5、左右 8mm 再试一遍（比默认 7 / 8 / 10 多出约 5mm 高、每行多 4mm 宽）。
-  // 收窄了也放不下就不动页边距，免得白白改了版式
   const pg = pageBox(base.layout);
   const tight = { marginT: Math.min(pg.t, 5), marginB: Math.min(pg.b, 5), marginX: Math.min(pg.x, 8) };
   let narrowed = false;
+  let squeezedHeader = '';
   if (!chosen && (tight.marginT < pg.t || tight.marginB < pg.b || tight.marginX < pg.x)) {
-    chosen = tryAll(tight);
+    chosen = tryList(candidates, tight);
     narrowed = !!chosen;
+  }
+  // 仍超出：先尝试压缩页头（整合极简 / 单行极省）再叠加「极密」间距与 9pt，避免直接删经历
+  if (!chosen) {
+    const hCompact = Object.assign({}, tight, { headerStyle: 'compact' });
+    chosen = tryList([[9.5, 'compact'], ...deepCandidates], hCompact);
+    if (chosen) { narrowed = true; squeezedHeader = '整合极简页头'; }
+  }
+  if (!chosen) {
+    const hInline = Object.assign({}, tight, { headerStyle: 'inline' });
+    chosen = tryList([[9.5, 'ultra'], [9, 'ultra']], hInline);
+    if (chosen) { narrowed = true; squeezedHeader = '单行极省页头'; }
   }
   document.body.classList.remove('measuring-pending');
   const pick = chosen || fallback;
-  const same = ['fontSize', 'density', 'marginT', 'marginB', 'marginX'].every((k) => pick.layout[k] === base.layout[k]);
+  const same = ['fontSize', 'density', 'headerStyle', 'marginT', 'marginB', 'marginX'].every((k) => pick.layout[k] === base.layout[k]);
   base.layout = pick.layout;
   if (!same) changed(false); else updatePreview();
   const label = `${pick.layout.fontSize}pt · ${DENSITIES[pick.layout.density].label}`;
   const m = pageBox(pick.layout);
-  if (chosen) toast(`已调整为 ${label}${narrowed ? `，页边距收窄到上 ${m.t} / 下 ${m.b} / 左右 ${m.x} mm（「版式」里能调回）` : ''}，一页占用 ${Math.round(pick.ratio * 100)}%${pick.ratio > 0.96 ? '（偏满但放得下；想留白可以压缩最长的要点）' : ''}`);
-  else toast(`最紧凑的 ${label} 仍超出一页约 ${Math.ceil((pick.ratio - 1) * printableMm(pick.layout))}mm${tight.marginT < pg.t || tight.marginB < pg.b || tight.marginX < pg.x ? '（页边距收窄也放不下，所以没动页边距）' : ''}：看「体检」里“最后一行只剩几个字”的条目，各精简几个字最省事；再不够就隐藏次要经历`);
+  if (chosen) toast(`已调整为 ${label}${squeezedHeader ? ` + ${squeezedHeader}` : ''}${narrowed ? `，页边距上 ${m.t} / 下 ${m.b} / 左右 ${m.x} mm` : ''}，一页占用 ${Math.round(pick.ratio * 100)}%${pick.ratio > 0.96 ? '（偏满但放得下）' : ''}`);
+  else toast(`最紧凑的 ${label} 仍超出一页约 ${Math.ceil((pick.ratio - 1) * printableMm(pick.layout))}mm：看「体检」里的「一页压行建议」，精简孤行或隐藏次要经历`);
 }
 
 /* =================== 查找 =================== */
@@ -5544,7 +5563,7 @@ const commands = {
     if (!name) return;
     const l = R().layout;
     const snap = {};
-    ['template', 'accent', 'accentHex', 'textColor', 'font', 'fontSize', 'density', 'lineHeight', 'justify', 'headerAlign', 'typo', 'marginT', 'marginB', 'marginX'].forEach((k) => {
+    ['template', 'accent', 'accentHex', 'textColor', 'font', 'fontSize', 'density', 'lineHeight', 'justify', 'headerAlign', 'headerStyle', 'typo', 'marginT', 'marginB', 'marginX'].forEach((k) => {
       if (l[k] !== undefined) snap[k] = clone(l[k]);
     });
     const list = loadStylePresets().filter((x) => x.name !== name);
@@ -5736,7 +5755,9 @@ window.addEventListener('beforeunload', (ev) => {
 let cmdIndex = 0;
 function cmdItems() {
   const base = [
-    { cat: '版式', label: '打开模板画廊（10 套皮肤）', kw: 'template skin gallery 模板 皮肤', run: () => commands.tplGallery() },
+    { cat: '版式', label: '打开模板画廊（13 套皮肤，含 3 套极省高密排版）', kw: 'template skin gallery dense 模板 皮肤 极省 压缩', run: () => commands.tplGallery() },
+    { cat: '版式', label: '页头压缩：整合极简（居中/两行，省约 18mm）', kw: 'header compact 页头 压缩 整合 省空间', run: () => { if (refuseReadonly()) return; R().layout.headerStyle = 'compact'; changed(false); toast('已切换为「整合极简」压缩页头'); } },
+    { cat: '版式', label: '页头压缩：单行极省（姓名与联系同行，省约 25mm）', kw: 'header inline oneliner 页头 单行 极限 压缩', run: () => { if (refuseReadonly()) return; R().layout.headerStyle = 'inline'; changed(false); toast('已切换为「单行极省」压缩页头'); } },
     { cat: '版式', label: '切换主题色 / 自定义十六进制色', kw: 'color accent hex 颜色 配色', run: () => toggleColorPopover() },
     { cat: '版式', label: '自动一页（智能调字号与间距）', kw: 'autofit onepage 自动 一页', run: () => commands.autofit() },
     { cat: '版式', label: '切换页头居中 / 靠左对齐', kw: 'align center header 对齐 居中', run: () => commands.toggleHeaderAlign() },

@@ -99,8 +99,8 @@
   /* 预览工作室列：顶部固定格式化工具条 + 下方微点阵 A4 画布 */
   .preview-wrap { flex: 1; min-width: 300px; display: flex; flex-direction: column; min-height: 0; background: var(--bg); position: relative; }
   .preview-bar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 7px 14px; background: var(--sidebar); border-bottom: 1px solid var(--line); z-index: 18; }
-  .preview-bar .pb-group { display: inline-flex; align-items: center; gap: 4px; }
-  .preview-bar select { height: 28px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 0 6px; font-size: 12px; cursor: pointer; }
+  .preview-bar .pb-group { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+  .preview-bar select { flex: none; white-space: nowrap; height: 28px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 0 6px; font-size: 12px; cursor: pointer; }
   .preview-bar select:hover { border-color: #aeb5c0; }
   .preview-bar .pb-sep { width: 1px; height: 18px; background: var(--line); margin: 0 2px; }
   .preview-bar .pb-right { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; }
@@ -268,6 +268,21 @@
   .mini-sheet.m-executive .ms-h { margin: -9px -9px 2px; padding: 7px 9px 6px; background: var(--t-soft); border-top: 3px solid var(--t-accent); border-bottom: 1px solid #d5dbe4; }
   .mini-sheet.m-executive .ms-name { background: var(--t-accent); }
   .mini-sheet.m-executive .ms-band { background: transparent; border-bottom: 1px solid #e2e6ee; border-radius: 0; height: 5px; }
+  .mini-sheet.m-compact .ms-h { align-items: center; gap: 2px; margin-bottom: 1px; }
+  .mini-sheet.m-compact .ms-name { width: 34%; height: 6px; background: #1e2430; }
+  .mini-sheet.m-compact .ms-meta { width: 82%; height: 3px; }
+  .mini-sheet.m-compact .ms-sec { height: 5px; margin-top: 2px; border-bottom-width: 1px; }
+  .mini-sheet.m-compact .ms-band { background: transparent; height: 4px; margin-top: 1px; border-bottom: 1px solid #e6eaf0; border-radius: 0; }
+  .mini-sheet.m-oneliner .ms-h { flex-direction: row; align-items: center; justify-content: space-between; border-bottom: 1.5px solid var(--t-accent); padding-bottom: 3px; margin-bottom: 2px; }
+  .mini-sheet.m-oneliner .ms-name { width: 26%; height: 6px; background: var(--t-accent); }
+  .mini-sheet.m-oneliner .ms-meta { width: 66%; height: 3px; }
+  .mini-sheet.m-oneliner .ms-sec { height: 5px; margin-top: 2px; }
+  .mini-sheet.m-oneliner .ms-band { height: 4px; margin-top: 1px; }
+  .mini-sheet.m-atsdense .ms-h { align-items: center; gap: 2px; border-bottom: 2px double var(--t-accent); padding-bottom: 3px; margin-bottom: 1px; }
+  .mini-sheet.m-atsdense .ms-name { width: 32%; height: 6px; background: #1e2430; }
+  .mini-sheet.m-atsdense .ms-meta { width: 86%; height: 3px; }
+  .mini-sheet.m-atsdense .ms-sec { height: 5px; margin-top: 2px; border-bottom: 1px solid var(--t-accent); }
+  .mini-sheet.m-atsdense .ms-band { background: transparent; height: 4px; border-radius: 0; }
   .tpl-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .tpl-filter button { height: 27px; padding: 0 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--sidebar); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
   .tpl-filter button:hover { border-color: var(--blue); color: var(--blue); }
@@ -1049,7 +1064,7 @@
     <div class="preview-wrap" id="previewWrap">
       <div class="preview-bar" id="previewBar" role="toolbar" aria-label="简历版式与预览工具条">
         <div class="pb-group">
-          <button class="btn mini" type="button" id="tplOpenBtn" data-cmd="tplGallery" title="打开可视化模板画廊（8 套皮肤）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="8" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span id="tplOpenLabel">ASu 经典</span></button>
+          <button class="btn mini" type="button" id="tplOpenBtn" data-cmd="tplGallery" title="打开可视化模板画廊（13 套皮肤，含 3 套极省空间排版）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="8" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span id="tplOpenLabel">ASu 经典</span></button>
           <button class="color-dot-btn" type="button" id="colorTriggerBtn" title="切换简历主题色（支持自定义十六进制色）"><span class="color-dot" id="colorDot"></span><span id="colorLabel">经典蓝</span></button>
           <select id="tplSkin" hidden aria-hidden="true"></select>
           <select id="accent" hidden aria-hidden="true"></select>
@@ -1057,8 +1072,9 @@
         <span class="pb-sep"></span>
         <div class="pb-group">
           <select id="fontFace" title="切换跨平台系统字体栈"></select>
-          <select id="fontSize" title="正文字号"><option value="9.5">9.5 pt</option><option value="10">10 pt</option><option value="10.5">10.5 pt</option><option value="11">11 pt</option></select>
-          <select id="density" title="行距与段间距密度"></select>
+          <select id="fontSize" title="正文字号"><option value="9">9 pt</option><option value="9.5">9.5 pt</option><option value="10">10 pt</option><option value="10.5">10.5 pt</option><option value="11">11 pt</option></select>
+          <select id="density" title="行距与段间距密度（含「极密」压页档）"></select>
+          <select id="headerStyle" title="页头压缩样式：把多行个人信息整合为极简两行或单行，可多省 16–25mm 空间"></select>
           <select id="headerAlign" hidden aria-hidden="true"></select>
           <button class="btn mini ghost" type="button" id="alignToggleBtn" data-cmd="toggleHeaderAlign" title="切换页头居中 / 靠左对齐">居中</button>
           <button class="btn mini ghost" type="button" id="justifyToggleBtn" data-cmd="toggleJustify" title="切换正文两端对齐">两端</button>
@@ -1179,11 +1195,12 @@
   </div>
 
   <dialog id="tplDlg" class="tpl-dlg">
-    <div class="dlg-head"><span class="grow">模板画廊（10 套零位移纯 CSS 皮肤）</span><button class="btn mini primary" type="button" data-cmd="saveStylePreset" title="把当前皮肤、配色、字体与精细间距存为个人预设">＋ 存为我的样式</button><button class="btn mini" data-cmd="closeTop">关闭</button></div>
+    <div class="dlg-head"><span class="grow">模板画廊（13 套零位移纯 CSS 皮肤 · 含 3 套极省空间排版）</span><button class="btn mini primary" type="button" data-cmd="saveStylePreset" title="把当前皮肤、配色、字体与精细间距存为个人预设">＋ 存为我的样式</button><button class="btn mini" data-cmd="closeTop">关闭</button></div>
     <div class="dlg-body">
       <div class="preset-bar" id="stylePresetBar" hidden></div>
       <div class="tpl-filter" id="tplFilter" role="tablist" aria-label="按风格筛选模板">
-        <button type="button" class="on" data-tpl-cat="all">全部 (10)</button>
+        <button type="button" class="on" data-tpl-cat="all">全部 (13)</button>
+        <button type="button" data-tpl-cat="dense">极省高密 (3)</button>
         <button type="button" data-tpl-cat="tech">高密度技术</button>
         <button type="button" data-tpl-cat="modern">现代清爽</button>
         <button type="button" data-tpl-cat="biz">学术与商务</button>

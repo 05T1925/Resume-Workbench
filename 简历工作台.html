@@ -99,8 +99,8 @@
   /* 预览工作室列：顶部固定格式化工具条 + 下方微点阵 A4 画布 */
   .preview-wrap { flex: 1; min-width: 300px; display: flex; flex-direction: column; min-height: 0; background: var(--bg); position: relative; }
   .preview-bar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 7px 14px; background: var(--sidebar); border-bottom: 1px solid var(--line); z-index: 18; }
-  .preview-bar .pb-group { display: inline-flex; align-items: center; gap: 4px; }
-  .preview-bar select { height: 28px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 0 6px; font-size: 12px; cursor: pointer; }
+  .preview-bar .pb-group { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+  .preview-bar select { flex: none; white-space: nowrap; height: 28px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 0 6px; font-size: 12px; cursor: pointer; }
   .preview-bar select:hover { border-color: #aeb5c0; }
   .preview-bar .pb-sep { width: 1px; height: 18px; background: var(--line); margin: 0 2px; }
   .preview-bar .pb-right { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; }
@@ -268,6 +268,21 @@
   .mini-sheet.m-executive .ms-h { margin: -9px -9px 2px; padding: 7px 9px 6px; background: var(--t-soft); border-top: 3px solid var(--t-accent); border-bottom: 1px solid #d5dbe4; }
   .mini-sheet.m-executive .ms-name { background: var(--t-accent); }
   .mini-sheet.m-executive .ms-band { background: transparent; border-bottom: 1px solid #e2e6ee; border-radius: 0; height: 5px; }
+  .mini-sheet.m-compact .ms-h { align-items: center; gap: 2px; margin-bottom: 1px; }
+  .mini-sheet.m-compact .ms-name { width: 34%; height: 6px; background: #1e2430; }
+  .mini-sheet.m-compact .ms-meta { width: 82%; height: 3px; }
+  .mini-sheet.m-compact .ms-sec { height: 5px; margin-top: 2px; border-bottom-width: 1px; }
+  .mini-sheet.m-compact .ms-band { background: transparent; height: 4px; margin-top: 1px; border-bottom: 1px solid #e6eaf0; border-radius: 0; }
+  .mini-sheet.m-oneliner .ms-h { flex-direction: row; align-items: center; justify-content: space-between; border-bottom: 1.5px solid var(--t-accent); padding-bottom: 3px; margin-bottom: 2px; }
+  .mini-sheet.m-oneliner .ms-name { width: 26%; height: 6px; background: var(--t-accent); }
+  .mini-sheet.m-oneliner .ms-meta { width: 66%; height: 3px; }
+  .mini-sheet.m-oneliner .ms-sec { height: 5px; margin-top: 2px; }
+  .mini-sheet.m-oneliner .ms-band { height: 4px; margin-top: 1px; }
+  .mini-sheet.m-atsdense .ms-h { align-items: center; gap: 2px; border-bottom: 2px double var(--t-accent); padding-bottom: 3px; margin-bottom: 1px; }
+  .mini-sheet.m-atsdense .ms-name { width: 32%; height: 6px; background: #1e2430; }
+  .mini-sheet.m-atsdense .ms-meta { width: 86%; height: 3px; }
+  .mini-sheet.m-atsdense .ms-sec { height: 5px; margin-top: 2px; border-bottom: 1px solid var(--t-accent); }
+  .mini-sheet.m-atsdense .ms-band { background: transparent; height: 4px; border-radius: 0; }
   .tpl-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .tpl-filter button { height: 27px; padding: 0 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--sidebar); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
   .tpl-filter button:hover { border-color: var(--blue); color: var(--blue); }
@@ -1049,7 +1064,7 @@
     <div class="preview-wrap" id="previewWrap">
       <div class="preview-bar" id="previewBar" role="toolbar" aria-label="简历版式与预览工具条">
         <div class="pb-group">
-          <button class="btn mini" type="button" id="tplOpenBtn" data-cmd="tplGallery" title="打开可视化模板画廊（8 套皮肤）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="8" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span id="tplOpenLabel">ASu 经典</span></button>
+          <button class="btn mini" type="button" id="tplOpenBtn" data-cmd="tplGallery" title="打开可视化模板画廊（13 套皮肤，含 3 套极省空间排版）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="8" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span id="tplOpenLabel">ASu 经典</span></button>
           <button class="color-dot-btn" type="button" id="colorTriggerBtn" title="切换简历主题色（支持自定义十六进制色）"><span class="color-dot" id="colorDot"></span><span id="colorLabel">经典蓝</span></button>
           <select id="tplSkin" hidden aria-hidden="true"></select>
           <select id="accent" hidden aria-hidden="true"></select>
@@ -1057,8 +1072,9 @@
         <span class="pb-sep"></span>
         <div class="pb-group">
           <select id="fontFace" title="切换跨平台系统字体栈"></select>
-          <select id="fontSize" title="正文字号"><option value="9.5">9.5 pt</option><option value="10">10 pt</option><option value="10.5">10.5 pt</option><option value="11">11 pt</option></select>
-          <select id="density" title="行距与段间距密度"></select>
+          <select id="fontSize" title="正文字号"><option value="9">9 pt</option><option value="9.5">9.5 pt</option><option value="10">10 pt</option><option value="10.5">10.5 pt</option><option value="11">11 pt</option></select>
+          <select id="density" title="行距与段间距密度（含「极密」压页档）"></select>
+          <select id="headerStyle" title="页头压缩样式：把多行个人信息整合为极简两行或单行，可多省 16–25mm 空间"></select>
           <select id="headerAlign" hidden aria-hidden="true"></select>
           <button class="btn mini ghost" type="button" id="alignToggleBtn" data-cmd="toggleHeaderAlign" title="切换页头居中 / 靠左对齐">居中</button>
           <button class="btn mini ghost" type="button" id="justifyToggleBtn" data-cmd="toggleJustify" title="切换正文两端对齐">两端</button>
@@ -1179,11 +1195,12 @@
   </div>
 
   <dialog id="tplDlg" class="tpl-dlg">
-    <div class="dlg-head"><span class="grow">模板画廊（10 套零位移纯 CSS 皮肤）</span><button class="btn mini primary" type="button" data-cmd="saveStylePreset" title="把当前皮肤、配色、字体与精细间距存为个人预设">＋ 存为我的样式</button><button class="btn mini" data-cmd="closeTop">关闭</button></div>
+    <div class="dlg-head"><span class="grow">模板画廊（13 套零位移纯 CSS 皮肤 · 含 3 套极省空间排版）</span><button class="btn mini primary" type="button" data-cmd="saveStylePreset" title="把当前皮肤、配色、字体与精细间距存为个人预设">＋ 存为我的样式</button><button class="btn mini" data-cmd="closeTop">关闭</button></div>
     <div class="dlg-body">
       <div class="preset-bar" id="stylePresetBar" hidden></div>
       <div class="tpl-filter" id="tplFilter" role="tablist" aria-label="按风格筛选模板">
-        <button type="button" class="on" data-tpl-cat="all">全部 (10)</button>
+        <button type="button" class="on" data-tpl-cat="all">全部 (13)</button>
+        <button type="button" data-tpl-cat="dense">极省高密 (3)</button>
         <button type="button" data-tpl-cat="tech">高密度技术</button>
         <button type="button" data-tpl-cat="modern">现代清爽</button>
         <button type="button" data-tpl-cat="biz">学术与商务</button>
@@ -1506,8 +1523,9 @@ const BUILT_PATH = "";
 /* core.js — 数据模型：外部边界校验、富文本标记、脱敏。纯函数，无 DOM 依赖。 */
 
 const SCHEMA = 1;
-const FONT_SIZES = [9.5, 10, 10.5, 11];
+const FONT_SIZES = [9, 9.5, 10, 10.5, 11];
 const DENSITIES = {
+  ultra: { label: '极密', hint: '极限压页：超多实习/项目硬塞进一页', lh: 1.16 },
   compact: { label: '紧凑', hint: '经历多，压缩留白', lh: 1.24 },
   standard: { label: '标准', hint: 'ASu 默认间距', lh: 1.34 },
   relaxed: { label: '舒展', hint: '内容少，增加呼吸感', lh: 1.42 },
@@ -1547,6 +1565,9 @@ const TEMPLATES = {
   dualbar: { label: '双线商务', cat: 'biz', hint: '页头双底线 + 主题色方标，大气稳重适合社招' },
   timeline: { label: '时间轴线', cat: 'tech', hint: '左侧时间轴导引线 + 主题色节点，经历脉络清晰' },
   executive: { label: '高管双栏', cat: 'biz', hint: '沉稳顶框 + 粗细双线，适合社招与技术骨干' },
+  compact: { label: '居中极简·极省', cat: 'dense', hint: '页头居中整合成单行联系条 + 去灰底经历行，比经典省约 22% 高度' },
+  oneliner: { label: '单行页头·极限', cat: 'dense', hint: '姓名与联系信息压缩进同一行（页头仅约 9mm），多段经历一页装下' },
+  atsdense: { label: '大厂密集·无冗余', cat: 'dense', hint: '经典工程师高密单栏：居中无图标整合页头 + 全细线零留白浪费' },
 };
 // 跨平台零体积系统字体栈（不打包重型字库，保持单文件轻量与文字型 PDF）
 const FONTS = {
@@ -1559,6 +1580,19 @@ const HEADER_ALIGNS = {
   left: { label: '靠左对齐' },
   center: { label: '居中对齐' },
 };
+const HEADER_STYLES = {
+  auto: { label: '页头·自动' },
+  standard: { label: '页头·标准' },
+  compact: { label: '页头·整合' },
+  inline: { label: '页头·单行' },
+};
+function resolveHeaderStyle(layout) {
+  const l = layout || {};
+  if (l.headerStyle && ['standard', 'compact', 'inline'].includes(l.headerStyle)) return l.headerStyle;
+  if (l.template === 'oneliner') return 'inline';
+  if (l.template === 'compact' || l.template === 'atsdense') return 'compact';
+  return 'standard';
+}
 const TEXT_COLORS = {
   ink: { label: '纯墨黑', hex: '#151515' },
   charcoal: { label: '暖炭灰', hex: '#282c34' },
@@ -1863,6 +1897,7 @@ function normalize(raw) {
         ...(TEMPLATES[l.template] && l.template !== 'asu' ? { template: l.template } : {}),
         ...(FONTS[l.font] && l.font !== 'default' ? { font: l.font } : {}),
         ...(HEADER_ALIGNS[l.headerAlign] && l.headerAlign !== 'left' ? { headerAlign: l.headerAlign } : {}),
+        ...(l.headerStyle && ['standard', 'compact', 'inline'].includes(l.headerStyle) ? { headerStyle: l.headerStyle } : {}),
         ...(l.justify === true ? { justify: true } : {}),
         ...(Number.isFinite(l.lineHeight) && l.lineHeight >= 1.15 && l.lineHeight <= 1.75 ? { lineHeight: Math.round(l.lineHeight * 100) / 100 } : {}),
         ...(HEX_COLOR_RE.test(str(l.textColor)) && l.textColor.toLowerCase() !== '#151515' ? { textColor: l.textColor.toLowerCase() } : {}),
@@ -2371,7 +2406,36 @@ function sectionHtml(s, si, assets, loc, lang) {
   return `<section class="section">${title}${entries.map(({ e, j }) => entryHtml(e, `sections.${si}.entries.${j}`, assets, loc, lang)).join('')}</section>`;
 }
 
-function headerHtml(p, assets, loc) {
+function headerHtml(p, assets, loc, layout) {
+  const hStyle = resolveHeaderStyle(layout);
+  const lang = layout && layout.lang === 'en' ? 'en' : 'zh';
+  const photo = photoSrc(p.photo, assets);
+  const grip = loc ? '<span class="photo-grip" title="拖这里改照片大小"></span>' : '';
+  const slot = photo ? `<div class="profile-photo-slot has-photo"${locAttr(loc, 'profile.photo')}${loc ? ' title="拖动可上下移动照片；拖左下角的小方块改大小；单击跳到左边的照片设置"' : ''}><img src="${photo}" alt="证件照" draggable="false">${grip}</div>` : '';
+  if (hStyle === 'compact' || hStyle === 'inline') {
+    const pLbl = lang === 'en' ? 'Tel: ' : '电话：';
+    const eLbl = lang === 'en' ? 'Email: ' : '邮箱：';
+    const seg1 = [];
+    if (p.phone || p.email || p.city) {
+      const c = [];
+      if (p.phone) c.push(`${pLbl}${esc(p.phone)}`);
+      if (p.email) c.push(`${eLbl}<span class="meta-email">${esc(p.email)}</span>`);
+      if (p.city) c.push(esc(p.city));
+      seg1.push(`<span class="meta-seg"${locAttr(loc, 'profile.phone')}>${c.join('<span class="separator">|</span>')}</span>`);
+    }
+    if (p.identity) seg1.push(`<span class="meta-seg"${locAttr(loc, 'profile.identity')}>${esc(p.identity)}</span>`);
+    const seg2 = [];
+    if (p.focus) seg2.push(`<span class="meta-seg"${locAttr(loc, 'profile.focus')}>${esc(p.focus)}</span>`);
+    if (p.homepage) seg2.push(`<span class="meta-seg"${locAttr(loc, 'profile.homepage')}>${richHtml(p.homepage)}</span>`);
+    if (hStyle === 'inline') {
+      const allSegs = seg1.concat(seg2);
+      const inlineMeta = allSegs.length ? `<div class="meta-inline">${allSegs.join('<span class="separator">|</span>')}</div>` : '';
+      return `<header class="header-grid header-inline${photo ? '' : ' no-photo'}">${slot}<div class="header-text"><div class="header-inline-row"><h1${locAttr(loc, 'profile.name')}>${esc(p.name)}</h1>${inlineMeta}</div></div></header>`;
+    }
+    const line1 = seg1.length ? `<div class="meta-row meta-compact-line">${seg1.join('<span class="separator">|</span>')}</div>` : '';
+    const line2 = seg2.length ? `<div class="meta-row meta-compact-sub">${seg2.join('<span class="separator">|</span>')}</div>` : '';
+    return `<header class="header-grid header-compact${photo ? '' : ' no-photo'}">${slot}<div class="header-text"><h1${locAttr(loc, 'profile.name')}>${esc(p.name)}</h1>${line1}${line2}</div></header>`;
+  }
   const contacts = [];
   if (p.phone) contacts.push(`<img class="meta-icon" src="${assets.icons.phone}" alt=""><span>${esc(p.phone)}</span>`);
   if (p.email) contacts.push(`<img class="meta-icon" src="${assets.icons.envelope}" alt=""><span>${esc(p.email)}</span>`);
@@ -2380,15 +2444,11 @@ function headerHtml(p, assets, loc) {
   if (p.identity) meta += `<div class="meta-row"${locAttr(loc, 'profile.identity')}><img class="meta-icon" src="${assets.icons.user}" alt=""><strong>${esc(p.identity)}</strong></div>`;
   if (p.focus) meta += `<div class="meta-row"${locAttr(loc, 'profile.focus')}><img class="meta-icon" src="${assets.icons.star}" alt=""><strong>${esc(p.focus)}</strong></div>`;
   if (p.homepage) meta += `<div class="meta-row"${locAttr(loc, 'profile.homepage')}><img class="meta-icon" src="${assets.icons.github}" alt=""><span>${richHtml(p.homepage)}</span></div>`;
-  const photo = photoSrc(p.photo, assets);
-  // 照片在前、靠右浮动：页头文字比照片矮（技术定位、主页没填）时，下面的正文直接排到照片旁边，不留一截空白。
-  // 预览里（loc）照片可以直接拖：拖照片上下挪，拖左下角的小方块改大小；导出和打印里没有这些手柄
-  const grip = loc ? '<span class="photo-grip" title="拖这里改照片大小"></span>' : '';
-  const slot = photo ? `<div class="profile-photo-slot has-photo"${locAttr(loc, 'profile.photo')}${loc ? ' title="拖动可上下移动照片；拖左下角的小方块改大小；单击跳到左边的照片设置"' : ''}><img src="${photo}" alt="证件照" draggable="false">${grip}</div>` : '';
   return `<header class="header-grid${photo ? '' : ' no-photo'}">${slot}<div class="header-text"><h1${locAttr(loc, 'profile.name')}>${esc(p.name)}</h1>${meta}</div></header>`;
 }
 
 function densityAttrs(density) {
+  if (density === 'ultra') return ' data-fit-spacing="ultra" data-fit-lh="ultra"';
   if (density === 'compact') return ' data-fit-spacing="tight" data-fit-lh="tight"';
   if (density === 'relaxed') return ' data-density="relaxed"';
   return '';
@@ -2485,7 +2545,7 @@ function sheetHtml(resume, opts) {
   const isLong = r.layout.paperMode === 'long';
   const lang = r.layout.lang === 'en' ? 'en' : 'zh';
   const guide = opts.guide && !isLong ? `<div class="page-guide" id="pageGuide"><span>${lang === 'en' ? 'End of Page 1 (A4)' : 'A4 第一页到此为止'}</span></div>` : '';
-  return `<main class="sheet${isLong ? ' paper-long' : ''}" data-template="${tpl}" data-header-align="${align}" data-lang="${lang}"${densityAttrs(r.layout.density)}>${freeLayerHtml(r.layout, loc, true)}${headerHtml(r.profile, opts.assets, attrLoc)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, attrLoc, lang)).join('')}${freeLayerHtml(r.layout, loc, false)}${guide}</main>`;
+  return `<main class="sheet${isLong ? ' paper-long' : ''}" data-template="${tpl}" data-header-align="${align}" data-header-style="${resolveHeaderStyle(r.layout)}" data-lang="${lang}"${densityAttrs(r.layout.density)}>${freeLayerHtml(r.layout, loc, true)}${headerHtml(r.profile, opts.assets, attrLoc, r.layout)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, attrLoc, lang)).join('')}${freeLayerHtml(r.layout, loc, false)}${guide}</main>`;
 }
 
 /** 照片的尺寸、位置、绕排（版式里没有这几项的旧数据按默认）。 */
@@ -2556,9 +2616,23 @@ ${lhCss}${justCss}${longCss}${paperSizeCss}.sheet { display: flow-root; }
 .edu-line { margin: 2px 0 0 2px; }
 .skills-line { margin: 1px 0 0 2px; }
 a.link { color: ${accent.main}; text-decoration: none; }
-/* 表头居中对齐 */
+/* 表头居中对齐 + 压缩整合页头（整合极简 / 单行极省） */
 .sheet[data-header-align="center"] .header-text { text-align: center; }
 .sheet[data-header-align="center"] .meta-row { justify-content: center; flex-wrap: wrap; }
+.header-compact .header-text { padding-bottom: 0; }
+.header-compact h1 { font-size: 19pt; margin: 0 0 2px; line-height: 1.08; }
+.header-compact .meta-row { font-size: 9.6pt; line-height: 1.32; margin: 1px 0; white-space: normal; flex-wrap: wrap; gap: 0; }
+.header-compact .meta-compact-sub { font-size: 9.2pt; color: #3a4250; }
+.header-compact .meta-email { color: ${accent.main}; }
+.header-compact .separator { color: #8c95a3; padding: 0 5px; }
+.header-inline .header-text { padding-bottom: 2px; border-bottom: 1.5px solid ${accent.main}; margin-bottom: 2px; }
+.header-inline-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.header-inline h1 { font-size: 17pt; margin: 0; line-height: 1.08; white-space: nowrap; flex: none; color: ${accent.main}; }
+.header-inline .meta-inline { flex: 1; min-width: 240px; font-size: 9pt; line-height: 1.35; text-align: right; color: #2b323d; }
+.header-inline .meta-email { color: ${accent.main}; }
+.header-inline .separator { color: #9aa3b2; padding: 0 4px; }
+.sheet[data-header-align="center"] .header-inline-row { justify-content: center; }
+.sheet[data-header-align="center"] .header-inline .meta-inline { text-align: center; }
 /* 多套零位移纯 CSS 简历皮肤（打印与屏幕一致） */
 .sheet[data-template="minimal"] .section-title { font-size: 15pt; letter-spacing: .04em; border-bottom-width: 1px; padding-bottom: 3px; }
 .sheet[data-template="minimal"] .company { background: transparent; padding: 2px 0; min-height: 22px; border-bottom: 1px dashed #d8dde6; border-radius: 0; }
@@ -2595,6 +2669,37 @@ a.link { color: ${accent.main}; text-decoration: none; }
 .sheet[data-template="executive"] .header-text h1 { color: ${accent.main}; letter-spacing: .04em; }
 .sheet[data-template="executive"] .section-title { font-size: 15pt; letter-spacing: .05em; border-bottom: 1.5px solid ${accent.main}; padding-bottom: 2px; }
 .sheet[data-template="executive"] .company { background: transparent; padding: 3px 0; border-bottom: 1px solid #e6eaf0; min-height: 22px; }
+/* 3 套高密度极省空间模板（显著压缩页头、分区标题与经历条，多装 20%–28% 内容） */
+.sheet[data-template="compact"] .header-text { text-align: center; }
+.sheet[data-template="compact"] .meta-row { justify-content: center; }
+.sheet[data-template="compact"] .section { margin-top: 5px; }
+.sheet[data-template="compact"] .section-title { font-size: 13.5pt; border-bottom-width: 1.5px; margin-bottom: 2px; padding-bottom: 1px; }
+.sheet[data-template="compact"] .company { background: transparent; padding: 1px 0; min-height: 19px; margin: 3px 0 1px; border-radius: 0; }
+.sheet[data-template="compact"] .company-logo { width: 18px; height: 18px; }
+.sheet[data-template="compact"] .company-name { font-size: 10.4pt; }
+.sheet[data-template="compact"] .project { margin: 1px 0 2px; }
+.sheet[data-template="compact"] .project-title { font-size: 9.8pt; margin: 1px 0; }
+.sheet[data-template="compact"] ul { margin: 1px 0 2px 15px; }
+.sheet[data-template="oneliner"] .section { margin-top: 4px; }
+.sheet[data-template="oneliner"] .section-title { font-size: 12.8pt; border-bottom-width: 1.2px; margin-bottom: 2px; padding-bottom: 1px; }
+.sheet[data-template="oneliner"] .company { background: ${accent.soft || '#eef3fc'}; padding: 1px 6px; min-height: 18px; margin: 2.5px 0 1px; border-radius: 3px; }
+.sheet[data-template="oneliner"] .company-logo { width: 16px; height: 16px; }
+.sheet[data-template="oneliner"] .company-name { font-size: 10pt; }
+.sheet[data-template="oneliner"] .project { margin: 1px 0; }
+.sheet[data-template="oneliner"] .project-title { font-size: 9.5pt; margin: 1px 0; }
+.sheet[data-template="oneliner"] ul { margin: 0 0 1.5px 14px; }
+.sheet[data-template="oneliner"] li { margin: 0; }
+.sheet[data-template="atsdense"] .header-text { text-align: center; border-bottom: 1.5px double ${accent.main}; padding-bottom: 3px; margin-bottom: 2px; }
+.sheet[data-template="atsdense"] .meta-row { justify-content: center; }
+.sheet[data-template="atsdense"] .section { margin-top: 4.5px; }
+.sheet[data-template="atsdense"] .section-title { font-size: 12.8pt; letter-spacing: .04em; border-bottom: 1px solid ${accent.main}; margin-bottom: 2px; padding-bottom: 1px; }
+.sheet[data-template="atsdense"] .company { background: transparent; padding: 1px 0; min-height: 18px; margin: 2.5px 0 1px; border-radius: 0; }
+.sheet[data-template="atsdense"] .company-logo { width: 16px; height: 16px; }
+.sheet[data-template="atsdense"] .company-name { font-size: 10.2pt; }
+.sheet[data-template="atsdense"] .project { margin: 1px 0 1.5px; }
+.sheet[data-template="atsdense"] .project-title { font-size: 9.6pt; margin: 1px 0; }
+.sheet[data-template="atsdense"] ul { margin: 0 0 1.5px 13px; }
+.sheet[data-template="atsdense"] li { margin: 0; }
 mark.hl { padding: 0 3px; border-radius: 3px; background: ${accent.soft || '#eef3fc'}; color: ${accent.sub}; font-weight: 600; }
 .ri-wrap { display: inline-flex; align-items: center; vertical-align: -2px; margin-right: 2px; color: ${accent.main}; }
 .ri-wrap svg { display: block; }
@@ -2617,6 +2722,13 @@ ${tweakCss}
 .fl-item svg.ri { width: 100%; height: 100%; }
 .fl-lock-dot { position: absolute; right: 2px; top: 2px; font-size: 10px; opacity: .75; pointer-events: none; }
 ${typoCss}
+.sheet[data-fit-spacing="ultra"] .section { margin-top: 3px; }
+.sheet[data-fit-spacing="ultra"] .section-title { margin-bottom: 1.5px; padding-bottom: 1px; }
+.sheet[data-fit-spacing="ultra"] .company { margin: 2px 0 1px; padding: 1px 5px; min-height: 18px; }
+.sheet[data-fit-spacing="ultra"] .project { margin: 1px 0; }
+.sheet[data-fit-spacing="ultra"] ul { margin: 0 0 1.5px 14px; }
+.sheet[data-fit-spacing="ultra"] li { margin: 0; }
+.sheet[data-fit-lh="ultra"] { line-height: 1.16; }
 .sheet[data-density="relaxed"] { line-height: 1.42; }
 .sheet[data-density="relaxed"] .section { margin-top: 12px; }
 .sheet[data-density="relaxed"] .company { margin: 8px 0 5px; }
@@ -2981,7 +3093,7 @@ function lintResume(resume, ctx) {
   if (fill !== null) {
     // 建议按现在的字号 / 密度说：已经最紧凑了，就别再叫人点「自动一页」
     const l = resume.layout || {};
-    const tightest = l.fontSize <= 9.5 && l.density === 'compact';
+    const tightest = l.fontSize <= 9 && l.density === 'ultra';
     const loosest = l.fontSize >= 11 && l.density === 'relaxed';
     const widowN = ctx && ctx.geom && ctx.geom.widows ? ctx.geom.widows.length : 0;
     if (fill > 1.0) {
@@ -10985,6 +11097,7 @@ function syncToolbar() {
   if ($('tplOpenLabel')) $('tplOpenLabel').textContent = TEMPLATES[tplKey].label;
   $('fontFace').value = FONTS[l.font] ? l.font : 'default';
   $('headerAlign').value = HEADER_ALIGNS[l.headerAlign] ? l.headerAlign : 'left';
+  if ($('headerStyle')) $('headerStyle').value = l.headerStyle && HEADER_STYLES[l.headerStyle] ? l.headerStyle : 'auto';
   if ($('alignToggleBtn')) $('alignToggleBtn').classList.toggle('on', l.headerAlign === 'center');
   if ($('justifyToggleBtn')) $('justifyToggleBtn').classList.toggle('on', !!l.justify);
   $('fontSize').value = String(l.fontSize);
@@ -13867,7 +13980,7 @@ $('stylePresetBar').addEventListener('click', (ev) => {
   const p = loadStylePresets()[Number(ap.dataset.presetApply)];
   if (!p || !p.layout) return;
   const cur = R().layout;
-  ['template', 'accent', 'accentHex', 'textColor', 'font', 'fontSize', 'density', 'lineHeight', 'justify', 'headerAlign', 'typo', 'marginT', 'marginB', 'marginX'].forEach((k) => {
+  ['template', 'accent', 'accentHex', 'textColor', 'font', 'fontSize', 'density', 'lineHeight', 'justify', 'headerAlign', 'headerStyle', 'typo', 'marginT', 'marginB', 'marginX'].forEach((k) => {
     if (p.layout[k] !== undefined) cur[k] = clone(p.layout[k]); else delete cur[k];
   });
   changed(false);
@@ -14055,6 +14168,7 @@ function fillSelects() {
   $('tplSkin').innerHTML = Object.entries(TEMPLATES).map(([k, v]) => `<option value="${k}" title="${v.hint}">${v.label}</option>`).join('');
   $('fontFace').innerHTML = Object.entries(FONTS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   $('headerAlign').innerHTML = Object.entries(HEADER_ALIGNS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+  if ($('headerStyle')) $('headerStyle').innerHTML = Object.entries(HEADER_STYLES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   $('density').innerHTML = Object.entries(DENSITIES).map(([k, v]) => `<option value="${k}" title="${v.hint}">${v.label}</option>`).join('');
   $('accent').innerHTML = Object.entries(ACCENTS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   $('targetStage').innerHTML = Object.entries(STAGES).map(([k, v]) => `<option value="${k}" title="${attr(v.hint)}">${v.label}</option>`).join('');
@@ -14077,6 +14191,12 @@ $('headerAlign').addEventListener('change', (ev) => {
   if (refuseReadonly()) { syncToolbar(); return; }
   const v = ev.target.value;
   if (v === 'left') delete R().layout.headerAlign; else R().layout.headerAlign = v;
+  changed(false);
+});
+$('headerStyle').addEventListener('change', (ev) => {
+  if (refuseReadonly()) { syncToolbar(); return; }
+  const v = ev.target.value;
+  if (v === 'auto') delete R().layout.headerStyle; else R().layout.headerStyle = v;
   changed(false);
 });
 $('targetStage').addEventListener('change', (ev) => {
@@ -14165,10 +14285,11 @@ function autoFit() {
   if (!state.previewReady) return;
   const doc = iframe.contentDocument;
   const candidates = [[11, 'relaxed'], [10.5, 'relaxed'], [10.5, 'standard'], [10, 'standard'], [10.5, 'compact'], [10, 'compact'], [9.5, 'standard'], [9.5, 'compact']];
+  const deepCandidates = [[9.5, 'ultra'], [9, 'compact'], [9, 'ultra']];
   const base = R();
   let last = null;
-  const tryAll = (extra) => {
-    for (const [fontSize, density] of candidates) {
+  const tryList = (list, extra) => {
+    for (const [fontSize, density] of list) {
       const layout = Object.assign({}, base.layout, extra, { fontSize, density });
       doc.getElementById('extra').textContent = extraCss(layout);
       doc.body.innerHTML = sheetHtml(Object.assign({}, base, { layout }), previewOpts());
@@ -14179,26 +14300,36 @@ function autoFit() {
     return null;
   };
   document.body.classList.add('measuring-pending');
-  let chosen = tryAll({});
+  let chosen = tryList(candidates, {});
   const fallback = last;
-  // 字号、间距都试过还放不下：页边距收到 上下 5、左右 8mm 再试一遍（比默认 7 / 8 / 10 多出约 5mm 高、每行多 4mm 宽）。
-  // 收窄了也放不下就不动页边距，免得白白改了版式
   const pg = pageBox(base.layout);
   const tight = { marginT: Math.min(pg.t, 5), marginB: Math.min(pg.b, 5), marginX: Math.min(pg.x, 8) };
   let narrowed = false;
+  let squeezedHeader = '';
   if (!chosen && (tight.marginT < pg.t || tight.marginB < pg.b || tight.marginX < pg.x)) {
-    chosen = tryAll(tight);
+    chosen = tryList(candidates, tight);
     narrowed = !!chosen;
+  }
+  // 仍超出：先尝试压缩页头（整合极简 / 单行极省）再叠加「极密」间距与 9pt，避免直接删经历
+  if (!chosen) {
+    const hCompact = Object.assign({}, tight, { headerStyle: 'compact' });
+    chosen = tryList([[9.5, 'compact'], ...deepCandidates], hCompact);
+    if (chosen) { narrowed = true; squeezedHeader = '整合极简页头'; }
+  }
+  if (!chosen) {
+    const hInline = Object.assign({}, tight, { headerStyle: 'inline' });
+    chosen = tryList([[9.5, 'ultra'], [9, 'ultra']], hInline);
+    if (chosen) { narrowed = true; squeezedHeader = '单行极省页头'; }
   }
   document.body.classList.remove('measuring-pending');
   const pick = chosen || fallback;
-  const same = ['fontSize', 'density', 'marginT', 'marginB', 'marginX'].every((k) => pick.layout[k] === base.layout[k]);
+  const same = ['fontSize', 'density', 'headerStyle', 'marginT', 'marginB', 'marginX'].every((k) => pick.layout[k] === base.layout[k]);
   base.layout = pick.layout;
   if (!same) changed(false); else updatePreview();
   const label = `${pick.layout.fontSize}pt · ${DENSITIES[pick.layout.density].label}`;
   const m = pageBox(pick.layout);
-  if (chosen) toast(`已调整为 ${label}${narrowed ? `，页边距收窄到上 ${m.t} / 下 ${m.b} / 左右 ${m.x} mm（「版式」里能调回）` : ''}，一页占用 ${Math.round(pick.ratio * 100)}%${pick.ratio > 0.96 ? '（偏满但放得下；想留白可以压缩最长的要点）' : ''}`);
-  else toast(`最紧凑的 ${label} 仍超出一页约 ${Math.ceil((pick.ratio - 1) * printableMm(pick.layout))}mm${tight.marginT < pg.t || tight.marginB < pg.b || tight.marginX < pg.x ? '（页边距收窄也放不下，所以没动页边距）' : ''}：看「体检」里“最后一行只剩几个字”的条目，各精简几个字最省事；再不够就隐藏次要经历`);
+  if (chosen) toast(`已调整为 ${label}${squeezedHeader ? ` + ${squeezedHeader}` : ''}${narrowed ? `，页边距上 ${m.t} / 下 ${m.b} / 左右 ${m.x} mm` : ''}，一页占用 ${Math.round(pick.ratio * 100)}%${pick.ratio > 0.96 ? '（偏满但放得下）' : ''}`);
+  else toast(`最紧凑的 ${label} 仍超出一页约 ${Math.ceil((pick.ratio - 1) * printableMm(pick.layout))}mm：看「体检」里的「一页压行建议」，精简孤行或隐藏次要经历`);
 }
 
 /* =================== 查找 =================== */
@@ -15953,7 +16084,7 @@ const commands = {
     if (!name) return;
     const l = R().layout;
     const snap = {};
-    ['template', 'accent', 'accentHex', 'textColor', 'font', 'fontSize', 'density', 'lineHeight', 'justify', 'headerAlign', 'typo', 'marginT', 'marginB', 'marginX'].forEach((k) => {
+    ['template', 'accent', 'accentHex', 'textColor', 'font', 'fontSize', 'density', 'lineHeight', 'justify', 'headerAlign', 'headerStyle', 'typo', 'marginT', 'marginB', 'marginX'].forEach((k) => {
       if (l[k] !== undefined) snap[k] = clone(l[k]);
     });
     const list = loadStylePresets().filter((x) => x.name !== name);
@@ -16145,7 +16276,9 @@ window.addEventListener('beforeunload', (ev) => {
 let cmdIndex = 0;
 function cmdItems() {
   const base = [
-    { cat: '版式', label: '打开模板画廊（10 套皮肤）', kw: 'template skin gallery 模板 皮肤', run: () => commands.tplGallery() },
+    { cat: '版式', label: '打开模板画廊（13 套皮肤，含 3 套极省高密排版）', kw: 'template skin gallery dense 模板 皮肤 极省 压缩', run: () => commands.tplGallery() },
+    { cat: '版式', label: '页头压缩：整合极简（居中/两行，省约 18mm）', kw: 'header compact 页头 压缩 整合 省空间', run: () => { if (refuseReadonly()) return; R().layout.headerStyle = 'compact'; changed(false); toast('已切换为「整合极简」压缩页头'); } },
+    { cat: '版式', label: '页头压缩：单行极省（姓名与联系同行，省约 25mm）', kw: 'header inline oneliner 页头 单行 极限 压缩', run: () => { if (refuseReadonly()) return; R().layout.headerStyle = 'inline'; changed(false); toast('已切换为「单行极省」压缩页头'); } },
     { cat: '版式', label: '切换主题色 / 自定义十六进制色', kw: 'color accent hex 颜色 配色', run: () => toggleColorPopover() },
     { cat: '版式', label: '自动一页（智能调字号与间距）', kw: 'autofit onepage 自动 一页', run: () => commands.autofit() },
     { cat: '版式', label: '切换页头居中 / 靠左对齐', kw: 'align center header 对齐 居中', run: () => commands.toggleHeaderAlign() },
