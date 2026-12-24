@@ -322,7 +322,7 @@ test('精细排版矩阵、正文墨色、无限长纸、矢量图标短码、�
   const html = A.sheetHtml(norm, { assets: ASSETS, mask: false, locatable: true, guide: true });
   assert.ok(html.includes('paper-long') && html.includes('data-free-id="fl1"') && html.includes('data-free-group="g1"') && !html.includes('id="pageGuide"'));
   assert.ok(A.richHtml(':star: 荣获一等奖').includes('<svg class="ri"') && A.plain(':star: 荣获一等奖') === ' 荣获一等奖');
-  assert.strictEqual(Object.keys(A.INLINE_ICONS).length, 16);
+  assert.strictEqual(Object.keys(A.INLINE_ICONS).length, 24);
   const svg = A.resumeSvgMarkup(norm, { assets: ASSETS, mask: true, css: '' }, 794, 1123);
   assert.ok(svg.startsWith('<svg ') && svg.includes('<foreignObject') && svg.includes('张同学') && !svg.includes('demo@example.com'));
 });
@@ -352,6 +352,42 @@ test('英文双语模式、自由画布图片元素、查找替换与机械格�
   assert.ok(fixes.some((i) => i.fix.kind === 'term:MySQL' && i.fix.after.includes('MySQL')));
   assert.ok(fixes.some((i) => i.fix.kind === 'bracket' && i.fix.after.includes('（含索引）')));
   assert.ok(fixes.some((i) => i.fix.kind === 'duppunct' && !i.fix.after.includes('。。')));
+});
+
+test('自由画布全量组件（经历板块/双栏/表格/三角形/手绘路径/锁定/横版与自定义纸张底色）正常规整与渲染', () => {
+  const r = fresh();
+  r.layout.canvasPaper = 'a4h';
+  r.layout.paperBg = '#fdfbf7';
+  r.layout.freeItems = [
+    { id: 'ec1', kind: 'expCard', x: 40, y: 80, w: 500, h: 90, text: '某公司 · 后端实习', subtext: '2026.01-2026.06', col2: '重构核心链路', locked: true },
+    { id: 'dc1', kind: 'dualCol', x: 40, y: 190, w: 500, h: 80, text: '左栏技能', col2: '右栏奖项' },
+    { id: 'tb1', kind: 'table', x: 40, y: 290, w: 420, h: 100, rows: 2, cols: 3, cells: ['指标', '优化前', '优化后', 'P99', '180ms', '42ms'] },
+    { id: 'tr1', kind: 'triangle', x: 560, y: 80, w: 64, h: 56, fill: '#eef4ff', stroke: '#2458b8' },
+    { id: 'pt1', kind: 'path', x: 560, y: 160, w: 120, h: 60, points: [[0, 0], [40, 30], [120, 10]], strokeWidth: 3, color: '#2458b8' },
+    { id: 'ic1', kind: 'icon', x: 700, y: 80, w: 28, h: 28, icon: 'wechat' },
+  ];
+  const norm = A.normalize(r).value;
+  assert.strictEqual(norm.layout.canvasPaper, 'a4h');
+  assert.strictEqual(norm.layout.paperBg, '#fdfbf7');
+  assert.strictEqual(norm.layout.freeItems.length, 6);
+  assert.strictEqual(norm.layout.freeItems[0].locked, true);
+  assert.strictEqual(norm.layout.freeItems[2].rows, 2);
+  assert.strictEqual(norm.layout.freeItems[2].cols, 3);
+  assert.strictEqual(norm.layout.freeItems[2].cells.length, 6);
+  assert.strictEqual(norm.layout.freeItems[4].points.length, 3);
+  const css = A.extraCss(norm.layout);
+  assert.ok(css.includes('size: A4 landscape') && css.includes('1123px') && css.includes('background: #fdfbf7'));
+  const html = A.sheetHtml(norm, { assets: ASSETS, mask: false, locatable: true, guide: true });
+  assert.ok(html.includes('fl-card') && html.includes('fl-dual') && html.includes('fl-tbl') && html.includes('<polygon') && html.includes('<path d="M0 0 L40 30 L120 10"') && html.includes('fl-locked'));
+  // 自定义宽高纸张
+  norm.layout.canvasPaper = 'custom';
+  norm.layout.canvasW = 900;
+  norm.layout.canvasH = 1280;
+  const customNorm = A.normalize(norm).value;
+  assert.strictEqual(customNorm.layout.canvasW, 900);
+  assert.strictEqual(customNorm.layout.canvasH, 1280);
+  const customCss = A.extraCss(customNorm.layout);
+  assert.ok(customCss.includes('900px') && customCss.includes('1280px'));
 });
 
 console.log(`${passed} passed, ${failed.length} failed`);
