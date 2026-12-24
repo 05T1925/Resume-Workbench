@@ -382,6 +382,11 @@
   .fr-details summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--ink); display: flex; align-items: center; justify-content: space-between; list-style: none; }
   .fr-details summary::-webkit-details-marker { display: none; }
   .fr-details-body { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .fr-toggles { display: flex; gap: 4px; flex-wrap: wrap; }
+  .fr-toggles button.on { background: var(--blue-soft) !important; border-color: var(--blue) !important; color: var(--blue) !important; font-weight: 700; }
+  .layer-row.is-hidden { opacity: .48; }
+  .layer-row .lr-ico { height: 20px; padding: 0 4px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; border-radius: 4px; }
+  .layer-row .lr-ico:hover { background: var(--subtle); color: var(--ink); }
   .paper-bg-dots { display: flex; gap: 8px; align-items: center; }
   .pbg-dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-strong); cursor: pointer; }
   .pbg-dot.on { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(36, 88, 184, .22); }
@@ -1639,6 +1644,17 @@ function normFreeItems(raw) {
       icon: INLINE_ICONS[it.icon] ? it.icon : 'star',
       ...(img ? { imgData: img } : {}),
       ...(it.locked === true ? { locked: true } : {}),
+      ...(it.hidden === true ? { hidden: true } : {}),
+      ...(it.behind === true ? { behind: true } : {}),
+      ...(it.dashed === true ? { dashed: true } : {}),
+      ...(it.bold === true ? { bold: true } : {}),
+      ...(it.italic === true ? { italic: true } : {}),
+      ...(it.underline === true ? { underline: true } : {}),
+      ...(['center', 'right'].includes(it.align) ? { align: it.align } : {}),
+      ...(it.flipX === true ? { flipX: true } : {}),
+      ...(it.flipY === true ? { flipY: true } : {}),
+      ...(Number.isFinite(Number(it.rotate)) && Math.round(Number(it.rotate)) !== 0 ? { rotate: Math.max(-180, Math.min(180, Math.round(Number(it.rotate)))) } : {}),
+      ...(Number.isFinite(Number(it.strokeWidth)) && Number(it.strokeWidth) > 0 && it.kind !== 'path' ? { strokeWidth: Math.max(1, Math.min(10, Math.round(Number(it.strokeWidth)))) } : {}),
       ...(it.kind === 'expCard' || it.kind === 'dualCol' ? { subtext: str(it.subtext).slice(0, 600), col2: str(it.col2).slice(0, 800) } : {}),
       ...(it.kind === 'table' ? {
         rows: num(it.rows, 1, 12, 3),
@@ -1655,6 +1671,35 @@ function normFreeItems(raw) {
     out.push(obj);
   });
   return out.length ? out : null;
+}
+
+const BLOCK_LOC_RE = /^[a-z0-9_.]{3,80}$/;
+/** 原稿内容块的非破坏性位置偏移与样式微调（按 data-loc 索引，不影响表单/Markdown 结构与 ATS 文本顺序）。 */
+function normBlockTweaks(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  Object.entries(raw).slice(0, 120).forEach(([loc, v]) => {
+    if (!BLOCK_LOC_RE.test(loc) || !v || typeof v !== 'object') return;
+    const item = {};
+    const num = (val, lo, hi, dec = 0) => {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return null;
+      const cl = Math.max(lo, Math.min(hi, dec ? Math.round(n * 10) / 10 : Math.round(n)));
+      return cl;
+    };
+    const dx = num(v.dx, -400, 400); if (dx) item.dx = dx;
+    const dy = num(v.dy, -600, 600); if (dy) item.dy = dy;
+    const w = num(v.w, 80, 1100); if (w) item.w = w;
+    const fs = num(v.fontSize, 8, 40, 1); if (fs) item.fontSize = fs;
+    const pad = num(v.pad, 1, 24); if (pad) item.pad = pad;
+    if (HEX_COLOR_RE.test(str(v.color))) item.color = v.color.toLowerCase();
+    if (HEX_COLOR_RE.test(str(v.bg))) item.bg = v.bg.toLowerCase();
+    if (HEX_COLOR_RE.test(str(v.borderColor))) item.borderColor = v.borderColor.toLowerCase();
+    const bw = num(v.borderW, 1, 6); if (bw) item.borderW = bw;
+    const rad = num(v.radius, 1, 32); if (rad) item.radius = rad;
+    if (Object.keys(item).length) out[loc] = item;
+  });
+  return Object.keys(out).length ? out : null;
 }
 // 求职阶段：影响体检提示侧重与 AI 审阅上下文
 const STAGES = {
@@ -1823,6 +1868,7 @@ function normalize(raw) {
         ...(HEX_COLOR_RE.test(str(l.paperBg)) && l.paperBg.toLowerCase() !== '#ffffff' ? { paperBg: l.paperBg.toLowerCase() } : {}),
         ...(normTypo(l.typo) ? { typo: normTypo(l.typo) } : {}),
         ...(normFreeItems(l.freeItems) ? { freeItems: normFreeItems(l.freeItems) } : {}),
+        ...(normBlockTweaks(l.blockTweaks) ? { blockTweaks: normBlockTweaks(l.blockTweaks) } : {}),
         ...(str(l.customCss).trim() && !sanitizeCustomCss(l.customCss).error ? { customCss: str(l.customCss).trim() } : {}),
         photoW: Number.isFinite(l.photoW) ? clampHalf(l.photoW, PHOTO.minW, PHOTO.maxW) : PHOTO.defW,
         photoY: Number.isFinite(l.photoY) ? clampHalf(l.photoY, 0, PHOTO.maxY) : 0,
@@ -2284,27 +2330,43 @@ function densityAttrs(density) {
   return '';
 }
 
-/** 自由画布叠加层：可选装饰元素（文本、标题、经历板块、双栏板块、表格、图形、手绘路径、图片、矢量图标），打印与导出均保留。 */
-function freeLayerHtml(layout, loc) {
-  const items = layout && Array.isArray(layout.freeItems) ? layout.freeItems : [];
+/** 自由画布叠加层：支持置于正文后方（behind）与正文前方两层；隐藏元素不输出；打印与导出完整保留。 */
+function freeLayerHtml(layout, loc, behindOnly) {
+  const items = (layout && Array.isArray(layout.freeItems) ? layout.freeItems : [])
+    .filter((it) => !it.hidden && (!!it.behind === !!behindOnly));
   if (!items.length) return '';
   const ac = resolveAccent(layout);
   const bodyInk = layout.textColor || '#151515';
-  return `<div class="free-layer">${items.map((it) => {
+  const cls = behindOnly ? 'free-layer-bg' : 'free-layer';
+  const handlesHtml = loc
+    ? '<span class="fl-h nw" data-fl-dir="nw"></span><span class="fl-h n" data-fl-dir="n"></span><span class="fl-h ne" data-fl-dir="ne"></span><span class="fl-h e" data-fl-dir="e"></span><span class="fl-h se" data-fl-dir="se"></span><span class="fl-h s" data-fl-dir="s"></span><span class="fl-h sw" data-fl-dir="sw"></span><span class="fl-h w" data-fl-dir="w"></span><span class="fl-rot" data-fl-rot="1" title="拖动旋转（按住 Shift 按 15° 吸附）"></span>'
+    : '';
+  return `<div class="${cls}">${items.map((it) => {
     const style = [`left:${it.x}px`, `top:${it.y}px`, `width:${it.w}px`, `height:${it.h}px`, `opacity:${it.opacity != null ? it.opacity : 1}`];
+    const tf = [];
+    if (it.rotate) tf.push(`rotate(${it.rotate}deg)`);
+    if (it.flipX || it.flipY) tf.push(`scale(${it.flipX ? -1 : 1},${it.flipY ? -1 : 1})`);
+    if (tf.length) style.push(`transform:${tf.join(' ')}`);
     const col = it.color || (it.kind === 'heading' ? ac.main : bodyInk);
     const fill = it.fill || (['band', 'rect', 'circle', 'triangle'].includes(it.kind) ? ac.soft : it.kind === 'line' ? ac.main : it.kind === 'expCard' || it.kind === 'dualCol' || it.kind === 'table' ? '#ffffff' : 'transparent');
     const stroke = it.stroke || (['rect', 'circle', 'triangle'].includes(it.kind) ? ac.main : ['expCard', 'dualCol', 'table'].includes(it.kind) ? '#d8dde6' : '');
+    const bStyle = it.dashed ? 'dashed' : 'solid';
+    const bWidth = it.strokeWidth || 1.5;
+    if (it.align) style.push(`text-align:${it.align}`);
+    if (it.italic) style.push('font-style:italic');
+    if (it.underline) style.push('text-decoration:underline');
     let inner = '';
     if (it.kind === 'text' || it.kind === 'heading') {
-      style.push(`color:${col}`, `font-size:${it.fontSize || (it.kind === 'heading' ? 18 : 12)}px`, `font-weight:${it.kind === 'heading' ? 700 : 400}`);
+      const fw = it.bold ? 700 : (it.kind === 'heading' ? 700 : 400);
+      style.push(`color:${col}`, `font-size:${it.fontSize || (it.kind === 'heading' ? 18 : 12)}px`, `font-weight:${fw}`);
       if (fill && fill !== 'transparent') style.push(`background:${fill}`, `border-radius:${it.radius || 4}px`, 'padding:4px 8px');
+      if (stroke) style.push(`border:${bWidth}px ${bStyle} ${stroke}`, `border-radius:${it.radius || 4}px`, 'padding:4px 8px');
       inner = `<div class="fl-txt" data-fl-field="text">${richHtml(it.text || (it.kind === 'heading' ? '自定义标题' : '双击就地编辑文字'))}</div>`;
     } else if (it.kind === 'expCard') {
-      style.push(`background:${fill}`, `border-radius:${it.radius || 6}px`, `border:1px solid ${stroke || '#d8dde6'}`, `border-left:3px solid ${ac.main}`, 'padding:7px 10px', `color:${col}`, `font-size:${it.fontSize || 11.5}px`);
+      style.push(`background:${fill}`, `border-radius:${it.radius || 6}px`, `border:${it.strokeWidth || 1}px ${bStyle} ${stroke || '#d8dde6'}`, `border-left:3px solid ${ac.main}`, 'padding:7px 10px', `color:${col}`, `font-size:${it.fontSize || 11.5}px`);
       inner = `<div class="fl-card"><div class="fl-card-hd"><b data-fl-field="text">${esc(it.text || '公司 / 项目名称 · 岗位角色')}</b><span data-fl-field="subtext">${esc(it.subtext || '2026.03 - 2026.06')}</span></div><div class="fl-card-bd" data-fl-field="col2">${richHtml(it.col2 || '核心动作与量化成果：双击可直接修改这一段内容')}</div></div>`;
     } else if (it.kind === 'dualCol') {
-      style.push(`background:${fill}`, `border-radius:${it.radius || 6}px`, `border:1px solid ${stroke || '#d8dde6'}`, 'padding:7px 10px', `color:${col}`, `font-size:${it.fontSize || 11.5}px`);
+      style.push(`background:${fill}`, `border-radius:${it.radius || 6}px`, `border:${it.strokeWidth || 1}px ${bStyle} ${stroke || '#d8dde6'}`, 'padding:7px 10px', `color:${col}`, `font-size:${it.fontSize || 11.5}px`);
       inner = `<div class="fl-dual"><div class="fl-col" data-fl-field="text">${richHtml(it.text || '**左栏标题**\n填写要点或技能信息')}</div><div class="fl-col" data-fl-field="col2">${richHtml(it.col2 || '**右栏标题**\n填写补充指标或证书')}</div></div>`;
     } else if (it.kind === 'table') {
       const rows = Math.max(1, it.rows || 3);
@@ -2324,13 +2386,14 @@ function freeLayerHtml(layout, loc) {
       }
       inner = `<table class="fl-tbl"><tbody>${trs}</tbody></table>`;
     } else if (it.kind === 'triangle') {
-      inner = `<svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="50,4 96,96 4,96" fill="${esc(fill)}" stroke="${esc(stroke || ac.main)}" stroke-width="3"/></svg>`;
+      inner = `<svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="50,4 96,96 4,96" fill="${esc(fill)}" stroke="${esc(stroke || ac.main)}" stroke-width="${Math.max(2, (it.strokeWidth || 1.5) * 2)}"${it.dashed ? ' stroke-dasharray="8 5"' : ''}/></svg>`;
     } else if (it.kind === 'path') {
       const pts = Array.isArray(it.points) ? it.points : [];
       const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0]} ${p[1]}`).join(' ');
-      inner = `<svg width="100%" height="100%" viewBox="0 0 ${Math.max(1, it.w)} ${Math.max(1, it.h)}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${esc(it.color || ac.main)}" stroke-width="${it.strokeWidth || 2}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      inner = `<svg width="100%" height="100%" viewBox="0 0 ${Math.max(1, it.w)} ${Math.max(1, it.h)}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${esc(it.color || ac.main)}" stroke-width="${it.strokeWidth || 2}" stroke-linecap="round" stroke-linejoin="round"${it.dashed ? ' stroke-dasharray="8 5"' : ''}/></svg>`;
     } else if (it.kind === 'line') {
-      style.push(`background:${fill}`, 'border-radius:99px');
+      if (it.dashed) style.push(`border-top:${Math.max(1, it.h)}px dashed ${fill}`, 'background:transparent');
+      else style.push(`background:${fill}`, 'border-radius:99px');
     } else if (it.kind === 'icon') {
       style.push(`color:${it.color || ac.main}`);
       inner = inlineIconSvg(it.icon || 'star', Math.min(it.w, it.h));
@@ -2338,12 +2401,12 @@ function freeLayerHtml(layout, loc) {
       inner = `<img src="${esc(it.imgData)}" alt="" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:${it.radius || 4}px;display:block">`;
     } else {
       style.push(`background:${fill}`, `border-radius:${it.kind === 'circle' ? '50%' : `${it.radius || 4}px`}`);
-      if (stroke) style.push(`border:1.5px solid ${stroke}`);
-      if (it.text) inner = `<div class="fl-txt" data-fl-field="text" style="color:${col};font-size:${it.fontSize || 12}px;padding:4px 8px">${richHtml(it.text)}</div>`;
+      if (stroke) style.push(`border:${bWidth}px ${bStyle} ${stroke}`);
+      if (it.text) inner = `<div class="fl-txt" data-fl-field="text" style="color:${col};font-size:${it.fontSize || 12}px;font-weight:${it.bold ? 700 : 400};padding:4px 8px">${richHtml(it.text)}</div>`;
     }
-    const grip = loc && !it.locked ? '<span class="fl-grip" title="拖动调整大小"></span>' : '';
-    const lockTag = loc && it.locked ? '<span class="fl-lock-dot" title="已锁定（左侧画布元素中可解锁）">🔒</span>' : '';
-    return `<div class="fl-item fl-${it.kind}${it.locked ? ' fl-locked' : ''}" data-free-id="${esc(it.id)}"${it.groupId ? ` data-free-group="${esc(it.groupId)}"` : ''} style="${style.join(';')}">${inner}${lockTag}${grip}</div>`;
+    const grip = loc && !it.locked ? handlesHtml : '';
+    const lockTag = loc && it.locked ? '<span class="fl-lock-dot" title="已锁定（右侧属性面板可解锁）">🔒</span>' : '';
+    return `<div class="fl-item fl-${it.kind}${it.locked ? ' fl-locked' : ''}${it.behind ? ' fl-behind' : ''}" data-free-id="${esc(it.id)}"${it.groupId ? ` data-free-group="${esc(it.groupId)}"` : ''} style="${style.join(';')}">${inner}${lockTag}${grip}</div>`;
   }).join('')}</div>`;
 }
 
@@ -2351,12 +2414,14 @@ function freeLayerHtml(layout, loc) {
 function sheetHtml(resume, opts) {
   const r = opts.mask ? maskedResume(resume) : resume;
   const loc = !!opts.locatable;
+  const hasTweaks = !!(r.layout && r.layout.blockTweaks && Object.keys(r.layout.blockTweaks).length);
+  const attrLoc = loc || hasTweaks;
   const tpl = TEMPLATES[r.layout.template] ? r.layout.template : 'asu';
   const align = HEADER_ALIGNS[r.layout.headerAlign] ? r.layout.headerAlign : 'left';
   const isLong = r.layout.paperMode === 'long';
   const lang = r.layout.lang === 'en' ? 'en' : 'zh';
   const guide = opts.guide && !isLong ? `<div class="page-guide" id="pageGuide"><span>${lang === 'en' ? 'End of Page 1 (A4)' : 'A4 第一页到此为止'}</span></div>` : '';
-  return `<main class="sheet${isLong ? ' paper-long' : ''}" data-template="${tpl}" data-header-align="${align}" data-lang="${lang}"${densityAttrs(r.layout.density)}>${headerHtml(r.profile, opts.assets, loc)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, loc, lang)).join('')}${freeLayerHtml(r.layout, loc)}${guide}</main>`;
+  return `<main class="sheet${isLong ? ' paper-long' : ''}" data-template="${tpl}" data-header-align="${align}" data-lang="${lang}"${densityAttrs(r.layout.density)}>${freeLayerHtml(r.layout, loc, true)}${headerHtml(r.profile, opts.assets, attrLoc)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, attrLoc, lang)).join('')}${freeLayerHtml(r.layout, loc, false)}${guide}</main>`;
 }
 
 /** 照片的尺寸、位置、绕排（版式里没有这几项的旧数据按默认）。 */
@@ -2390,6 +2455,21 @@ function extraCss(layout) {
   const paperH = layout.canvasPaper === 'a4h' ? 794 : (layout.canvasPaper === 'custom' && layout.canvasH ? layout.canvasH : 0);
   const paperSizeCss = (paperW || paperH || paperBg)
     ? `.sheet { ${paperW ? `width: ${paperW}px !important; max-width: ${paperW}px !important;` : ''} ${paperH && layout.paperMode !== 'long' ? `min-height: ${paperH}px !important;` : ''} ${paperBg ? `background: ${paperBg} !important;` : ''} }\n`
+    : '';
+  const tweakCss = layout.blockTweaks && typeof layout.blockTweaks === 'object'
+    ? Object.entries(layout.blockTweaks).map(([locKey, tw]) => {
+      if (!BLOCK_LOC_RE.test(locKey) || !tw) return '';
+      const d = [];
+      if (tw.dx || tw.dy) d.push('position: relative !important', `transform: translate(${tw.dx || 0}px, ${tw.dy || 0}px)`);
+      if (tw.w) d.push(`width: ${tw.w}px !important`, 'max-width: 100%', 'box-sizing: border-box');
+      if (tw.fontSize) d.push(`font-size: ${tw.fontSize}px !important`);
+      if (tw.pad) d.push(`padding: ${tw.pad}px !important`, 'box-sizing: border-box');
+      if (tw.color) d.push(`color: ${tw.color} !important`);
+      if (tw.bg) d.push(`background: ${tw.bg} !important`);
+      if (tw.borderW) d.push(`border: ${tw.borderW}px solid ${tw.borderColor || accent.main} !important`, 'box-sizing: border-box');
+      if (tw.radius) d.push(`border-radius: ${tw.radius}px !important`);
+      return d.length ? `.sheet [data-loc="${locKey}"] { ${d.join('; ')}; }` : '';
+    }).filter(Boolean).join('\n') + '\n'
     : '';
   const pageRule = layout.canvasPaper === 'a4h' ? '@page { size: A4 landscape;' : '@page { size: A4;';
   return `${pageRule} margin: ${pg.t}mm ${pg.x}mm ${pg.b}mm; }
@@ -2454,7 +2534,10 @@ a.link { color: ${accent.main}; text-decoration: none; }
 mark.hl { padding: 0 3px; border-radius: 3px; background: ${accent.soft || '#eef3fc'}; color: ${accent.sub}; font-weight: 600; }
 .ri-wrap { display: inline-flex; align-items: center; vertical-align: -2px; margin-right: 2px; color: ${accent.main}; }
 .ri-wrap svg { display: block; }
-.free-layer { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.free-layer-bg { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.sheet > .header-grid, .sheet > .section { position: relative; z-index: 2; }
+.free-layer { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+${tweakCss}
 .fl-item { position: absolute; box-sizing: border-box; pointer-events: none; display: flex; align-items: center; justify-content: center; }
 .fl-item.fl-text, .fl-item.fl-heading, .fl-item.fl-expCard, .fl-item.fl-dualCol, .fl-item.fl-table { justify-content: flex-start; align-items: stretch; line-height: 1.45; word-break: break-word; }
 .fl-item .fl-txt { width: 100%; white-space: pre-wrap; }
@@ -2515,28 +2598,43 @@ ${typoCss}
   .photo-grip { display: none; position: absolute; left: -6px; bottom: -6px; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 3px; background: #2458b8; box-shadow: 0 0 0 1px rgba(36, 88, 184, .5); cursor: nesw-resize; }
   .profile-photo-slot[data-loc]:hover .photo-grip, .profile-photo-slot.dragging .photo-grip { display: block; }
   .photo-tip { position: absolute; left: 50%; top: 100%; margin-top: 6px; transform: translateX(-50%); padding: 2px 6px; border-radius: 4px; background: rgba(31, 41, 55, .88); color: #fff; font: 11px/1.4 "Microsoft YaHei", sans-serif; white-space: nowrap; pointer-events: none; }
-  /* 自由画布模式：网格底纹与可拖拽装饰元素 */
+  /* 自由画布模式：网格底纹、原稿块选中拖动与 8 点缩放 + 旋转 */
   body.free-mode .sheet.free-grid { background-image: linear-gradient(to right, rgba(36, 88, 184, .09) 1px, transparent 1px), linear-gradient(to bottom, rgba(36, 88, 184, .09) 1px, transparent 1px); background-size: 16px 16px; }
+  body.free-mode [data-loc]:not(.profile-photo-slot):hover { outline: 1px dashed rgba(36, 88, 184, .6); outline-offset: 2px; cursor: grab; }
+  body.free-mode [data-loc].fl-orig-sel { outline: 2px solid #2458b8 !important; outline-offset: 2px; position: relative !important; z-index: 9 !important; box-shadow: none !important; }
+  .fl-orig-drag { position: absolute; left: -2px; top: -21px; height: 19px; padding: 0 7px; border-radius: 4px 4px 4px 0; background: #2458b8; color: #fff; font: 600 10.5px/19px "Microsoft YaHei", sans-serif; cursor: grab; user-select: none; white-space: nowrap; z-index: 26; box-shadow: 0 2px 6px rgba(15, 23, 42, .24); }
+  .fl-orig-drag:active { cursor: grabbing; }
+  .fl-orig-rw { position: absolute; right: -6px; top: 50%; transform: translateY(-50%); width: 8px; height: 22px; border: 2px solid #fff; border-radius: 4px; background: #2458b8; box-shadow: 0 0 0 1px rgba(36, 88, 184, .55); cursor: ew-resize; z-index: 26; }
   body.free-mode .fl-item { pointer-events: auto; cursor: move; user-select: none; }
   body.free-mode .fl-item:hover { outline: 1.5px dashed rgba(36, 88, 184, .75); outline-offset: 2px; }
-  body.free-mode .fl-item.fl-sel { outline: 2px solid #2458b8; outline-offset: 2px; }
+  body.free-mode .fl-item.fl-sel { outline: 2px solid #2458b8; outline-offset: 2px; z-index: 10; }
   body.free-mode .fl-item.fl-grouped { outline-style: dashed; }
   body.free-mode .fl-item.fl-locked { cursor: default; }
-  body.free-mode.tool-pen { cursor: crosshair !important; }
-  body.free-mode.tool-pan { cursor: grab !important; }
-  body.free-mode.tool-pan:active { cursor: grabbing !important; }
+  body.free-mode.tool-pen, body.free-mode.tool-pen * { cursor: crosshair !important; }
+  body.free-mode.tool-pan, body.free-mode.tool-pan * { cursor: grab !important; }
+  body.free-mode.tool-pan:active, body.free-mode.tool-pan:active * { cursor: grabbing !important; }
   .fl-marquee { position: absolute; border: 1.5px solid #2458b8; background: rgba(36, 88, 184, .12); pointer-events: none; z-index: 20; }
   .fl-guide { position: absolute; pointer-events: none; z-index: 21; background: #e11d48; }
   .fl-guide.v { width: 1px; top: 0; bottom: 0; }
   .fl-guide.h { height: 1px; left: 0; right: 0; }
   .fl-pen-preview { position: absolute; inset: 0; pointer-events: none; z-index: 22; }
-  .fl-grip { display: none; position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 2px; background: #2458b8; box-shadow: 0 0 0 1px rgba(36, 88, 184, .5); cursor: nwse-resize; }
-  body.free-mode .fl-item.fl-sel .fl-grip, body.free-mode .fl-item:hover .fl-grip { display: block; }
+  .fl-h { display: none; position: absolute; width: 8px; height: 8px; border: 1.5px solid #2458b8; border-radius: 2px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .25); z-index: 24; }
+  .fl-h.nw { left: -5px; top: -5px; cursor: nwse-resize; }
+  .fl-h.n { left: 50%; top: -5px; transform: translateX(-50%); cursor: ns-resize; }
+  .fl-h.ne { right: -5px; top: -5px; cursor: nesw-resize; }
+  .fl-h.e { right: -5px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+  .fl-h.se { right: -5px; bottom: -5px; cursor: nwse-resize; }
+  .fl-h.s { left: 50%; bottom: -5px; transform: translateX(-50%); cursor: ns-resize; }
+  .fl-h.sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
+  .fl-h.w { left: -5px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+  .fl-rot { display: none; position: absolute; left: 50%; top: -22px; transform: translateX(-50%); width: 11px; height: 11px; border: 2px solid #2458b8; border-radius: 50%; background: #fff; cursor: grab; z-index: 24; box-shadow: 0 1px 3px rgba(15, 23, 42, .25); }
+  .fl-rot::after { content: ""; position: absolute; left: 50%; top: 9px; width: 1.5px; height: 11px; background: #2458b8; transform: translateX(-50%); pointer-events: none; }
+  body.free-mode .fl-item.fl-sel > .fl-h, body.free-mode .fl-item.fl-sel > .fl-rot { display: block; }
   /* 纸面双击就地编辑状态 + 页边距安全线（仅屏幕） */
   .pf-inline-edit { outline: 2px solid #2458b8 !important; background: #fff !important; border-radius: 3px; cursor: text !important; box-shadow: 0 0 0 4px rgba(36, 88, 184, .18) !important; }
   body.pf-safe-guide .sheet::after { content: ""; position: absolute; top: ${pg.t}mm; right: ${pg.x}mm; bottom: ${pg.b}mm; left: ${pg.x}mm; border: 1px dashed rgba(36, 88, 184, .38); pointer-events: none; z-index: 7; }
 }
-@media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin, .fl-grip, .fl-lock-dot, .fl-marquee, .fl-guide, .fl-pen-preview { display: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
+@media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin, .fl-h, .fl-rot, .fl-orig-drag, .fl-orig-rw, .fl-lock-dot, .fl-marquee, .fl-guide, .fl-pen-preview { display: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
 }
 
 /** 完整 HTML 文档：预览 iframe 与“导出 HTML”共用。 */
@@ -10309,6 +10407,8 @@ const state = {
   freeShowHelper: false, // 自由画布下右侧是否切回体检/JD 助手
   freeIconCat: 'all', // 自由画布图标分类筛选：all | contact | dev | badge
   freeIconQuery: '', // 自由画布图标搜索词
+  freeOrigLoc: '', // 自由画布选中的原稿块 data-loc
+  freeClipboard: [], // 自由画布内复制剪贴板（Ctrl+C / Ctrl+V）
   lastFocusedPath: '', // 最近聚焦的文本框路径（用于图标库快捷插入）
   safeGuide: false, // 预览屏幕显示页边距安全线
   appsFilter: 'all', // 投递筛选：all | active | due | offer | closed
@@ -10521,6 +10621,61 @@ function renderFreeEditor(stickyBar) {
   applyFreeBodyMode();
 }
 
+const ORIG_EDITABLE_RE = /^(profile\.(name|identity|focus)|sections\.\d+\.title|sections\.\d+\.entries\.\d+\.(subtitle|note)|sections\.\d+\.(?:entries\.\d+\.bullets|lines)\.\d+\.text)$/;
+function origBlockLabel(loc) {
+  if (!loc) return '原稿块';
+  if (loc === 'profile.name') return '姓名标题';
+  if (loc === 'profile.phone') return '联系方式行';
+  if (loc === 'profile.identity') return '身份与方向';
+  if (loc === 'profile.focus') return '技术定位行';
+  if (/\.title$/.test(loc)) return '分区标题';
+  if (/\.org$/.test(loc)) return '经历标题栏';
+  if (/\.subtitle$/.test(loc)) return '副标题行';
+  if (/\.note$/.test(loc)) return '附加说明行';
+  if (/\.lines\.\d+\.text$/.test(loc)) return '技能 / 列表行';
+  if (/\.bullets\.\d+\.text$/.test(loc)) return '经历要点';
+  return '原稿内容块';
+}
+function origBlockText(r, loc) {
+  if (!ORIG_EDITABLE_RE.test(loc)) return null;
+  if (/\.text$/.test(loc)) {
+    const it = getPath(r, loc.replace(/\.text$/, ''));
+    return it ? (it.label ? `${it.label}：${it.text}` : it.text) : '';
+  }
+  return str(getPath(r, loc));
+}
+function setOrigBlockText(r, loc, nextText) {
+  if (!ORIG_EDITABLE_RE.test(loc)) return false;
+  const clean = str(nextText).replace(/\r?\n+/g, ' ').trim();
+  if (/\.text$/.test(loc)) {
+    const it = getPath(r, loc.replace(/\.text$/, ''));
+    if (!it) return false;
+    const m = it.label ? clean.match(/^([^：:]{1,24})[：:]\s*([\s\S]*)$/) : null;
+    if (m) { it.label = m[1].trim(); it.text = m[2].trim(); }
+    else it.text = clean;
+    return true;
+  }
+  setPath(r, loc, clean || (loc.endsWith('.title') ? '未命名分区' : ''));
+  return true;
+}
+function getBlockTweak(r, loc, create) {
+  if (!loc || !BLOCK_LOC_RE.test(loc)) return null;
+  if (!r.layout.blockTweaks) {
+    if (!create) return null;
+    r.layout.blockTweaks = {};
+  }
+  if (!r.layout.blockTweaks[loc] && create) r.layout.blockTweaks[loc] = {};
+  return r.layout.blockTweaks[loc] || null;
+}
+function pruneBlockTweak(r, loc) {
+  const map = r.layout.blockTweaks;
+  if (!map || !map[loc]) return;
+  const tw = map[loc];
+  Object.keys(tw).forEach((k) => { if (tw[k] === undefined || tw[k] === null || tw[k] === '' || tw[k] === 0) delete tw[k]; });
+  if (!Object.keys(tw).length) delete map[loc];
+  if (!Object.keys(map).length) delete r.layout.blockTweaks;
+}
+
 function renderFreeRightPane() {
   const pane = $('freeRightPane');
   if (!pane || !state.library) return;
@@ -10530,10 +10685,36 @@ function renderFreeRightPane() {
   const items = Array.isArray(l.freeItems) ? l.freeItems : [];
   const selIds = [...state.freeSelected].filter((id) => items.some((x) => x.id === id));
   const single = selIds.length === 1 ? items.find((x) => x.id === selIds[0]) : null;
+  const origLoc = !selIds.length ? state.freeOrigLoc : '';
+  const tweakCount = l.blockTweaks ? Object.keys(l.blockTweaks).length : 0;
   const kindLabel = { text: '文本', heading: '标题', expCard: '经历卡', dualCol: '双栏', table: '表格', band: '色带', rect: '矩形', circle: '圆形', triangle: '三角', line: '细线', icon: '图标', image: '图片', path: '手绘' };
   const swatches = [ac.main, ac.sub, l.textColor || '#151515', '#64748b', '#e2e8f0', '#ffffff'];
   let inspHtml = '';
-  if (single) {
+  if (origLoc) {
+    const tw = (l.blockTweaks && l.blockTweaks[origLoc]) || {};
+    const editableText = origBlockText(r, origLoc);
+    inspHtml = `<div class="fr-card">
+      <div class="fr-sec-h"><span>原稿：${origBlockLabel(origLoc)}</span><div class="row"><button class="btn mini" type="button" data-free-op="resetOrig" ${Object.keys(tw).length ? '' : 'disabled'}>复原此块</button><button class="btn mini ghost" type="button" data-free-op="deselectOrig">取消选中</button></div></div>
+      <p class="hint" style="margin:0">修改内容会同步回「表单 / Markdown」；拖动纸面「⋮⋮ 拖动」标签或右侧竖条可直接调位置和宽度。</p>
+      ${editableText !== null ? `<label class="f">原稿文字（支持 **加粗** / ==高亮== / \`代码\`）<textarea data-orig-text="1" rows="3">${esc(editableText)}</textarea></label>` : ''}
+      <div class="fr-xy-grid">
+        <label>X 偏移<input type="number" min="-400" max="400" data-orig-prop="dx" value="${tw.dx || 0}"></label>
+        <label>Y 偏移<input type="number" min="-600" max="600" data-orig-prop="dy" value="${tw.dy || 0}"></label>
+        <label>宽 (px)<input type="number" min="80" max="1100" data-orig-prop="w" value="${tw.w || ''}" placeholder="自动"></label>
+        <label>字号<input type="number" step="0.5" min="8" max="40" data-orig-prop="fontSize" value="${tw.fontSize || ''}" placeholder="默认"></label>
+      </div>
+      <div class="fr-xy-grid" style="grid-template-columns:repeat(3,1fr)">
+        <label>内边距<input type="number" min="0" max="24" data-orig-prop="pad" value="${tw.pad || 0}"></label>
+        <label>边框宽<input type="number" min="0" max="6" data-orig-prop="borderW" value="${tw.borderW || 0}"></label>
+        <label>圆角<input type="number" min="0" max="32" data-orig-prop="radius" value="${tw.radius || 0}"></label>
+      </div>
+      <div class="row" style="justify-content:space-between"><span class="muted" style="font-size:11.5px">文字色</span><div class="fr-swatches">${[ac.main, ac.sub, l.textColor || '#151515', '#596273'].map((hex) => `<button type="button" class="fr-dot" data-orig-swatch="color:${hex}" style="background:${hex}"></button>`).join('')}<input type="color" data-orig-prop="color" value="${tw.color || l.textColor || '#151515'}" style="width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer"><button class="btn mini ghost" type="button" data-orig-clear="color">默认</button></div></div>
+      <div class="row" style="justify-content:space-between"><span class="muted" style="font-size:11.5px">底色</span><div class="fr-swatches">${[ac.soft, '#fff8e1', '#eef9f1', '#f4f6f9'].map((hex) => `<button type="button" class="fr-dot" data-orig-swatch="bg:${hex}" style="background:${hex}"></button>`).join('')}<input type="color" data-orig-prop="bg" value="${tw.bg || ac.soft}" style="width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer"><button class="btn mini ghost" type="button" data-orig-clear="bg">无底色</button></div></div>
+      <div class="row" style="justify-content:space-between"><span class="muted" style="font-size:11.5px">边框色</span><div class="fr-swatches">${[ac.main, '#d5dbe4', '#f2b83d'].map((hex) => `<button type="button" class="fr-dot" data-orig-swatch="borderColor:${hex}" style="background:${hex}"></button>`).join('')}<input type="color" data-orig-prop="borderColor" value="${tw.borderColor || ac.main}" style="width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer"><button class="btn mini ghost" type="button" data-orig-clear="border">无边框</button></div></div>
+      ${tweakCount ? `<div class="row" style="justify-content:flex-end"><button class="btn mini ghost" type="button" data-free-op="resetAllOrig">恢复全部原稿默认排版（${tweakCount}）</button></div>` : ''}
+    </div>`;
+  } else if (single) {
+    const isComposite = ['table', 'expCard', 'dualCol'].includes(single.kind);
     inspHtml = `<div class="fr-card">
       <div class="fr-sec-h"><span>选中：${kindLabel[single.kind] || single.kind}</span><div class="row"><button class="btn mini" type="button" data-free-op="lock" title="锁定后不可拖动">${single.locked ? '解锁' : '锁定'}</button><button class="btn mini" type="button" data-free-op="centerSheet" title="水平居中到纸面">居中</button><button class="btn mini danger" type="button" data-free-op="del">删除</button></div></div>
       <div class="fr-xy-grid">
@@ -10542,30 +10723,59 @@ function renderFreeRightPane() {
         <label>宽<input type="number" min="12" max="1300" data-free-prop="w" value="${single.w}"></label>
         <label>高<input type="number" min="2" max="1200" data-free-prop="h" value="${single.h}"></label>
       </div>
+      <div class="fr-xy-grid">
+        <label>旋转°<input type="number" min="-180" max="180" data-free-prop="rotate" value="${single.rotate || 0}"></label>
+        <label>${single.kind === 'path' ? '线宽' : '字号'}<input type="number" min="${single.kind === 'path' ? 1 : 8}" max="${single.kind === 'path' ? 14 : 48}" data-free-prop="${single.kind === 'path' ? 'strokeWidth' : 'fontSize'}" value="${single.kind === 'path' ? (single.strokeWidth || 2) : (single.fontSize || 12)}"></label>
+        <label>圆角<input type="number" min="0" max="100" data-free-prop="radius" value="${single.radius != null ? single.radius : 4}"></label>
+        <label>描边<input type="number" min="0" max="10" data-free-prop="strokeWidth" value="${single.strokeWidth || 0}"></label>
+      </div>
       ${['text', 'heading', 'rect', 'band', 'expCard', 'dualCol'].includes(single.kind) ? `<label class="f">${single.kind === 'expCard' ? '名称 / 角色' : single.kind === 'dualCol' ? '左栏内容' : '文字内容'}<textarea data-free-prop="text" rows="2">${esc(single.text)}</textarea></label>` : ''}
       ${single.kind === 'expCard' ? `<label class="f">时间 / 右侧说明<input data-free-prop="subtext" value="${attr(single.subtext || '')}"></label>` : ''}
       ${single.kind === 'expCard' || single.kind === 'dualCol' ? `<label class="f">${single.kind === 'expCard' ? '正文要点' : '右栏内容'}<textarea data-free-prop="col2" rows="2">${esc(single.col2 || '')}</textarea></label>` : ''}
-      <div class="row" style="justify-content:space-between"><span class="muted" style="font-size:11.5px">主色快选</span><div class="fr-swatches">${swatches.map((hex) => `<button type="button" class="fr-dot" data-free-swatch="color:${hex}" style="background:${hex}" title="主色 ${hex}"></button>`).join('')}<input type="color" data-free-prop="color" value="${single.color || ac.main}" style="width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer" title="自选主色"></div></div>
-      <div class="row" style="justify-content:space-between"><span class="muted" style="font-size:11.5px">填充底色</span><div class="fr-swatches">${[ac.soft, '#ffffff', '#f8fafc', '#fef9e7', ac.main].map((hex) => `<button type="button" class="fr-dot" data-free-swatch="fill:${hex}" style="background:${hex}" title="填充 ${hex}"></button>`).join('')}<input type="color" data-free-prop="fill" value="${single.fill && single.fill !== 'transparent' ? single.fill : ac.soft}" style="width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer" title="自选底色"><button class="btn mini ghost" type="button" data-free-op="nofill">透明</button></div></div>
-      <div class="grid" style="margin-top:0">
-        ${single.kind === 'path' ? `<label class="f">线宽 (px)<input type="number" min="1" max="14" data-free-prop="strokeWidth" value="${single.strokeWidth || 2}"></label>` : `<label class="f">字号 (px)<input type="number" min="8" max="48" data-free-prop="fontSize" value="${single.fontSize || 12}"></label>`}
-        <label class="f">不透明度<input type="range" min="0.1" max="1" step="0.05" data-free-prop="opacity" value="${single.opacity != null ? single.opacity : 1}"></label>
+      ${['text', 'heading', 'rect', 'band', 'expCard', 'dualCol', 'table'].includes(single.kind) ? `<div class="fr-toggles">
+        <button class="btn mini${single.bold ? ' on' : ''}" type="button" data-free-op="toggleBold" title="加粗"><b>B</b></button>
+        <button class="btn mini${single.italic ? ' on' : ''}" type="button" data-free-op="toggleItalic" title="斜体"><i>I</i></button>
+        <button class="btn mini${single.underline ? ' on' : ''}" type="button" data-free-op="toggleUnderline" title="下划线"><u>U</u></button>
+        <button class="btn mini${!single.align || single.align === 'left' ? ' on' : ''}" type="button" data-free-align-txt="left">左</button>
+        <button class="btn mini${single.align === 'center' ? ' on' : ''}" type="button" data-free-align-txt="center">中</button>
+        <button class="btn mini${single.align === 'right' ? ' on' : ''}" type="button" data-free-align-txt="right">右</button>
+        <button class="btn mini${single.dashed ? ' on' : ''}" type="button" data-free-op="toggleDashed" title="切换实线 / 虚线描边">虚线</button>
+      </div>` : `<div class="fr-toggles"><button class="btn mini${single.dashed ? ' on' : ''}" type="button" data-free-op="toggleDashed">虚线</button><button class="btn mini${single.flipX ? ' on' : ''}" type="button" data-free-op="flipX">水平翻转</button><button class="btn mini${single.flipY ? ' on' : ''}" type="button" data-free-op="flipY">垂直翻转</button></div>`}
+      <div class="row" style="justify-content:space-between"><span class="muted" style="font-size:11.5px">主色</span><div class="fr-swatches">${swatches.map((hex) => `<button type="button" class="fr-dot" data-free-swatch="color:${hex}" style="background:${hex}" title="主色 ${hex}"></button>`).join('')}<input type="color" data-free-prop="color" value="${single.color || ac.main}" style="width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer"></div></div>
+      <div class="row" style="justify-content:space-between"><span class="muted" style="font-size:11.5px">填充</span><div class="fr-swatches">${[ac.soft, '#ffffff', '#f8fafc', '#fef9e7', ac.main].map((hex) => `<button type="button" class="fr-dot" data-free-swatch="fill:${hex}" style="background:${hex}" title="填充 ${hex}"></button>`).join('')}<input type="color" data-free-prop="fill" value="${single.fill && single.fill !== 'transparent' ? single.fill : ac.soft}" style="width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer"><button class="btn mini ghost" type="button" data-free-op="nofill">透明</button></div></div>
+      <div class="row" style="justify-content:space-between"><span class="muted" style="font-size:11.5px">描边</span><div class="fr-swatches">${[ac.main, '#d5dbe4', '#151515'].map((hex) => `<button type="button" class="fr-dot" data-free-swatch="stroke:${hex}" style="background:${hex}"></button>`).join('')}<input type="color" data-free-prop="stroke" value="${single.stroke || ac.main}" style="width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer"><button class="btn mini ghost" type="button" data-free-op="nostroke">无描边</button></div></div>
+      <label class="f">不透明度（${Math.round((single.opacity != null ? single.opacity : 1) * 100)}%）<input type="range" min="0.1" max="1" step="0.05" data-free-prop="opacity" value="${single.opacity != null ? single.opacity : 1}"></label>
+      <div class="fr-toggles">
+        <button class="btn mini${single.behind ? ' on' : ''}" type="button" data-free-op="toggleBehind" title="放在简历正文后方作为背景底色，或放在正文前方作为徽标">${single.behind ? '当前：正文后方' : '置于正文后方'}</button>
+        <button class="btn mini" type="button" data-free-op="front">置顶</button>
+        <button class="btn mini" type="button" data-free-op="up">上移</button>
+        <button class="btn mini" type="button" data-free-op="down">下移</button>
+        <button class="btn mini" type="button" data-free-op="back">置底</button>
+        ${isComposite ? '<button class="btn mini primary" type="button" data-free-op="splitComposite" title="拆成独立的文本框与方框，分别拖动编辑">拆分为独立元素</button>' : ''}
       </div>
-      <div class="row"><button class="btn mini" type="button" data-free-op="front">置顶</button><button class="btn mini" type="button" data-free-op="back">置底</button><button class="btn mini" type="button" data-free-op="dup">复制</button></div>
     </div>`;
   } else if (selIds.length >= 2) {
     inspHtml = `<div class="fr-card">
       <div class="fr-sec-h"><span>已多选 ${selIds.length} 个图层</span><button class="btn mini danger" type="button" data-free-op="del">删除</button></div>
-      <div class="align-bar"><button class="btn mini" type="button" data-free-align="left">左对齐</button><button class="btn mini" type="button" data-free-align="cx">水平居中</button><button class="btn mini" type="button" data-free-align="top">顶对齐</button><button class="btn mini" type="button" data-free-align="cy">垂直居中</button><button class="btn mini primary" type="button" data-free-op="group">编组</button><button class="btn mini" type="button" data-free-op="ungroup">解组</button></div>
+      <div class="align-bar">
+        <button class="btn mini" type="button" data-free-align="left">左对齐</button>
+        <button class="btn mini" type="button" data-free-align="cx">水平居中</button>
+        <button class="btn mini" type="button" data-free-align="right">右对齐</button>
+        <button class="btn mini" type="button" data-free-align="top">顶对齐</button>
+        <button class="btn mini" type="button" data-free-align="cy">垂直居中</button>
+        <button class="btn mini" type="button" data-free-align="bottom">底对齐</button>
+        ${selIds.length >= 3 ? '<button class="btn mini" type="button" data-free-align="distH">水平等距</button><button class="btn mini" type="button" data-free-align="distV">垂直等距</button>' : ''}
+      </div>
+      <div class="row"><button class="btn mini primary" type="button" data-free-op="group">编组 (Ctrl+G)</button><button class="btn mini" type="button" data-free-op="ungroup">解组</button><button class="btn mini" type="button" data-free-op="dup">复制</button></div>
     </div>`;
   } else {
-    inspHtml = '<div class="fr-card"><div class="fr-sec-h"><span>选中属性</span><span class="muted" style="font-weight:400">未选中元素</span></div><p class="hint" style="margin:0">从左侧放一个「数据亮点条」、卡片、图形或图标，或在纸面上单击选中元素，即可在此精调坐标、配色与字号。双击文字或表格单元格可直接在纸面修改。</p></div>';
+    inspHtml = `<div class="fr-card"><div class="fr-sec-h"><span>选中属性</span>${tweakCount ? `<button class="btn mini ghost" type="button" data-free-op="resetAllOrig">还原原稿 (${tweakCount})</button>` : '<span class="muted" style="font-weight:400">未选中</span>'}</div><p class="hint" style="margin:0">单击纸面上任意<b>原稿段落</b>或<b>叠层元素</b>均可直接选中、拖动、调宽与改色；拖空白处框选多选；Ctrl+C/V 复制粘贴；双击改字或改表格。</p></div>`;
   }
   const layersHtml = `<div class="fr-card">
     <div class="fr-sec-h"><span>图层管理（${items.length}）</span>${items.length ? '<button class="btn mini ghost" type="button" data-ft-op="clear" title="只清空自由叠层，保留表单简历正文">清空叠层</button>' : ''}</div>
     ${items.length
-      ? `<div class="layer-list" style="max-height:220px">${items.slice().reverse().map((x) => `<div class="layer-row${state.freeSelected.has(x.id) ? ' on' : ''}" data-free-layer="${esc(x.id)}"><span class="tag">${kindLabel[x.kind] || x.kind}</span><span class="lr-name">${esc(x.text || (x.kind === 'icon' ? (INLINE_ICONS[x.icon] && INLINE_ICONS[x.icon].label) || x.icon : x.kind === 'table' ? `${x.rows}×${x.cols} 表格` : `${x.w}×${x.h}`))}</span>${x.locked ? '<span title="已锁定">🔒</span>' : ''}${x.groupId ? '<span class="tag">组</span>' : ''}<button type="button" class="btn mini ghost" data-free-del-id="${esc(x.id)}" title="删除此图层">×</button></div>`).join('')}</div>`
-      : '<p class="hint" style="margin:0">当前纸面还没有叠层元素。可用左侧积木库添加，或用底部胶囊切换「手绘 (P)」直接画线。</p>'}
+      ? `<div class="layer-list" style="max-height:200px">${items.slice().reverse().map((x) => `<div class="layer-row${state.freeSelected.has(x.id) ? ' on' : ''}${x.hidden ? ' is-hidden' : ''}" data-free-layer="${esc(x.id)}"><span class="tag">${kindLabel[x.kind] || x.kind}</span><span class="lr-name">${esc(x.text || (x.kind === 'icon' ? (INLINE_ICONS[x.icon] && INLINE_ICONS[x.icon].label) || x.icon : x.kind === 'table' ? `${x.rows}×${x.cols} 表格` : `${x.w}×${x.h}`))}</span>${x.behind ? '<span class="tag" title="位于简历正文后方">后</span>' : ''}${x.groupId ? '<span class="tag">组</span>' : ''}<button type="button" class="lr-ico" data-free-vis-id="${esc(x.id)}" title="${x.hidden ? '显示此图层' : '隐藏此图层（导出时隐藏）'}">${x.hidden ? '◌' : '◉'}</button><button type="button" class="lr-ico" data-free-lock-id="${esc(x.id)}" title="${x.locked ? '解锁' : '锁定'}">${x.locked ? '🔒' : '🔓'}</button><button type="button" class="lr-ico" data-free-del-id="${esc(x.id)}" title="删除此图层">×</button></div>`).join('')}</div>`
+      : '<p class="hint" style="margin:0">当前纸面还没有叠层元素。可用左侧积木库添加，或单击纸面原稿段落直接拖动微调。</p>'}
   </div>`;
   const paper = CANVAS_PAPERS[l.canvasPaper] ? l.canvasPaper : 'a4v';
   const pw = paper === 'a4h' ? 1123 : (paper === 'custom' && l.canvasW ? l.canvasW : 794);
@@ -10585,7 +10795,7 @@ function renderFreeRightPane() {
         <label class="f">高 (px)<input type="number" id="frPaperH" min="480" max="2200" value="${ph}"></label>
       </div>
       <div class="row" style="justify-content:space-between"><span class="muted" style="font-size:11.5px">纸张底色</span><div class="paper-bg-dots">${[['#ffffff', '纯白'], ['#fdfbf7', '暖纸白'], ['#f4f6f9', '浅雾灰']].map(([hex, lb]) => `<button type="button" class="pbg-dot${bg === hex ? ' on' : ''}" data-paper-bg="${hex}" style="background:${hex}" title="${lb}"></button>`).join('')}</div></div>
-      <div class="row" style="justify-content:space-between"><button class="btn mini" type="button" data-ft-op="resetPaper">恢复 A4 默认纸张</button><button class="btn mini danger" type="button" data-ft-op="resetAll" ${items.length || l.canvasPaper || l.paperBg ? '' : 'disabled'}>重置全部画布</button></div>
+      <div class="row" style="justify-content:space-between"><button class="btn mini" type="button" data-ft-op="resetPaper">恢复 A4 默认纸张</button><button class="btn mini danger" type="button" data-ft-op="resetAll" ${items.length || tweakCount || l.canvasPaper || l.paperBg ? '' : 'disabled'}>恢复原排版</button></div>
     </div>
   </details>`;
   pane.innerHTML = `<div class="fr-head"><b>属性与图层</b><button class="btn mini ghost" type="button" data-ft-op="toggleHelper">切到体检 / JD 助手</button></div>${inspHtml}${layersHtml}${paperHtml}`;
@@ -11023,19 +11233,17 @@ function mountPreview() {
 
 /** 纸面双击就地编辑（WYSIWYG）：双击预览中任意文字直接改写，失焦或回车同步回左侧表单并入撤销栈。 */
 function bindInlinePaperEdit(doc) {
-  const EDITABLE_RE = /^(profile\.(name|identity|focus)|sections\.\d+\.title|sections\.\d+\.entries\.\d+\.(subtitle|note)|sections\.\d+\.(?:entries\.\d+\.bullets|lines)\.\d+\.text)$/;
   doc.addEventListener('dblclick', (ev) => {
-    if (state.readonly || state.editorMode === 'free') return;
+    if (state.readonly) return;
+    if (ev.target.closest && ev.target.closest('.fl-item, .fl-orig-drag, .fl-orig-rw')) return;
     const el = ev.target.closest && ev.target.closest('[data-loc]');
     if (!el || el.isContentEditable) return;
     const loc = el.dataset.loc;
-    if (!EDITABLE_RE.test(loc)) return;
+    if (!ORIG_EDITABLE_RE.test(loc)) return;
     ev.preventDefault();
     ev.stopPropagation();
-    const isItem = /\.text$/.test(loc);
-    const basePath = isItem ? loc.replace(/\.text$/, '') : loc;
-    const itemObj = isItem ? getPath(R(), basePath) : null;
-    const rawVal = isItem ? (itemObj ? (itemObj.label ? `${itemObj.label}：${itemObj.text}` : itemObj.text) : '') : str(getPath(R(), loc));
+    el.querySelectorAll('.fl-orig-drag, .fl-orig-rw').forEach((n) => n.remove());
+    const rawVal = origBlockText(R(), loc);
     const origHtml = el.innerHTML;
     el.contentEditable = 'true';
     el.classList.add('pf-inline-edit');
@@ -11052,14 +11260,8 @@ function bindInlinePaperEdit(doc) {
       el.contentEditable = 'false';
       el.classList.remove('pf-inline-edit');
       const nextText = str(el.textContent).replace(/\r?\n+/g, ' ').trim();
-      if (!commit || nextText === rawVal) { el.innerHTML = origHtml; return; }
-      if (isItem && itemObj) {
-        const m = itemObj.label ? nextText.match(/^([^：:]{1,24})[：:]\s*([\s\S]*)$/) : null;
-        if (m) { itemObj.label = m[1].trim(); itemObj.text = m[2].trim(); }
-        else itemObj.text = nextText;
-      } else {
-        setPath(R(), loc, nextText || (loc.endsWith('.title') ? '未命名分区' : ''));
-      }
+      if (!commit || nextText === rawVal) { el.innerHTML = origHtml; applyFreeBodyMode(); return; }
+      setOrigBlockText(R(), loc, nextText);
       state.focusLoc = loc;
       state.editLoc = loc;
       changed(true);
@@ -11147,6 +11349,39 @@ function bindFreeCanvas(doc) {
     if (!mod && key === 'v') { state.freeTool = 'select'; applyFreeBodyMode(); return; }
     if (!mod && key === 'p') { state.freeTool = 'pen'; applyFreeBodyMode(); return; }
     if (!mod && key === 'h') { state.freeTool = 'pan'; applyFreeBodyMode(); return; }
+    if (ev.key === 'Escape') {
+      if (state.freeSelected.size || state.freeOrigLoc) {
+        state.freeSelected.clear();
+        state.freeOrigLoc = '';
+        applyFreeBodyMode();
+        renderFreeRightPane();
+      }
+      return;
+    }
+    if (mod && key === 'c' && state.freeSelected.size) {
+      ev.preventDefault();
+      const items = Array.isArray(R().layout.freeItems) ? R().layout.freeItems : [];
+      state.freeClipboard = items.filter((x) => state.freeSelected.has(x.id)).map((x) => clone(x));
+      if (state.freeClipboard.length) toast(`已复制 ${state.freeClipboard.length} 个画布元素（Ctrl+V 粘贴）`);
+      return;
+    }
+    if (mod && key === 'v' && state.freeClipboard && state.freeClipboard.length) {
+      ev.preventDefault();
+      const r = R();
+      if (!Array.isArray(r.layout.freeItems)) r.layout.freeItems = [];
+      state.freeSelected.clear();
+      state.freeOrigLoc = '';
+      state.freeClipboard.forEach((src) => {
+        if (r.layout.freeItems.length >= 80) return;
+        const copy = Object.assign(clone(src), { id: uid('fl'), x: Math.min(1200, src.x + 16), y: Math.min(2400, src.y + 16), groupId: '' });
+        delete copy.locked;
+        r.layout.freeItems.push(copy);
+        state.freeSelected.add(copy.id);
+      });
+      changed(true);
+      toast(`已粘贴 ${state.freeSelected.size} 个画布元素（可撤销）`);
+      return;
+    }
     if (mod && key === 'd' && state.freeSelected.size) { ev.preventDefault(); runFreeOp('dup'); return; }
     if ((ev.key === 'Delete' || ev.key === 'Backspace') && state.freeSelected.size) {
       ev.preventDefault();
@@ -11154,11 +11389,21 @@ function bindFreeCanvas(doc) {
     } else if (mod && key === 'g') {
       ev.preventDefault();
       runFreeOp(ev.shiftKey ? 'ungroup' : 'group');
-    } else if (state.freeSelected.size && /^Arrow(Up|Down|Left|Right)$/.test(ev.key)) {
+    } else if ((state.freeSelected.size || state.freeOrigLoc) && /^Arrow(Up|Down|Left|Right)$/.test(ev.key)) {
       ev.preventDefault();
       const step = ev.shiftKey ? 8 : 1;
       const dx = ev.key === 'ArrowLeft' ? -step : ev.key === 'ArrowRight' ? step : 0;
       const dy = ev.key === 'ArrowUp' ? -step : ev.key === 'ArrowDown' ? step : 0;
+      if (state.freeOrigLoc && !state.freeSelected.size) {
+        const tw = getBlockTweak(R(), state.freeOrigLoc, true);
+        if (tw) {
+          tw.dx = Math.max(-400, Math.min(400, (tw.dx || 0) + dx));
+          tw.dy = Math.max(-600, Math.min(600, (tw.dy || 0) + dy));
+          pruneBlockTweak(R(), state.freeOrigLoc);
+          changed(true);
+        }
+        return;
+      }
       const items = Array.isArray(R().layout.freeItems) ? R().layout.freeItems : [];
       items.forEach((x) => {
         if (!state.freeSelected.has(x.id) || x.locked) return;
@@ -11237,7 +11482,69 @@ function bindFreeCanvas(doc) {
       return;
     }
     const itemEl = ev.target.closest && ev.target.closest('.fl-item[data-free-id]');
-    // 点击空白处：支持拉框多选 (Marquee Selection)
+    // 1. 选中 / 拖动 / 调整原稿简历块（姓名、分区标题、公司条、要点、技能行等）
+    const origDragEl = ev.target.closest && ev.target.closest('[data-orig-drag]');
+    const origRwEl = ev.target.closest && ev.target.closest('[data-orig-rw]');
+    const origBlock = !itemEl ? (ev.target.closest && ev.target.closest('[data-loc]:not(.profile-photo-slot)')) : null;
+    if (!itemEl && (origDragEl || origRwEl || origBlock)) {
+      const targetBlock = (origDragEl || origRwEl) ? (origDragEl || origRwEl).closest('[data-loc]') : origBlock;
+      if (targetBlock && targetBlock.dataset.loc) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const loc = targetBlock.dataset.loc;
+        state.freeSelected.clear();
+        state.freeOrigLoc = loc;
+        applyFreeBodyMode();
+        renderFreeRightPane();
+        const isResizeW = !!origRwEl;
+        const tw = getBlockTweak(R(), loc, true);
+        const startDx = tw.dx || 0;
+        const startDy = tw.dy || 0;
+        const startW = tw.w || Math.round(targetBlock.getBoundingClientRect().width);
+        const sx = ev.clientX;
+        const sy = ev.clientY;
+        let moved = false;
+        let rafId = 0;
+        let lastPt = null;
+        const applyOrigPt = (pt) => {
+          const dx = (pt.x - sx) / zoom;
+          const dy = (pt.y - sy) / zoom;
+          if (!moved && Math.hypot(dx, dy) < 3) return;
+          moved = true;
+          if (isResizeW) {
+            tw.w = Math.max(80, Math.min(1100, snap(startW + dx)));
+            targetBlock.style.width = `${tw.w}px`;
+          } else {
+            tw.dx = Math.max(-400, Math.min(400, snap(startDx + dx)));
+            tw.dy = Math.max(-600, Math.min(600, snap(startDy + dy)));
+            targetBlock.style.position = 'relative';
+            targetBlock.style.transform = `translate(${tw.dx}px, ${tw.dy}px)`;
+          }
+        };
+        const onM = (e) => {
+          lastPt = { x: e.clientX, y: e.clientY };
+          if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; if (lastPt) { const pt = lastPt; lastPt = null; applyOrigPt(pt); } });
+        };
+        const onU = () => {
+          if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+          if (lastPt) { applyOrigPt(lastPt); lastPt = null; }
+          doc.removeEventListener('pointermove', onM);
+          doc.removeEventListener('pointerup', onU);
+          doc.removeEventListener('pointercancel', onU);
+          pruneBlockTweak(R(), loc);
+          if (moved) {
+            state.previewDragged = true;
+            setTimeout(() => { state.previewDragged = false; }, 60);
+            changed(true);
+          }
+        };
+        doc.addEventListener('pointermove', onM);
+        doc.addEventListener('pointerup', onU);
+        doc.addEventListener('pointercancel', onU);
+        return;
+      }
+    }
+    // 2. 点击空白处：拉框多选 (Marquee Selection)
     if (!itemEl) {
       ev.preventDefault();
       const sr = sheet.getBoundingClientRect();
@@ -11258,7 +11565,12 @@ function bindFreeCanvas(doc) {
         doc.removeEventListener('pointerup', onU);
         if (box) box.remove();
         if (!dragged) {
-          if (state.freeSelected.size) { state.freeSelected.clear(); applyFreeBodyMode(); renderEditor(); }
+          if (state.freeSelected.size || state.freeOrigLoc) {
+            state.freeSelected.clear();
+            state.freeOrigLoc = '';
+            applyFreeBodyMode();
+            renderFreeRightPane();
+          }
           return;
         }
         const cx = e.clientX - sr.left;
@@ -11266,25 +11578,27 @@ function bindFreeCanvas(doc) {
         const x1 = Math.min(ox, cx); const y1 = Math.min(oy, cy);
         const x2 = Math.max(ox, cx); const y2 = Math.max(oy, cy);
         const items = Array.isArray(R().layout.freeItems) ? R().layout.freeItems : [];
+        state.freeOrigLoc = '';
         if (!ev.shiftKey) state.freeSelected.clear();
         items.forEach((it) => {
-          if (it.locked) return;
+          if (it.locked || it.hidden) return;
           if (it.x + it.w >= x1 && it.x <= x2 && it.y + it.h >= y1 && it.y <= y2) state.freeSelected.add(it.id);
         });
-        if (state.freeSelected.size) state.freeSubTab = 'layers';
         applyFreeBodyMode();
-        renderEditor();
+        renderFreeRightPane();
       };
       doc.addEventListener('pointermove', onM);
       doc.addEventListener('pointerup', onU);
       return;
     }
+    // 3. 选中 / 拖动 / 8 方向缩放 / 旋转自由叠层元素
     ev.preventDefault();
     ev.stopPropagation();
     const items = Array.isArray(R().layout.freeItems) ? R().layout.freeItems : [];
     const id = itemEl.dataset.freeId;
     const clicked = items.find((x) => x.id === id);
     if (!clicked) return;
+    state.freeOrigLoc = '';
     const groupMembers = clicked.groupId ? items.filter((x) => x.groupId === clicked.groupId).map((x) => x.id) : [id];
     if (ev.shiftKey) {
       const hasAll = groupMembers.every((m) => state.freeSelected.has(m));
@@ -11293,14 +11607,18 @@ function bindFreeCanvas(doc) {
       state.freeSelected.clear();
       groupMembers.forEach((m) => state.freeSelected.add(m));
     }
-    state.freeSubTab = 'layers';
     applyFreeBodyMode();
-    if (clicked.locked) { renderEditor(); return; }
-    const resize = !!ev.target.closest('.fl-grip');
-    const moving = resize ? [clicked] : items.filter((x) => state.freeSelected.has(x.id) && !x.locked);
-    const others = items.filter((x) => !moving.includes(x));
+    if (clicked.locked) { renderFreeRightPane(); return; }
+    const rotHandle = ev.target.closest('[data-fl-rot]');
+    const dirHandle = ev.target.closest('[data-fl-dir]');
+    const resizeDir = dirHandle ? dirHandle.dataset.flDir : '';
+    const moving = (rotHandle || resizeDir) ? [clicked] : items.filter((x) => state.freeSelected.has(x.id) && !x.locked);
+    const others = items.filter((x) => !moving.includes(x) && !x.hidden);
     const sheetMidX = Math.round(sheet.offsetWidth / 2);
-    const starts = moving.map((m) => ({ m, x: m.x, y: m.y, w: m.w, h: m.h, el: doc.querySelector(`.fl-item[data-free-id="${m.id}"]`) }));
+    const starts = moving.map((m) => ({ m, x: m.x, y: m.y, w: m.w, h: m.h, rot: m.rotate || 0, el: doc.querySelector(`.fl-item[data-free-id="${m.id}"]`) }));
+    const sr = sheet.getBoundingClientRect();
+    const centerX = sr.left + (clicked.x + clicked.w / 2);
+    const centerY = sr.top + (clicked.y + clicked.h / 2);
     const sx = ev.clientX;
     const sy = ev.clientY;
     let moved = false;
@@ -11308,19 +11626,45 @@ function bindFreeCanvas(doc) {
     let lastPt = null;
     try { itemEl.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
     const applyPt = (pt) => {
+      if (rotHandle) {
+        moved = true;
+        const rad = Math.atan2(pt.y - centerY, pt.x - centerX);
+        let deg = Math.round((rad * 180) / Math.PI) + 90;
+        if (deg > 180) deg -= 360;
+        if (deg < -180) deg += 360;
+        if (pt.shift) deg = Math.round(deg / 15) * 15;
+        clicked.rotate = deg;
+        if (starts[0].el) {
+          const fl = (clicked.flipX || clicked.flipY) ? ` scale(${clicked.flipX ? -1 : 1},${clicked.flipY ? -1 : 1})` : '';
+          starts[0].el.style.transform = `rotate(${deg}deg)${fl}`;
+        }
+        return;
+      }
       const dx = (pt.x - sx) / zoom;
       const dy = (pt.y - sy) / zoom;
       if (!moved && Math.hypot(dx, dy) < 2) return;
       moved = true;
       clearGuides();
-      if (resize) {
+      if (resizeDir) {
         const s = starts[0];
-        s.m.w = Math.max(12, Math.min(1300, snap(s.w + dx)));
-        s.m.h = Math.max(s.m.kind === 'line' ? 2 : 16, Math.min(1200, snap(s.h + dy)));
-        if (s.el) { s.el.style.width = `${s.m.w}px`; s.el.style.height = `${s.m.h}px`; }
+        const minH = s.m.kind === 'line' ? 2 : 16;
+        let nx = s.x; let ny = s.y; let nw = s.w; let nh = s.h;
+        if (resizeDir.includes('e')) nw = Math.max(12, Math.min(1300, snap(s.w + dx)));
+        if (resizeDir.includes('s')) nh = Math.max(minH, Math.min(1200, snap(s.h + dy)));
+        if (resizeDir.includes('w')) {
+          const nextW = Math.max(12, Math.min(1300, snap(s.w - dx)));
+          nx = Math.max(0, s.x + (s.w - nextW));
+          nw = nextW;
+        }
+        if (resizeDir.includes('n')) {
+          const nextH = Math.max(minH, Math.min(1200, snap(s.h - dy)));
+          ny = Math.max(0, s.y + (s.h - nextH));
+          nh = nextH;
+        }
+        s.m.x = nx; s.m.y = ny; s.m.w = nw; s.m.h = nh;
+        if (s.el) { s.el.style.left = `${nx}px`; s.el.style.top = `${ny}px`; s.el.style.width = `${nw}px`; s.el.style.height = `${nh}px`; }
         return;
       }
-      // 智能对齐磁吸（仅单选或多选主项参考）
       let snapDx = snap(dx);
       let snapDy = snap(dy);
       if (state.freeSnap && starts.length === 1) {
@@ -11355,7 +11699,7 @@ function bindFreeCanvas(doc) {
       });
     };
     const onMove = (e) => {
-      lastPt = { x: e.clientX, y: e.clientY };
+      lastPt = { x: e.clientX, y: e.clientY, shift: e.shiftKey };
       if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; if (lastPt) { const pt = lastPt; lastPt = null; applyPt(pt); } });
     };
     const onUp = () => {
@@ -11370,7 +11714,7 @@ function bindFreeCanvas(doc) {
         setTimeout(() => { state.previewDragged = false; }, 60);
         changed(true);
       } else {
-        renderEditor();
+        renderFreeRightPane();
       }
     };
     itemEl.addEventListener('pointermove', onMove);
@@ -11402,6 +11746,7 @@ function addFreeItem(kind, extra) {
       groupId: '',
     };
     r.layout.freeItems.push(item);
+    state.freeOrigLoc = '';
     state.freeSelected.clear();
     state.freeSelected.add(item.id);
     state.freeTool = 'select';
@@ -11450,6 +11795,20 @@ function alignFreeSelected(dir) {
   const items = Array.isArray(R().layout.freeItems) ? R().layout.freeItems : [];
   const chosen = items.filter((x) => state.freeSelected.has(x.id) && !x.locked);
   if (chosen.length < 2) { toast('请先选择至少 2 个未锁定的画布元素'); return; }
+  if (dir === 'distH' || dir === 'distV') {
+    if (chosen.length < 3) { toast('等距分布需要选中至少 3 个元素'); return; }
+    const axis = dir === 'distH' ? 'x' : 'y';
+    const dim = dir === 'distH' ? 'w' : 'h';
+    const sorted = chosen.slice().sort((a, b) => a[axis] - b[axis]);
+    const totalSpan = (sorted[sorted.length - 1][axis] + sorted[sorted.length - 1][dim]) - sorted[0][axis];
+    const sumSize = sorted.reduce((acc, m) => acc + m[dim], 0);
+    const gap = (totalSpan - sumSize) / (sorted.length - 1);
+    let cur = sorted[0][axis];
+    sorted.forEach((m) => { m[axis] = Math.max(0, Math.round(cur)); cur += m[dim] + gap; });
+    changed(true);
+    toast(`已将 ${chosen.length} 个元素${dir === 'distH' ? '水平' : '垂直'}等距分布`);
+    return;
+  }
   const minX = Math.min(...chosen.map((x) => x.x));
   const maxX = Math.max(...chosen.map((x) => x.x + x.w));
   const minY = Math.min(...chosen.map((x) => x.y));
@@ -11459,8 +11818,10 @@ function alignFreeSelected(dir) {
   chosen.forEach((m) => {
     if (dir === 'left') m.x = minX;
     else if (dir === 'cx') m.x = Math.max(0, midX - Math.round(m.w / 2));
+    else if (dir === 'right') m.x = Math.max(0, maxX - m.w);
     else if (dir === 'top') m.y = minY;
     else if (dir === 'cy') m.y = Math.max(0, midY - Math.round(m.h / 2));
+    else if (dir === 'bottom') m.y = Math.max(0, maxY - m.h);
   });
   changed(true);
   toast(`已对齐选中的 ${chosen.length} 个元素（可撤销）`);
@@ -11472,10 +11833,31 @@ function runFreeOp(op) {
     applyFreeBodyMode();
     return;
   }
+  if (op === 'deselectOrig') {
+    state.freeOrigLoc = '';
+    applyFreeBodyMode();
+    renderFreeRightPane();
+    return;
+  }
   if (refuseReadonly()) return;
   const r = R();
   const items = Array.isArray(r.layout.freeItems) ? r.layout.freeItems : [];
   const sel = [...state.freeSelected];
+  if (op === 'resetOrig') {
+    if (state.freeOrigLoc && r.layout.blockTweaks) {
+      delete r.layout.blockTweaks[state.freeOrigLoc];
+      if (!Object.keys(r.layout.blockTweaks).length) delete r.layout.blockTweaks;
+      changed(true);
+      toast('已复原该原稿块的默认位置与样式');
+    }
+    return;
+  }
+  if (op === 'resetAllOrig') {
+    delete r.layout.blockTweaks;
+    changed(true);
+    toast('已恢复全部原稿段落的默认排版（Ctrl+Z 可撤销）', { label: '撤销', run: () => commands.undo() });
+    return;
+  }
   if (op === 'resetPaper') {
     delete r.layout.canvasPaper;
     delete r.layout.canvasW;
@@ -11487,13 +11869,15 @@ function runFreeOp(op) {
   }
   if (op === 'resetAll') {
     delete r.layout.freeItems;
+    delete r.layout.blockTweaks;
     delete r.layout.canvasPaper;
     delete r.layout.canvasW;
     delete r.layout.canvasH;
     delete r.layout.paperBg;
     state.freeSelected.clear();
+    state.freeOrigLoc = '';
     changed(true);
-    toast('已恢复原排版并清空自由装饰（Ctrl+Z 可撤销）', { label: '撤销', run: () => commands.undo() });
+    toast('已恢复原排版并清空自由叠层（Ctrl+Z 可撤销）', { label: '撤销', run: () => commands.undo() });
     return;
   }
   if (op === 'clear') {
@@ -11501,10 +11885,11 @@ function runFreeOp(op) {
     delete r.layout.freeItems;
     state.freeSelected.clear();
     changed(true);
-    toast('已清空自由画布装饰（Ctrl+Z 可撤销）', { label: '撤销', run: () => commands.undo() });
+    toast('已清空自由画布叠层（Ctrl+Z 可撤销）', { label: '撤销', run: () => commands.undo() });
     return;
   }
   if (!sel.length) return;
+  const first = items.find((x) => x.id === sel[0]);
   if (op === 'centerSheet') {
     const pw = paperBaseSize(r.layout).w;
     const chosen = items.filter((x) => state.freeSelected.has(x.id) && !x.locked);
@@ -11516,11 +11901,35 @@ function runFreeOp(op) {
     changed(true);
     toast('已水平居中到纸面（可撤销）');
   } else if (op === 'lock') {
-    const m = items.find((x) => x.id === sel[0]);
-    if (!m) return;
-    if (m.locked) delete m.locked; else m.locked = true;
+    if (!first) return;
+    if (first.locked) delete first.locked; else first.locked = true;
     changed(true);
-    toast(m.locked ? '已锁定该元素（不可误拖）' : '已解锁该元素');
+    toast(first.locked ? '已锁定该元素（不可误拖）' : '已解锁该元素');
+  } else if (op === 'toggleBehind') {
+    if (!first) return;
+    if (first.behind) delete first.behind; else first.behind = true;
+    changed(true);
+    toast(first.behind ? '已置于简历正文后方（适合做底色/装饰）' : '已置于简历正文前方');
+  } else if (op === 'toggleDashed') {
+    if (!first) return;
+    if (first.dashed) delete first.dashed; else first.dashed = true;
+    changed(true);
+  } else if (op === 'toggleBold') {
+    if (!first) return;
+    if (first.bold) delete first.bold; else first.bold = true;
+    changed(true);
+  } else if (op === 'toggleItalic') {
+    if (!first) return;
+    if (first.italic) delete first.italic; else first.italic = true;
+    changed(true);
+  } else if (op === 'toggleUnderline') {
+    if (!first) return;
+    if (first.underline) delete first.underline; else first.underline = true;
+    changed(true);
+  } else if (op === 'flipX' || op === 'flipY') {
+    if (!first) return;
+    if (first[op]) delete first[op]; else first[op] = true;
+    changed(true);
   } else if (op === 'del') {
     r.layout.freeItems = items.filter((x) => !state.freeSelected.has(x.id));
     if (!r.layout.freeItems.length) delete r.layout.freeItems;
@@ -11528,13 +11937,16 @@ function runFreeOp(op) {
     changed(true);
     toast('已删除选中的画布元素（可撤销）', { label: '撤销', run: () => commands.undo() });
   } else if (op === 'dup') {
-    const src = items.find((x) => x.id === sel[0]);
-    if (!src || items.length >= 80) return;
-    const copy = Object.assign(clone(src), { id: uid('fl'), x: Math.min(1200, src.x + 16), y: Math.min(2400, src.y + 16), groupId: '' });
-    delete copy.locked;
-    items.push(copy);
+    const copies = items.filter((x) => state.freeSelected.has(x.id));
+    if (!copies.length || items.length >= 80) return;
     state.freeSelected.clear();
-    state.freeSelected.add(copy.id);
+    copies.forEach((src) => {
+      if (items.length >= 80) return;
+      const copy = Object.assign(clone(src), { id: uid('fl'), x: Math.min(1200, src.x + 16), y: Math.min(2400, src.y + 16), groupId: '' });
+      delete copy.locked;
+      items.push(copy);
+      state.freeSelected.add(copy.id);
+    });
     changed(true);
   } else if (op === 'group') {
     if (sel.length < 2) return;
@@ -11543,19 +11955,65 @@ function runFreeOp(op) {
     changed(true);
     toast(`已将 ${sel.length} 个元素编为一组`);
   } else if (op === 'ungroup') {
+    if (sel.length === 1 && first && !first.groupId && ['table', 'expCard', 'dualCol'].includes(first.kind)) {
+      runFreeOp('splitComposite');
+      return;
+    }
     items.forEach((x) => { if (state.freeSelected.has(x.id)) x.groupId = ''; });
     changed(true);
     toast('已解散编组');
-  } else if (op === 'front' || op === 'back') {
+  } else if (op === 'splitComposite') {
+    if (!first || !['table', 'expCard', 'dualCol'].includes(first.kind)) return;
+    const idx = items.indexOf(first);
+    const created = [];
+    const mkText = (x, y, w, h, text, extra = {}) => Object.assign({
+      id: uid('fl'), kind: 'text', x: Math.round(x), y: Math.round(y), w: Math.max(24, Math.round(w)), h: Math.max(20, Math.round(h)),
+      text, fill: '#ffffff', stroke: '#d8dde6', color: first.color || '#151515', fontSize: first.fontSize || 11.5, opacity: first.opacity != null ? first.opacity : 1, radius: 3, icon: 'star', groupId: '',
+    }, extra);
+    if (first.kind === 'table') {
+      const rows = Math.max(1, first.rows || 2);
+      const cols = Math.max(1, first.cols || 2);
+      const cw = first.w / cols;
+      const ch = first.h / rows;
+      const ac = resolveAccent(r.layout);
+      for (let rr = 0; rr < rows; rr += 1) {
+        for (let cc = 0; cc < cols; cc += 1) {
+          const val = (first.cells && first.cells[rr * cols + cc]) || (rr === 0 ? `表头 ${cc + 1}` : `内容 ${rr}-${cc + 1}`);
+          created.push(mkText(first.x + cc * cw, first.y + rr * ch, cw, ch, val, rr === 0 ? { fill: ac.soft, bold: true, color: ac.sub } : {}));
+        }
+      }
+    } else if (first.kind === 'expCard') {
+      created.push(mkText(first.x, first.y, first.w * 0.68, 28, first.text || '公司 / 项目名称', { bold: true, fill: 'transparent', stroke: '' }));
+      created.push(mkText(first.x + first.w * 0.68, first.y, first.w * 0.32, 28, first.subtext || '2026.03 - 2026.06', { align: 'right', fill: 'transparent', stroke: '' }));
+      created.push(mkText(first.x, first.y + 30, first.w, Math.max(36, first.h - 30), first.col2 || '核心动作与量化成果', { fill: 'transparent', stroke: '' }));
+    } else if (first.kind === 'dualCol') {
+      const hw = (first.w - 10) / 2;
+      created.push(mkText(first.x, first.y, hw, first.h, first.text || '左栏内容'));
+      created.push(mkText(first.x + hw + 10, first.y, hw, first.h, first.col2 || '右栏内容'));
+    }
+    if (items.length - 1 + created.length > 80) { toast('拆分后将超过 80 个元素上限'); return; }
+    items.splice(idx, 1, ...created);
+    state.freeSelected.clear();
+    created.forEach((c) => state.freeSelected.add(c.id));
+    changed(true);
+    toast(`已拆分为 ${created.length} 个独立可拖动元素（可 Ctrl+G 重新编组，Ctrl+Z 撤销）`);
+  } else if (op === 'front' || op === 'back' || op === 'up' || op === 'down') {
     const idx = items.findIndex((x) => x.id === sel[0]);
     if (idx < 0) return;
     const [m] = items.splice(idx, 1);
-    if (op === 'front') items.push(m); else items.unshift(m);
+    if (op === 'front') items.push(m);
+    else if (op === 'back') items.unshift(m);
+    else if (op === 'up') items.splice(Math.min(items.length, idx + 1), 0, m);
+    else items.splice(Math.max(0, idx - 1), 0, m);
     changed(true);
   } else if (op === 'nofill') {
-    const m = items.find((x) => x.id === sel[0]);
-    if (!m) return;
-    m.fill = 'transparent';
+    if (!first) return;
+    first.fill = 'transparent';
+    changed(true);
+  } else if (op === 'nostroke') {
+    if (!first) return;
+    first.stroke = '';
+    delete first.strokeWidth;
     changed(true);
   }
 }
@@ -11850,7 +12308,8 @@ function applyFreeBodyMode() {
   document.body.classList.toggle('free-show-helper', on && !!state.freeShowHelper);
   const items = state.library && Array.isArray(R().layout.freeItems) ? R().layout.freeItems : [];
   const selIds = [...state.freeSelected].filter((id) => items.some((x) => x.id === id));
-  const hasGrp = selIds.some((id) => { const it = items.find((x) => x.id === id); return !!(it && it.groupId); });
+  const firstSel = selIds.length === 1 ? items.find((x) => x.id === selIds[0]) : null;
+  const canUngroup = selIds.some((id) => { const it = items.find((x) => x.id === id); return !!(it && it.groupId); }) || !!(firstSel && ['table', 'expCard', 'dualCol'].includes(firstSel.kind));
   if ($('ftSelect')) $('ftSelect').classList.toggle('on', state.freeTool === 'select');
   if ($('ftPen')) $('ftPen').classList.toggle('on', state.freeTool === 'pen');
   if ($('ftPan')) $('ftPan').classList.toggle('on', state.freeTool === 'pan');
@@ -11858,7 +12317,7 @@ function applyFreeBodyMode() {
   if ($('ftDup')) $('ftDup').disabled = !selIds.length;
   if ($('ftDel')) $('ftDel').disabled = !selIds.length;
   if ($('ftGroup')) $('ftGroup').disabled = selIds.length < 2;
-  if ($('ftUngroup')) $('ftUngroup').disabled = !hasGrp;
+  if ($('ftUngroup')) $('ftUngroup').disabled = !canUngroup;
   if ($('ftSnap')) $('ftSnap').checked = !!state.freeSnap;
   if ($('ftGrid')) $('ftGrid').checked = !!state.freeGrid;
   if ($('ftHelperToggle')) $('ftHelperToggle').textContent = state.freeShowHelper ? '属性图层' : '体检助手';
@@ -11874,6 +12333,24 @@ function applyFreeBodyMode() {
       el.classList.toggle('fl-sel', on && state.freeSelected.has(el.dataset.freeId));
       el.classList.toggle('fl-grouped', !!(on && el.dataset.freeGroup));
     });
+    doc.querySelectorAll('.fl-orig-drag, .fl-orig-rw').forEach((n) => n.remove());
+    doc.querySelectorAll('.fl-orig-sel').forEach((n) => n.classList.remove('fl-orig-sel'));
+    if (on && state.freeOrigLoc && !state.freeSelected.size) {
+      const ob = doc.querySelector(`[data-loc="${state.freeOrigLoc}"]`);
+      if (ob && !ob.isContentEditable) {
+        ob.classList.add('fl-orig-sel');
+        const dragPill = doc.createElement('span');
+        dragPill.className = 'fl-orig-drag';
+        dragPill.dataset.origDrag = '1';
+        dragPill.textContent = '⋮⋮ 拖动';
+        const rw = doc.createElement('span');
+        rw.className = 'fl-orig-rw';
+        rw.dataset.origRw = '1';
+        rw.title = '左右拖动调整块宽';
+        ob.appendChild(dragPill);
+        ob.appendChild(rw);
+      }
+    }
   } catch (e) { /* 预览未就绪 */ }
 }
 /** HR 视角开着：预览的 body 加 pf-skim（样式在 extraCss 的 @media screen 里，打印不带）。 */
@@ -12539,7 +13016,29 @@ editorEl.addEventListener('input', (ev) => {
   onFieldInput(ev);
 });
 function applyFreePropInput(target) {
-  const fp = target && target.dataset && target.dataset.freeProp;
+  if (!target || !target.dataset) return false;
+  if (target.dataset.origText && state.freeOrigLoc && !refuseReadonly()) {
+    if (setOrigBlockText(R(), state.freeOrigLoc, target.value)) changed(false);
+    return true;
+  }
+  const op = target.dataset.origProp;
+  if (op && state.freeOrigLoc && !refuseReadonly()) {
+    const tw = getBlockTweak(R(), state.freeOrigLoc, true);
+    if (!tw) return true;
+    const raw = target.value;
+    if (['dx', 'dy', 'w', 'fontSize', 'pad', 'borderW', 'radius'].includes(op)) {
+      const n = Number(raw);
+      tw[op] = raw === '' || !Number.isFinite(n) ? 0 : n;
+      if (op === 'borderW' && tw.borderW > 0 && !tw.borderColor) tw.borderColor = resolveAccent(R().layout).main;
+    } else {
+      tw[op] = raw;
+      if (op === 'borderColor' && !tw.borderW) tw.borderW = 1;
+    }
+    pruneBlockTweak(R(), state.freeOrigLoc);
+    changed(false);
+    return true;
+  }
+  const fp = target.dataset.freeProp;
   if (!fp || refuseReadonly()) return false;
   const items = Array.isArray(R().layout.freeItems) ? R().layout.freeItems : [];
   const id = [...state.freeSelected][0];
@@ -12548,8 +13047,14 @@ function applyFreePropInput(target) {
   const v = target.value;
   if (fp === 'x') it.x = Math.max(0, Math.min(1400, Math.round(Number(v) || 0)));
   else if (fp === 'y') it.y = Math.max(0, Math.min(2600, Math.round(Number(v) || 0)));
+  else if (fp === 'rotate') it.rotate = Math.max(-180, Math.min(180, Math.round(Number(v) || 0)));
+  else if (fp === 'radius') it.radius = Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
   else if (['fontSize', 'w', 'h'].includes(fp)) it[fp] = Math.max(2, Number(v) || it[fp]);
-  else if (fp === 'strokeWidth') it.strokeWidth = Math.max(1, Math.min(14, Number(v) || 2));
+  else if (fp === 'strokeWidth') {
+    const sw = Math.max(0, Math.min(14, Math.round(Number(v) || 0)));
+    if (sw) { it.strokeWidth = sw; if (!it.stroke && it.kind !== 'path') it.stroke = resolveAccent(R().layout).main; }
+    else delete it.strokeWidth;
+  }
   else if (fp === 'opacity') it.opacity = Math.max(0.1, Math.min(1, Number(v) || 1));
   else it[fp] = v;
   changed(false);
@@ -12576,6 +13081,22 @@ $('freeRightPane').addEventListener('toggle', (ev) => {
   if (ev.target && ev.target.id === 'frPaperDetails') state.freePaperOpen = ev.target.open;
 }, true);
 $('freeRightPane').addEventListener('click', (ev) => {
+  const visBtn = ev.target.closest('[data-free-vis-id]');
+  if (visBtn && !refuseReadonly()) {
+    ev.stopPropagation();
+    const items = Array.isArray(R().layout.freeItems) ? R().layout.freeItems : [];
+    const it = items.find((x) => x.id === visBtn.dataset.freeVisId);
+    if (it) { if (it.hidden) delete it.hidden; else it.hidden = true; changed(true); }
+    return;
+  }
+  const lockBtn = ev.target.closest('[data-free-lock-id]');
+  if (lockBtn && !refuseReadonly()) {
+    ev.stopPropagation();
+    const items = Array.isArray(R().layout.freeItems) ? R().layout.freeItems : [];
+    const it = items.find((x) => x.id === lockBtn.dataset.freeLockId);
+    if (it) { if (it.locked) delete it.locked; else it.locked = true; changed(true); }
+    return;
+  }
   const delBtn = ev.target.closest('[data-free-del-id]');
   if (delBtn) {
     ev.stopPropagation();
@@ -12587,10 +13108,45 @@ $('freeRightPane').addEventListener('click', (ev) => {
   const lay = ev.target.closest('[data-free-layer]');
   if (lay) {
     const id = lay.dataset.freeLayer;
+    state.freeOrigLoc = '';
     if (ev.shiftKey) { if (state.freeSelected.has(id)) state.freeSelected.delete(id); else state.freeSelected.add(id); }
     else { state.freeSelected.clear(); state.freeSelected.add(id); }
     applyFreeBodyMode();
     renderFreeRightPane();
+    return;
+  }
+  const osw = ev.target.closest('[data-orig-swatch]');
+  if (osw && state.freeOrigLoc && !refuseReadonly()) {
+    const [prop, val] = osw.dataset.origSwatch.split(':');
+    const tw = getBlockTweak(R(), state.freeOrigLoc, true);
+    if (tw) {
+      tw[prop] = val;
+      if (prop === 'borderColor' && !tw.borderW) tw.borderW = 1;
+      changed(true);
+    }
+    return;
+  }
+  const ocl = ev.target.closest('[data-orig-clear]');
+  if (ocl && state.freeOrigLoc && !refuseReadonly()) {
+    const tw = getBlockTweak(R(), state.freeOrigLoc, false);
+    if (tw) {
+      const k = ocl.dataset.origClear;
+      if (k === 'border') { delete tw.borderW; delete tw.borderColor; }
+      else delete tw[k];
+      pruneBlockTweak(R(), state.freeOrigLoc);
+      changed(true);
+    }
+    return;
+  }
+  const atxt = ev.target.closest('[data-free-align-txt]');
+  if (atxt && !refuseReadonly()) {
+    const items = Array.isArray(R().layout.freeItems) ? R().layout.freeItems : [];
+    const it = items.find((x) => x.id === [...state.freeSelected][0]);
+    if (it) {
+      const v = atxt.dataset.freeAlignTxt;
+      if (v === 'left') delete it.align; else it.align = v;
+      changed(true);
+    }
     return;
   }
   const sw = ev.target.closest('[data-free-swatch]');
@@ -12598,7 +13154,11 @@ $('freeRightPane').addEventListener('click', (ev) => {
     const [prop, val] = sw.dataset.freeSwatch.split(':');
     const items = Array.isArray(R().layout.freeItems) ? R().layout.freeItems : [];
     const it = items.find((x) => x.id === [...state.freeSelected][0]);
-    if (it && (prop === 'color' || prop === 'fill')) { it[prop] = val; changed(true); }
+    if (it && ['color', 'fill', 'stroke'].includes(prop)) {
+      it[prop] = val;
+      if (prop === 'stroke' && !it.strokeWidth) it.strokeWidth = 1.5;
+      changed(true);
+    }
     return;
   }
   const align = ev.target.closest('[data-free-align]');
@@ -14200,6 +14760,8 @@ async function switchDoc(id) {
   state.mdDraft = null;
   state.checkedIssues = new Set();
   state.applyCopied = new Set();
+  state.freeSelected.clear();
+  state.freeOrigLoc = '';
   state.fileHandle = await recallHandle(id, false);
   state.fileDirty = false;
   resetHistory();

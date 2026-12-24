@@ -382,6 +382,11 @@
   .fr-details summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--ink); display: flex; align-items: center; justify-content: space-between; list-style: none; }
   .fr-details summary::-webkit-details-marker { display: none; }
   .fr-details-body { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .fr-toggles { display: flex; gap: 4px; flex-wrap: wrap; }
+  .fr-toggles button.on { background: var(--blue-soft) !important; border-color: var(--blue) !important; color: var(--blue) !important; font-weight: 700; }
+  .layer-row.is-hidden { opacity: .48; }
+  .layer-row .lr-ico { height: 20px; padding: 0 4px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; border-radius: 4px; }
+  .layer-row .lr-ico:hover { background: var(--subtle); color: var(--ink); }
   .paper-bg-dots { display: flex; gap: 8px; align-items: center; }
   .pbg-dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-strong); cursor: pointer; }
   .pbg-dot.on { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(36, 88, 184, .22); }
