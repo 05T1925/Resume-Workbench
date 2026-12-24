@@ -356,9 +356,11 @@ ${typoCss}
   /* 自由画布模式：网格底纹、原稿块选中拖动与 8 点缩放 + 旋转 */
   body.free-mode .sheet.free-grid { background-image: linear-gradient(to right, rgba(36, 88, 184, .09) 1px, transparent 1px), linear-gradient(to bottom, rgba(36, 88, 184, .09) 1px, transparent 1px); background-size: 16px 16px; }
   body.free-mode [data-loc]:not(.profile-photo-slot):hover { outline: 1px dashed rgba(36, 88, 184, .6); outline-offset: 2px; cursor: grab; }
-  body.free-mode [data-loc].fl-orig-sel { outline: 2px solid #2458b8 !important; outline-offset: 2px; position: relative !important; z-index: 9 !important; box-shadow: none !important; }
-  .fl-orig-drag { position: absolute; left: -2px; top: -21px; height: 19px; padding: 0 7px; border-radius: 4px 4px 4px 0; background: #2458b8; color: #fff; font: 600 10.5px/19px "Microsoft YaHei", sans-serif; cursor: grab; user-select: none; white-space: nowrap; z-index: 26; box-shadow: 0 2px 6px rgba(15, 23, 42, .24); }
-  .fl-orig-drag:active { cursor: grabbing; }
+  body.free-mode [data-loc].fl-orig-sel { outline: 1.5px solid #2458b8 !important; outline-offset: 2px; position: relative !important; z-index: 9 !important; box-shadow: none !important; }
+  .fl-orig-rail { position: absolute; left: -11px; top: -2px; bottom: -2px; width: 6px; border-radius: 3px; background: #2458b8; cursor: grab; z-index: 26; opacity: .88; box-shadow: 0 1px 4px rgba(36, 88, 184, .32); }
+  .fl-orig-rail:hover { opacity: 1; width: 7px; }
+  .fl-orig-rail:active { cursor: grabbing; }
+  .fl-orig-tip { position: absolute; left: 0; bottom: -22px; padding: 1px 6px; border-radius: 4px; background: rgba(15, 23, 42, .88); color: #fff; font: 600 10.5px/16px Consolas, monospace; white-space: nowrap; pointer-events: none; z-index: 28; }
   .fl-orig-rw { position: absolute; right: -6px; top: 50%; transform: translateY(-50%); width: 8px; height: 22px; border: 2px solid #fff; border-radius: 4px; background: #2458b8; box-shadow: 0 0 0 1px rgba(36, 88, 184, .55); cursor: ew-resize; z-index: 26; }
   body.free-mode .fl-item { pointer-events: auto; cursor: move; user-select: none; }
   body.free-mode .fl-item:hover { outline: 1.5px dashed rgba(36, 88, 184, .75); outline-offset: 2px; }
@@ -389,7 +391,7 @@ ${typoCss}
   .pf-inline-edit { outline: 2px solid #2458b8 !important; background: #fff !important; border-radius: 3px; cursor: text !important; box-shadow: 0 0 0 4px rgba(36, 88, 184, .18) !important; }
   body.pf-safe-guide .sheet::after { content: ""; position: absolute; top: ${pg.t}mm; right: ${pg.x}mm; bottom: ${pg.b}mm; left: ${pg.x}mm; border: 1px dashed rgba(36, 88, 184, .38); pointer-events: none; z-index: 7; }
 }
-@media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin, .fl-h, .fl-rot, .fl-orig-drag, .fl-orig-rw, .fl-lock-dot, .fl-marquee, .fl-guide, .fl-pen-preview { display: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
+@media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin, .fl-h, .fl-rot, .fl-orig-rail, .fl-orig-tip, .fl-orig-rw, .fl-lock-dot, .fl-marquee, .fl-guide, .fl-pen-preview { display: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
 }
 
 /** 完整 HTML 文档：预览 iframe 与“导出 HTML”共用。 */

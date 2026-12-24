@@ -10,7 +10,7 @@ const code = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage']
 const seed = JSON.parse(fs.readFileSync(path.join(src, 'seed.json'), 'utf8'));
 const ctx = vm.createContext({ console, TextDecoder, DecompressionStream });
 vm.runInContext(`${code}\nthis.api = {
-  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
+  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
   resolveAccent, TEMPLATES, ACCENTS, INLINE_ICONS, TYPO_SPEC, TEXT_COLORS,
   sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, resumeMetrics, atsSimulate, pitchDrafts, cnNumText,
   fillerStats, pauseStats, rehearseReport, normRehearsals, lastRehearsal,
@@ -445,6 +445,23 @@ test('原稿块偏移与样式微调、背景/前景分层、隐藏图层、旋�
   // 导出（locatable: false）时依然保留 data-loc 使 blockTweaks 生效，但不输出交互手柄
   const expHtml = A.sheetHtml(norm, { assets: ASSETS, mask: false, locatable: false, guide: false });
   assert.ok(expHtml.includes('data-loc="sections.2.entries.0.bullets.0.text"') && !expHtml.includes('data-fl-rot="1"'));
+});
+
+test('技能胶囊自动提取与自由画布打印安全/遮挡体检正常工作', () => {
+  const r = fresh();
+  const skills = A.extractResumeSkills(r);
+  assert.ok(skills.length >= 4 && skills.some((s) => /Java|Spring|MySQL|Redis|Python/i.test(s)));
+  const audit = A.auditFreeCanvas({
+    marginT: 7, marginB: 8, marginX: 10,
+    freeItems: [
+      { id: 'rib', kind: 'band', x: 0, y: 0, w: 794, h: 6, fill: '#2458b8', behind: true },
+      { id: 'oob', kind: 'text', x: 4, y: 200, w: 120, h: 30, fill: 'transparent' },
+      { id: 'cov', kind: 'rect', x: 100, y: 200, w: 200, h: 60, fill: '#eef3fc', opacity: 1 },
+    ],
+  });
+  assert.ok(!audit.outOfBounds.includes('rib'));
+  assert.ok(audit.outOfBounds.includes('oob'));
+  assert.ok(audit.coveringText.includes('cov') && !audit.coveringText.includes('rib'));
 });
 
 console.log(`${passed} passed, ${failed.length} failed`);

@@ -733,6 +733,64 @@ function extractResumeKpis(resume) {
   return out;
 }
 
+/** 从简历技能栏与项目副标题提取最多 6 个高频技术关键词，供自由画布「技能标签组」一键生成。 */
+function extractResumeSkills(resume) {
+  const out = [];
+  const seen = new Set();
+  const add = (tok) => {
+    const clean = str(tok).replace(/^[（(【\[]+|[）)】\].,。；;:：]+$/g, '').trim();
+    if (!clean || clean.length < 2 || clean.length > 18) return;
+    if (/^(熟练|熟悉|了解|掌握|精通|具备|能够|参与|负责|常用|以及|包括)/.test(clean)) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key) || out.length >= 6) return;
+    seen.add(key);
+    out.push(clean);
+  };
+  ((resume && resume.sections) || []).forEach((s) => {
+    if (s.kind === 'lines') {
+      (s.lines || []).forEach((l) => {
+        if (!shownItem(l)) return;
+        const head = plain(l.text).split(/[：:；;。]/)[0];
+        head.split(/[、,，/｜|·]+/).forEach(add);
+      });
+    } else if (s.kind === 'entries') {
+      (s.entries || []).forEach((e) => {
+        if (e.hidden || !e.subtitle) return;
+        plain(e.subtitle).split(/[·|｜、,，/]+/).forEach(add);
+      });
+    }
+  });
+  const defs = ['Java', 'Spring Boot', 'MySQL', 'Redis', 'Python', 'Docker'];
+  for (let i = 0; i < defs.length && out.length < 5; i += 1) add(defs[i]);
+  return out;
+}
+
+/** 自由画布打印安全与遮挡体检：识别超出打印安全边距的元素、以及可能遮挡原稿文字的不透明前景图形。 */
+function auditFreeCanvas(layout) {
+  const l = layout || {};
+  const items = Array.isArray(l.freeItems) ? l.freeItems.filter((x) => !x.hidden) : [];
+  const pw = l.canvasPaper === 'a4h' ? 1123 : (l.canvasPaper === 'custom' && l.canvasW ? l.canvasW : 794);
+  const ph = l.canvasPaper === 'a4h' ? 794 : (l.canvasPaper === 'custom' && l.canvasH ? l.canvasH : 1123);
+  const pg = pageBox(l);
+  const pxMm = 96 / 25.4;
+  const mx = Math.round(pg.x * pxMm);
+  const mt = Math.round(pg.t * pxMm);
+  const mb = Math.round(pg.b * pxMm);
+  const outOfBounds = [];
+  const coveringText = [];
+  items.forEach((it) => {
+    // 顶部细装饰条（y <= 12 && h <= 12）允许贴顶边缘，不判越界
+    const isTopRibbon = it.kind === 'band' && it.y <= 12 && it.h <= 14;
+    if (!isTopRibbon && (it.x < mx - 6 || it.y < mt - 6 || it.x + it.w > pw - mx + 6 || (l.paperMode !== 'long' && it.y + it.h > ph - mb + 6))) {
+      outOfBounds.push(it.id);
+    }
+    if (!it.behind && ['rect', 'circle', 'triangle', 'band'].includes(it.kind) && !isTopRibbon && it.fill && it.fill !== 'transparent' && (it.opacity == null || it.opacity >= 0.65) && it.y > 70) {
+      coveringText.push(it.id);
+    }
+  });
+  return { outOfBounds, coveringText, bounds: { left: mx, top: mt, right: pw - mx, bottom: ph - mb, pw, ph } };
+}
+
 function templateResume(key, profile, layout) {
   const t = RESUME_TEMPLATES[key];
   return normalize({
