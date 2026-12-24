@@ -85,21 +85,51 @@ function densityAttrs(density) {
   return '';
 }
 
-/** 自由画布叠加层：可选装饰元素（文本、标题、图形、色带、矢量图标），打印与导出均保留。 */
+/** 自由画布叠加层：可选装饰元素（文本、标题、经历板块、双栏板块、表格、图形、手绘路径、图片、矢量图标），打印与导出均保留。 */
 function freeLayerHtml(layout, loc) {
   const items = layout && Array.isArray(layout.freeItems) ? layout.freeItems : [];
   if (!items.length) return '';
   const ac = resolveAccent(layout);
+  const bodyInk = layout.textColor || '#151515';
   return `<div class="free-layer">${items.map((it) => {
     const style = [`left:${it.x}px`, `top:${it.y}px`, `width:${it.w}px`, `height:${it.h}px`, `opacity:${it.opacity != null ? it.opacity : 1}`];
-    const col = it.color || (it.kind === 'heading' ? ac.main : (layout.textColor || '#151515'));
-    const fill = it.fill || (it.kind === 'band' ? ac.soft : it.kind === 'rect' || it.kind === 'circle' ? ac.soft : it.kind === 'line' ? ac.main : 'transparent');
-    const stroke = it.stroke || (it.kind === 'rect' || it.kind === 'circle' ? ac.main : '');
+    const col = it.color || (it.kind === 'heading' ? ac.main : bodyInk);
+    const fill = it.fill || (['band', 'rect', 'circle', 'triangle'].includes(it.kind) ? ac.soft : it.kind === 'line' ? ac.main : it.kind === 'expCard' || it.kind === 'dualCol' || it.kind === 'table' ? '#ffffff' : 'transparent');
+    const stroke = it.stroke || (['rect', 'circle', 'triangle'].includes(it.kind) ? ac.main : ['expCard', 'dualCol', 'table'].includes(it.kind) ? '#d8dde6' : '');
     let inner = '';
     if (it.kind === 'text' || it.kind === 'heading') {
       style.push(`color:${col}`, `font-size:${it.fontSize || (it.kind === 'heading' ? 18 : 12)}px`, `font-weight:${it.kind === 'heading' ? 700 : 400}`);
       if (fill && fill !== 'transparent') style.push(`background:${fill}`, `border-radius:${it.radius || 4}px`, 'padding:4px 8px');
-      inner = `<div class="fl-txt">${richHtml(it.text || (it.kind === 'heading' ? '自定义标题' : '双击或左侧改文字'))}</div>`;
+      inner = `<div class="fl-txt" data-fl-field="text">${richHtml(it.text || (it.kind === 'heading' ? '自定义标题' : '双击就地编辑文字'))}</div>`;
+    } else if (it.kind === 'expCard') {
+      style.push(`background:${fill}`, `border-radius:${it.radius || 6}px`, `border:1px solid ${stroke || '#d8dde6'}`, `border-left:3px solid ${ac.main}`, 'padding:7px 10px', `color:${col}`, `font-size:${it.fontSize || 11.5}px`);
+      inner = `<div class="fl-card"><div class="fl-card-hd"><b data-fl-field="text">${esc(it.text || '公司 / 项目名称 · 岗位角色')}</b><span data-fl-field="subtext">${esc(it.subtext || '2026.03 - 2026.06')}</span></div><div class="fl-card-bd" data-fl-field="col2">${richHtml(it.col2 || '核心动作与量化成果：双击可直接修改这一段内容')}</div></div>`;
+    } else if (it.kind === 'dualCol') {
+      style.push(`background:${fill}`, `border-radius:${it.radius || 6}px`, `border:1px solid ${stroke || '#d8dde6'}`, 'padding:7px 10px', `color:${col}`, `font-size:${it.fontSize || 11.5}px`);
+      inner = `<div class="fl-dual"><div class="fl-col" data-fl-field="text">${richHtml(it.text || '**左栏标题**\n填写要点或技能信息')}</div><div class="fl-col" data-fl-field="col2">${richHtml(it.col2 || '**右栏标题**\n填写补充指标或证书')}</div></div>`;
+    } else if (it.kind === 'table') {
+      const rows = Math.max(1, it.rows || 3);
+      const cols = Math.max(1, it.cols || 2);
+      const cells = Array.isArray(it.cells) ? it.cells : [];
+      style.push(`background:${fill}`, `border-radius:${it.radius || 4}px`, `color:${col}`, `font-size:${it.fontSize || 11}px`);
+      let trs = '';
+      for (let r = 0; r < rows; r += 1) {
+        let tds = '';
+        for (let c = 0; c < cols; c += 1) {
+          const idx = r * cols + c;
+          const tag = r === 0 ? 'th' : 'td';
+          const defVal = r === 0 ? `表头 ${c + 1}` : `内容 ${r}-${c + 1}`;
+          tds += `<${tag} data-fl-cell="${idx}">${richHtml(cells[idx] !== undefined ? cells[idx] : defVal)}</${tag}>`;
+        }
+        trs += `<tr>${tds}</tr>`;
+      }
+      inner = `<table class="fl-tbl"><tbody>${trs}</tbody></table>`;
+    } else if (it.kind === 'triangle') {
+      inner = `<svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="50,4 96,96 4,96" fill="${esc(fill)}" stroke="${esc(stroke || ac.main)}" stroke-width="3"/></svg>`;
+    } else if (it.kind === 'path') {
+      const pts = Array.isArray(it.points) ? it.points : [];
+      const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0]} ${p[1]}`).join(' ');
+      inner = `<svg width="100%" height="100%" viewBox="0 0 ${Math.max(1, it.w)} ${Math.max(1, it.h)}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${esc(it.color || ac.main)}" stroke-width="${it.strokeWidth || 2}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     } else if (it.kind === 'line') {
       style.push(`background:${fill}`, 'border-radius:99px');
     } else if (it.kind === 'icon') {
@@ -110,10 +140,11 @@ function freeLayerHtml(layout, loc) {
     } else {
       style.push(`background:${fill}`, `border-radius:${it.kind === 'circle' ? '50%' : `${it.radius || 4}px`}`);
       if (stroke) style.push(`border:1.5px solid ${stroke}`);
-      if (it.text) inner = `<div class="fl-txt" style="color:${col};font-size:${it.fontSize || 12}px;padding:4px 8px">${richHtml(it.text)}</div>`;
+      if (it.text) inner = `<div class="fl-txt" data-fl-field="text" style="color:${col};font-size:${it.fontSize || 12}px;padding:4px 8px">${richHtml(it.text)}</div>`;
     }
-    const grip = loc ? '<span class="fl-grip" title="拖动调整大小"></span>' : '';
-    return `<div class="fl-item fl-${it.kind}" data-free-id="${esc(it.id)}"${it.groupId ? ` data-free-group="${esc(it.groupId)}"` : ''} style="${style.join(';')}">${inner}${grip}</div>`;
+    const grip = loc && !it.locked ? '<span class="fl-grip" title="拖动调整大小"></span>' : '';
+    const lockTag = loc && it.locked ? '<span class="fl-lock-dot" title="已锁定（左侧画布元素中可解锁）">🔒</span>' : '';
+    return `<div class="fl-item fl-${it.kind}${it.locked ? ' fl-locked' : ''}" data-free-id="${esc(it.id)}"${it.groupId ? ` data-free-group="${esc(it.groupId)}"` : ''} style="${style.join(';')}">${inner}${lockTag}${grip}</div>`;
   }).join('')}</div>`;
 }
 
@@ -155,16 +186,19 @@ function extraCss(layout) {
     tp.bulletGap != null ? `.sheet li { margin-top: ${tp.bulletGap}px !important; margin-bottom: ${tp.bulletGap}px !important; }` : '',
   ].filter(Boolean).join('\n');
   const longCss = layout.paperMode === 'long' ? `.sheet.paper-long { min-height: auto !important; height: auto !important; padding-bottom: 12mm !important; }\n` : '';
-  // 色条与代码底色在打印时也保留：不依赖用户在打印窗口里勾选“背景图形”
-  // 照片：靠右浮动。绕排时页头是普通块，浮动伸进下面的分区，分区标题（flow-root）的下划线停在照片左边、正文绕着照片换行；
-  // 不绕排时页头是 flow-root，把照片整个包住——就是以前“照片单独占一栏”的样子
-  // 页边距：打印用 @page，屏幕上的纸面用同样的内边距，两边一页放多少字一致
-  return `@page { size: A4; margin: ${pg.t}mm ${pg.x}mm ${pg.b}mm; }
+  const paperBg = HEX_COLOR_RE.test(str(layout.paperBg)) ? layout.paperBg.toLowerCase() : '';
+  const paperW = layout.canvasPaper === 'a4h' ? 1123 : (layout.canvasPaper === 'custom' && layout.canvasW ? layout.canvasW : 0);
+  const paperH = layout.canvasPaper === 'a4h' ? 794 : (layout.canvasPaper === 'custom' && layout.canvasH ? layout.canvasH : 0);
+  const paperSizeCss = (paperW || paperH || paperBg)
+    ? `.sheet { ${paperW ? `width: ${paperW}px !important; max-width: ${paperW}px !important;` : ''} ${paperH && layout.paperMode !== 'long' ? `min-height: ${paperH}px !important;` : ''} ${paperBg ? `background: ${paperBg} !important;` : ''} }\n`
+    : '';
+  const pageRule = layout.canvasPaper === 'a4h' ? '@page { size: A4 landscape;' : '@page { size: A4;';
+  return `${pageRule} margin: ${pg.t}mm ${pg.x}mm ${pg.b}mm; }
 @media screen { .sheet { padding: ${pg.t}mm ${pg.x}mm ${pg.b}mm; } }
 :root { --accent-main: ${accent.main}; --accent-sub: ${accent.sub}; --accent-soft: ${accent.soft || '#eef3fc'}; --ink-body: ${ink}; }
 body { font-family: ${font.stack}; font-size: ${layout.fontSize}pt; color: ${ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .sheet, .sheet li, .sheet .skills-line, .sheet .edu-line, .sheet .meta-row { color: ${ink}; }
-${lhCss}${justCss}${longCss}.sheet { display: flow-root; }
+${lhCss}${justCss}${longCss}${paperSizeCss}.sheet { display: flow-root; }
 .header-grid { display: ${ph.wrap ? 'block' : 'flow-root'}; }
 .header-text { padding-bottom: 1mm; }
 .header-grid .profile-photo-slot { float: right; width: ${ph.w}mm; height: ${ph.h}mm; margin: ${ph.y}mm 0 2mm 6mm; cursor: default; }
@@ -223,9 +257,19 @@ mark.hl { padding: 0 3px; border-radius: 3px; background: ${accent.soft || '#eef
 .ri-wrap svg { display: block; }
 .free-layer { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
 .fl-item { position: absolute; box-sizing: border-box; pointer-events: none; display: flex; align-items: center; justify-content: center; }
-.fl-item.fl-text, .fl-item.fl-heading { justify-content: flex-start; align-items: flex-start; line-height: 1.45; word-break: break-word; }
-.fl-item .fl-txt { width: 100%; }
+.fl-item.fl-text, .fl-item.fl-heading, .fl-item.fl-expCard, .fl-item.fl-dualCol, .fl-item.fl-table { justify-content: flex-start; align-items: stretch; line-height: 1.45; word-break: break-word; }
+.fl-item .fl-txt { width: 100%; white-space: pre-wrap; }
+.fl-card { width: 100%; display: flex; flex-direction: column; gap: 4px; }
+.fl-card-hd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.fl-card-hd span { font-size: 90%; color: #596273; white-space: nowrap; }
+.fl-card-bd { white-space: pre-wrap; }
+.fl-dual { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fl-col { white-space: pre-wrap; }
+.fl-tbl { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; }
+.fl-tbl th, .fl-tbl td { border: 1px solid #d5dbe4; padding: 4px 6px; text-align: left; vertical-align: top; }
+.fl-tbl th { background: ${accent.soft || '#eef3fc'}; color: ${accent.sub}; font-weight: 700; }
 .fl-item svg.ri { width: 100%; height: 100%; }
+.fl-lock-dot { position: absolute; right: 2px; top: 2px; font-size: 10px; opacity: .75; pointer-events: none; }
 ${typoCss}
 .sheet[data-density="relaxed"] { line-height: 1.42; }
 .sheet[data-density="relaxed"] .section { margin-top: 12px; }
@@ -278,13 +322,22 @@ ${typoCss}
   body.free-mode .fl-item:hover { outline: 1.5px dashed rgba(36, 88, 184, .75); outline-offset: 2px; }
   body.free-mode .fl-item.fl-sel { outline: 2px solid #2458b8; outline-offset: 2px; }
   body.free-mode .fl-item.fl-grouped { outline-style: dashed; }
+  body.free-mode .fl-item.fl-locked { cursor: default; }
+  body.free-mode.tool-pen { cursor: crosshair !important; }
+  body.free-mode.tool-pan { cursor: grab !important; }
+  body.free-mode.tool-pan:active { cursor: grabbing !important; }
+  .fl-marquee { position: absolute; border: 1.5px solid #2458b8; background: rgba(36, 88, 184, .12); pointer-events: none; z-index: 20; }
+  .fl-guide { position: absolute; pointer-events: none; z-index: 21; background: #e11d48; }
+  .fl-guide.v { width: 1px; top: 0; bottom: 0; }
+  .fl-guide.h { height: 1px; left: 0; right: 0; }
+  .fl-pen-preview { position: absolute; inset: 0; pointer-events: none; z-index: 22; }
   .fl-grip { display: none; position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 2px; background: #2458b8; box-shadow: 0 0 0 1px rgba(36, 88, 184, .5); cursor: nwse-resize; }
   body.free-mode .fl-item.fl-sel .fl-grip, body.free-mode .fl-item:hover .fl-grip { display: block; }
   /* 纸面双击就地编辑状态 + 页边距安全线（仅屏幕） */
   .pf-inline-edit { outline: 2px solid #2458b8 !important; background: #fff !important; border-radius: 3px; cursor: text !important; box-shadow: 0 0 0 4px rgba(36, 88, 184, .18) !important; }
   body.pf-safe-guide .sheet::after { content: ""; position: absolute; top: ${pg.t}mm; right: ${pg.x}mm; bottom: ${pg.b}mm; left: ${pg.x}mm; border: 1px dashed rgba(36, 88, 184, .38); pointer-events: none; z-index: 7; }
 }
-@media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin, .fl-grip { display: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
+@media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin, .fl-grip, .fl-lock-dot, .fl-marquee, .fl-guide, .fl-pen-preview { display: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
 }
 
 /** 完整 HTML 文档：预览 iframe 与“导出 HTML”共用。 */
