@@ -1,5 +1,21 @@
 /* main.js — 启动：读取偏好与简历库、迁移旧数据、挂载预览。放在所有模块之后执行。 */
 
+// 全局运行时异常护栏：防止偶发脚本异常中断编辑，必要时提示用户下载紧急备份
+let lastErrToastAt = 0;
+function handleGlobalRuntimeError(err) {
+  const now = Date.now();
+  if (now - lastErrToastAt < 5000) return;
+  lastErrToastAt = now;
+  const msg = err && err.message ? String(err.message).slice(0, 80) : '发生了未预期异常';
+  try {
+    if (typeof toast === 'function') {
+      toast(`工作台捕获到异常（数据仍安全）：${msg}`, typeof commands === 'object' && commands.backup ? { label: '下载备份', run: () => commands.backup() } : null);
+    }
+  } catch (e) { /* ignore */ }
+}
+window.addEventListener('error', (ev) => { if (ev && ev.error) handleGlobalRuntimeError(ev.error); });
+window.addEventListener('unhandledrejection', (ev) => { if (ev && ev.reason) handleGlobalRuntimeError(ev.reason); });
+
 /** 今天或明天的面试（打开工具时最该先看到的一件事）。 */
 function soonInterview() {
   return computeNext().find((a) => a.act.kind === 'brief' && a.level === 'red') || null;

@@ -12,8 +12,8 @@ const HISTORY_KEEP = 40;
 const LIB_VERSION = 1;
 const TRASH_KEEP = 20;
 
-/* ---------- 图片去重：同一张照片 / 图标在多份简历和快照里只存一份 ---------- */
-const IMAGE_KEYS = new Set(['photo', 'logoData']);
+/* ---------- 图片去重：同一张照片 / 图标 / 画布插图在多份简历和快照里只存一份 ---------- */
+const IMAGE_KEYS = new Set(['photo', 'logoData', 'imgData']);
 
 /** 序列化简历库：图片换成 asset:键，图片本体放进 assets。内存里的数据不变。 */
 function packLibrary(library) {
@@ -40,6 +40,10 @@ function unpackLibrary(text) {
     (Array.isArray(r.sections) ? r.sections : []).forEach((s) => (s && Array.isArray(s.entries) ? s.entries : []).forEach((e) => {
       if (e && typeof e.logoData === 'string' && e.logoData.startsWith('asset:')) e.logoData = assets[e.logoData.slice(6)] || '';
     }));
+    const fl = r.layout && Array.isArray(r.layout.freeItems) ? r.layout.freeItems : [];
+    fl.forEach((it) => {
+      if (it && typeof it.imgData === 'string' && it.imgData.startsWith('asset:')) it.imgData = assets[it.imgData.slice(6)] || '';
+    });
   };
   (Array.isArray(raw.lib.docs) ? raw.lib.docs : []).forEach((d) => fix(d && d.resume));
   if (raw.lib.snaps && typeof raw.lib.snaps === 'object') Object.values(raw.lib.snaps).forEach(fix);

@@ -10,7 +10,7 @@ const code = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage']
 const seed = JSON.parse(fs.readFileSync(path.join(src, 'seed.json'), 'utf8'));
 const ctx = vm.createContext({ console, TextDecoder, DecompressionStream });
 vm.runInContext(`${code}\nthis.api = {
-  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, resolveHeaderStyle, buildFileNamePreset, FILE_NAME_PRESETS, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
+  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, resolveHeaderStyle, buildFileNamePreset, FILE_NAME_PRESETS, polishTextLine, polishResumeText, packLibrary, unpackLibrary, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
   resolveAccent, TEMPLATES, ACCENTS, DENSITIES, HEADER_STYLES, INLINE_ICONS, TYPO_SPEC, TEXT_COLORS,
   sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, resumeMetrics, atsSimulate, pitchDrafts, cnNumText,
   fillerStats, pauseStats, rehearseReport, normRehearsals, lastRehearsal,
@@ -509,6 +509,34 @@ test('导出文件名快捷规范支持校招/社招 4 种规则并自动清理�
   assert.ok(fCompany.startsWith('示例') && fCompany.includes('张示例') && !/[\/\\:*?"<>|]/.test(fCompany));
   assert.ok(fPhone.includes('13800000000') && fPhone.includes('张示例'));
   assert.ok(fGrad.includes('张示例') && /2028届|本科/.test(fGrad));
+});
+
+test('全文排版清洗只修复机械标点空格与箭头，绝不篡改代码、网址与数字事实', () => {
+  const line = A.polishTextLine('缓存  优化 ： 将 延迟 180ms -> 65ms ， 详见 https://example.com/a->b 与 `a -> b` 。 ');
+  assert.strictEqual(line, '缓存优化：将延迟 180ms → 65ms，详见 https://example.com/a->b 与 `a -> b`。');
+  const r = fresh();
+  r.sections[2].entries[0].bullets[0].label = '核心优化：';
+  r.sections[2].entries[0].bullets[0].text = '吞吐 提升 120 --> 360 QPS ， 降本 30% 。';
+  const changedN = A.polishResumeText(r);
+  assert.ok(changedN >= 2);
+  assert.strictEqual(r.sections[2].entries[0].bullets[0].label, '核心优化');
+  assert.strictEqual(r.sections[2].entries[0].bullets[0].text, '吞吐提升 120 → 360 QPS，降本 30%。');
+});
+
+test('简历库存储序列化对画布插图 imgData 同样执行资产去重且完整还原', () => {
+  const img = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const r1 = fresh();
+  r1.layout.freeItems = [{ id: 'img1', kind: 'image', x: 50, y: 50, w: 80, h: 80, imgData: img }];
+  const r2 = fresh();
+  r2.layout.freeItems = [{ id: 'img2', kind: 'image', x: 60, y: 60, w: 80, h: 80, imgData: img }];
+  const lib = { activeId: 'd1', docs: [{ id: 'd1', name: 'A', updatedAt: 1, resume: r1 }, { id: 'd2', name: 'B', updatedAt: 2, resume: r2 }], apps: [], snaps: {} };
+  const packed = A.packLibrary(lib);
+  const rawObj = JSON.parse(packed);
+  assert.strictEqual(Object.keys(rawObj.assets).length, 1);
+  assert.ok(packed.indexOf(img) === packed.lastIndexOf(img));
+  const restored = A.unpackLibrary(packed);
+  assert.strictEqual(restored.docs[0].resume.layout.freeItems[0].imgData, img);
+  assert.strictEqual(restored.docs[1].resume.layout.freeItems[0].imgData, img);
 });
 
 console.log(`${passed} passed, ${failed.length} failed`);

@@ -834,6 +834,54 @@ function auditFreeCanvas(layout) {
   return { outOfBounds, coveringText, bounds: { left: mx, top: mt, right: pw - mx, bottom: ph - mb, pw, ph } };
 }
 
+/** 安全清洗单行简历文本中的机械排版瑕疵（保留网址、行内代码与全部数字事实不变）。 */
+function polishTextLine(raw) {
+  const s = str(raw);
+  if (!s.trim()) return s.trim();
+  const kept = [];
+  const hold = (m) => { const idx = kept.push(m) - 1; return `\uE000${idx}\uE001`; };
+  let t = s.replace(/`[^`]+`|https?:\/\/[^\s)）\]】]+/g, hold);
+  t = t.replace(/\u00A0/g, ' ').replace(/[ \t]{2,}/g, ' ').trim();
+  // 全角中文标点两侧多余空格
+  t = t.replace(/\s+([，。；：、！？）】》」])/g, '$1').replace(/([，。；：、！？（【《「])\s+/g, '$1');
+  // 两个汉字之间的误敲空格（可能连续出现）
+  let prev;
+  do { prev = t; t = t.replace(/([\u4e00-\u9fa5])[ \t]+([\u4e00-\u9fa5])/g, '$1$2'); } while (t !== prev);
+  // ASCII 箭头规范为 →
+  t = t.replace(/\s*--?>\s*/g, ' → ');
+  t = t.replace(/\uE000(\d+)\uE001/g, (_, i) => kept[Number(i)]);
+  return t.trim();
+}
+
+/** 一键清洗整份简历的机械排版瑕疵（不改事实、数字与面试备注），返回清洗的字段数。 */
+function polishResumeText(r) {
+  let count = 0;
+  const cleanField = (obj, k, isLabel) => {
+    if (!obj || typeof obj[k] !== 'string') return;
+    const before = obj[k];
+    let after = polishTextLine(before);
+    if (isLabel) after = after.replace(/[：:]\s*$/, '').trim();
+    if (after !== before) { obj[k] = after; count += 1; }
+  };
+  cleanField(r.profile, 'identity', false);
+  cleanField(r.profile, 'focus', false);
+  (r.sections || []).forEach((s) => {
+    cleanField(s, 'title', true);
+    if (s.kind === 'lines') {
+      (s.lines || []).forEach((it) => { cleanField(it, 'label', true); cleanField(it, 'text', false); });
+    } else {
+      (s.entries || []).forEach((e) => {
+        cleanField(e, 'org', false);
+        cleanField(e, 'role', false);
+        cleanField(e, 'subtitle', false);
+        cleanField(e, 'note', false);
+        (e.bullets || []).forEach((b) => { cleanField(b, 'label', true); cleanField(b, 'text', false); });
+      });
+    }
+  });
+  return count;
+}
+
 function templateResume(key, profile, layout) {
   const t = RESUME_TEMPLATES[key];
   return normalize({
