@@ -19,7 +19,7 @@ ROOT = pathlib.Path(__file__).parent
 SRC = ROOT / 'src'
 ASSETS = SRC / 'assets'
 OUT = ROOT / '简历工作台.html'
-MODULES = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage', 'app', 'ui-preview', 'ui-assistant', 'ui-files', 'ui-studio', 'ui-journey', 'ui-assist', 'main']
+MODULES = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage', 'app', 'ui-preview', 'ui-assistant', 'ui-files', 'ui-studio', 'ui-journey', 'ui-prep', 'ui-assist', 'main']
 
 
 def data_url(name, mime):
