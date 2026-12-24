@@ -10,7 +10,7 @@ const code = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage']
 const seed = JSON.parse(fs.readFileSync(path.join(src, 'seed.json'), 'utf8'));
 const ctx = vm.createContext({ console, TextDecoder, DecompressionStream });
 vm.runInContext(`${code}\nthis.api = {
-  normalize, maskedResume, parseRich, richHtml, plain, sheetHtml, extraCss, resumeMarkdown, wordDocHtml, resumeSvgMarkup,
+  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, sheetHtml, extraCss, resumeMarkdown, wordDocHtml, resumeSvgMarkup,
   resolveAccent, TEMPLATES, ACCENTS, INLINE_ICONS, TYPO_SPEC, TEXT_COLORS,
   sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, resumeMetrics, atsSimulate, pitchDrafts, cnNumText,
   fillerStats, pauseStats, rehearseReport, normRehearsals, lastRehearsal,
@@ -325,6 +325,33 @@ test('精细排版矩阵、正文墨色、无限长纸、矢量图标短码、�
   assert.strictEqual(Object.keys(A.INLINE_ICONS).length, 16);
   const svg = A.resumeSvgMarkup(norm, { assets: ASSETS, mask: true, css: '' }, 794, 1123);
   assert.ok(svg.startsWith('<svg ') && svg.includes('<foreignObject') && svg.includes('张同学') && !svg.includes('demo@example.com'));
+});
+
+test('英文双语模式、自由画布图片元素、查找替换与机械格式自动修复全部正常工作', () => {
+  const r = fresh();
+  r.layout.lang = 'en';
+  r.sections[2].entries[0].end = '至今';
+  r.layout.freeItems = [
+    { id: 'img1', kind: 'image', x: 500, y: 200, w: 80, h: 80, imgData: 'data:image/png;base64,AAA' },
+  ];
+  const norm = A.normalize(r).value;
+  assert.strictEqual(norm.layout.lang, 'en');
+  assert.strictEqual(A.dateText(norm.sections[2].entries[0], 'en'), '2026.03 – Present');
+  const html = A.sheetHtml(norm, { assets: ASSETS, mask: false, locatable: true, guide: true });
+  assert.ok(html.includes('data-lang="en"') && html.includes('End of Page 1 (A4)') && html.includes('data-free-id="img1"') && html.includes(': </strong>'));
+  // 查找替换
+  const rep = A.replaceInResume(norm, 'Redis', 'Valkey');
+  assert.ok(rep.count >= 1 && rep.paths.length >= 1);
+  // 术语大小写、重复标点、混用括号均生成可自动修复的 fix
+  norm.layout.lang = undefined;
+  norm.sections[2].entries[0].bullets = [
+    { id: 'fx1', label: '缓存', text: '使用 mysql 优化慢查询(含索引）提升吞吐。。', memo: '' },
+  ];
+  const issues = A.lintResume(norm, { fill: 0.9 });
+  const fixes = issues.filter((i) => i.fix);
+  assert.ok(fixes.some((i) => i.fix.kind === 'term:MySQL' && i.fix.after.includes('MySQL')));
+  assert.ok(fixes.some((i) => i.fix.kind === 'bracket' && i.fix.after.includes('（含索引）')));
+  assert.ok(fixes.some((i) => i.fix.kind === 'duppunct' && !i.fix.after.includes('。。')));
 });
 
 console.log(`${passed} passed, ${failed.length} failed`);

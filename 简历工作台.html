@@ -358,6 +358,31 @@
   .medal-card b { display: block; font-size: 13px; margin-bottom: 2px; }
   .medal-card small { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
   html[data-theme="dark"] .medal-card.earned { background: #193625; border-color: #2b5d40; }
+
+  /* 自由画布图层列表 + 对齐工具 + 查找替换 + JD/投递可视化 */
+  .layer-list { display: flex; flex-direction: column; gap: 4px; max-height: 150px; overflow: auto; }
+  .layer-row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 12px; cursor: pointer; }
+  .layer-row:hover { border-color: #b7c9ec; }
+  .layer-row.on { border-color: var(--blue); background: var(--blue-soft); color: var(--blue); font-weight: 650; }
+  .layer-row .lr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .align-bar { display: flex; gap: 4px; flex-wrap: wrap; }
+  .replace-row { display: flex; align-items: center; gap: 6px; padding: 8px 18px; border-bottom: 1px solid var(--line); background: var(--sidebar); }
+  .replace-row input { flex: 1; height: 30px; padding: 0 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 13px; }
+  .jd-hero { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 8px; }
+  .jd-kpi { padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--sidebar); }
+  .jd-kpi b { display: block; font-size: 20px; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .jd-kpi span { font-size: 11.5px; color: var(--muted); }
+  .jd-kpi.strong b { color: var(--ok); }
+  .jd-kpi.warn b { color: var(--warn); }
+  .apps-bar { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 6px; }
+  .apps-bar input { height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 12.5px; }
+  .funnel-bars { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--sidebar); }
+  .fbar { display: grid; grid-template-columns: 62px 1fr 48px; align-items: center; gap: 8px; font-size: 11.5px; }
+  .fbar-track { height: 7px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .fbar-track i { display: block; height: 100%; border-radius: 999px; background: var(--blue); }
+  .fbar-track i.ok { background: var(--ok); }
+  .fbar-track i.warn { background: #d98200; }
+  .fbar-num { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
   .tour-layer { position: fixed; inset: 0; z-index: 120; display: none; }
   .tour-layer.open { display: block; }
   .tour-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, .45); }
@@ -441,9 +466,9 @@
   .cond-no { background: #fdf3f2; border-radius: 6px; }
   .avail-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px 0 4px; padding: 7px 9px; border-radius: 8px; background: var(--blue-soft); font-size: 12px; }
   .avail-row b { flex: none; margin-right: 2px; }
-  .avail-row span { white-space: nowrap; }
+  .avail-row span { white-space: nowrap; max-width: 100%; }
   .avail-row input[type=number] { width: 3.4em; padding: 2px 4px; }
-  .avail-row input[type=date] { padding: 1px 4px; font-size: 12px; }
+  .avail-row input[type=date] { width: auto; max-width: 120px; padding: 1px 4px; font-size: 12px; }
   details.pitch { margin: 10px 0 4px; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; background: var(--surface); }
   details.pitch > summary { cursor: pointer; font-size: 13px; }
   details.pitch > summary .muted { font-size: 12px; margin-left: 4px; }
@@ -508,7 +533,7 @@
   .toast.show { opacity: 1; }
   .toast:not(.show), .toast:not(.show) * { pointer-events: none !important; }
   .toast.actionable { display: flex; align-items: center; gap: 12px; pointer-events: auto; }
-  .toast-btn { flex: 0 0 auto; white-space: nowrap; padding: 4px 11px; border: 0; border-radius: 6px; background: #fff; color: var(--brand); font-weight: 700; cursor: pointer; }
+  .toast-btn { flex: 0 0 auto; white-space: nowrap; padding: 4px 11px; border: 0; border-radius: 6px; background: #fff; color: #1c365c; font-weight: 700; cursor: pointer; }
 
   .grow { flex: 1; }
   .muted { color: var(--muted); font-size: 12px; }
@@ -952,6 +977,7 @@
           <button class="btn mini ghost" type="button" id="typoBtn" data-cmd="typoModal" title="精细排版矩阵：独立调各元素字号、段间距与正文墨色">间距字号</button>
           <button class="btn mini ghost" type="button" id="iconLibBtn" data-cmd="iconModal" title="插入原创矢量图标短码（:star:、:github: 等）">图标库</button>
           <button class="btn mini ghost" type="button" id="paperModeBtn" data-cmd="togglePaperMode" title="切换 A4 分页 / 无限长纸模式">A4 分页</button>
+          <button class="btn mini ghost" type="button" id="langToggleBtn" data-cmd="toggleLang" title="切换中文 / 英文排版（自动适配冒号、Present 日期与西文字体栈）">中文</button>
           <button class="btn mini" type="button" data-cmd="autofit" title="自动挑最易读又能放进一页的字号与间距">自动一页</button>
           <span class="menu-wrap"><button class="btn mini ghost" type="button" data-menu="layoutMenu" title="页边距、行距微调、照片绕排与自定义 CSS">微调 ▾</button>
             <div class="menu menu-form" id="layoutMenu">
@@ -967,6 +993,7 @@
                 <label class="pl-row"><span class="ml">行高</span><input type="range" id="lhRange" min="1.15" max="1.65" step="0.02" value="1.34"><span class="pl-val" id="lhVal">自动</span></label>
               </div>
               <label class="chk" style="margin:6px 0 4px" title="页头文字比照片矮时，下面正文自动排到照片旁边不留空"><input type="checkbox" id="photoWrapMenu" checked>正文绕开照片</label>
+              <label class="chk" style="margin:2px 0 4px" title="在预览屏幕上画出页边距虚线框（打印与导出不带）"><input type="checkbox" id="safeGuideChk">显示页边距安全线</label>
               <label class="chk" style="margin:2px 0 6px" title="左边滚到哪一段，右边预览跟着滚"><input type="checkbox" id="syncScroll" checked>左右联动滚动</label>
               <button class="btn mini" type="button" data-cmd="customCss" id="customCssBtn" style="width:100%;justify-content:center">高级：自定义 CSS…</button>
             </div>
@@ -1119,6 +1146,7 @@
 
   <dialog id="findDlg" class="find">
     <div class="dlg-head"><input id="findInput" type="search" placeholder="在简历和备注里找：Kafka、epoch、发布、增长…" autocomplete="off"><button class="btn mini" data-cmd="closeTop">关闭</button></div>
+    <div class="replace-row"><input id="replaceInput" placeholder="替换为…（支持当前命中替换或全部替换，可撤销）" autocomplete="off"><button class="btn mini" type="button" id="replaceOneBtn">替换当前</button><button class="btn mini primary" type="button" id="replaceAllBtn">全部替换</button></div>
     <div class="dlg-body" id="findList"></div>
   </dialog>
 
@@ -1342,6 +1370,7 @@
   <input type="file" id="fileInput" accept=".json,application/json" hidden>
   <input type="file" id="photoInput" accept="image/*" hidden>
   <input type="file" id="logoInput" accept="image/*" hidden>
+  <input type="file" id="freeImgInput" accept="image/*" hidden>
   <input type="file" id="ledgerInput" accept=".json,application/json,.md,.markdown,.txt,text/markdown,text/plain" multiple hidden>
   <div class="toast" id="toast"></div>
   <div class="print-note" id="printNote"><b>这样打印会把编辑器一起印出来。</b><br>请回到简历工作台，点顶部的「导出 PDF」或按 Ctrl+P——那样只打印简历本身，色条和分页也是对的。</div>
@@ -1448,7 +1477,7 @@ function inlineIconSvg(key, size) {
   const s = size || 13;
   return `<svg class="ri" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ic.d}"/></svg>`;
 }
-const FREE_KINDS = new Set(['text', 'heading', 'rect', 'circle', 'line', 'band', 'icon']);
+const FREE_KINDS = new Set(['text', 'heading', 'rect', 'circle', 'line', 'band', 'icon', 'image']);
 function normTypo(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const out = {};
@@ -1466,14 +1495,16 @@ function normFreeItems(raw) {
   const out = [];
   raw.slice(0, 60).forEach((it) => {
     if (!it || typeof it !== 'object' || !FREE_KINDS.has(it.kind)) return;
+    const img = it.kind === 'image' ? imageData(it.imgData) : '';
+    if (it.kind === 'image' && !img) return;
     const num = (v, min, max, def) => (Number.isFinite(Number(v)) ? Math.max(min, Math.min(max, Math.round(Number(v)))) : def);
     out.push({
       id: safeId(it.id) || uid('fl'),
       kind: it.kind,
       x: num(it.x, 0, 760, 40),
       y: num(it.y, 0, 2200, 40),
-      w: num(it.w, 16, 780, it.kind === 'line' ? 200 : it.kind === 'icon' ? 28 : 160),
-      h: num(it.h, 2, 600, it.kind === 'line' ? 3 : it.kind === 'icon' ? 28 : 36),
+      w: num(it.w, 16, 780, it.kind === 'line' ? 200 : it.kind === 'icon' ? 28 : it.kind === 'image' ? 96 : 160),
+      h: num(it.h, 2, 600, it.kind === 'line' ? 3 : it.kind === 'icon' ? 28 : it.kind === 'image' ? 96 : 36),
       text: str(it.text).slice(0, 500),
       fill: HEX_COLOR_RE.test(str(it.fill)) ? it.fill.toLowerCase() : (it.fill === 'transparent' ? 'transparent' : ''),
       stroke: HEX_COLOR_RE.test(str(it.stroke)) ? it.stroke.toLowerCase() : '',
@@ -1482,6 +1513,7 @@ function normFreeItems(raw) {
       opacity: Number.isFinite(Number(it.opacity)) ? Math.max(0.1, Math.min(1, Math.round(Number(it.opacity) * 100) / 100)) : 1,
       radius: num(it.radius, 0, 100, it.kind === 'circle' ? 99 : 4),
       icon: INLINE_ICONS[it.icon] ? it.icon : 'star',
+      ...(img ? { imgData: img } : {}),
       groupId: safeId(it.groupId) || '',
     });
   });
@@ -1647,6 +1679,7 @@ function normalize(raw) {
         ...(Number.isFinite(l.lineHeight) && l.lineHeight >= 1.15 && l.lineHeight <= 1.75 ? { lineHeight: Math.round(l.lineHeight * 100) / 100 } : {}),
         ...(HEX_COLOR_RE.test(str(l.textColor)) && l.textColor.toLowerCase() !== '#151515' ? { textColor: l.textColor.toLowerCase() } : {}),
         ...(l.paperMode === 'long' ? { paperMode: 'long' } : {}),
+        ...(l.lang === 'en' ? { lang: 'en' } : {}),
         ...(normTypo(l.typo) ? { typo: normTypo(l.typo) } : {}),
         ...(normFreeItems(l.freeItems) ? { freeItems: normFreeItems(l.freeItems) } : {}),
         ...(str(l.customCss).trim() && !sanitizeCustomCss(l.customCss).error ? { customCss: str(l.customCss).trim() } : {}),
@@ -1780,7 +1813,47 @@ function richHtml(text) {
   }).join('');
 }
 
-const dateText = (e) => (e.start && e.end ? `${e.start} - ${e.end}` : (e.start || e.end || ''));
+const dateText = (e, lang) => {
+  const s = str(e.start);
+  const en = lang === 'en' ? str(e.end).replace(/^至今$/, 'Present') : str(e.end);
+  const sep = lang === 'en' ? ' – ' : ' - ';
+  return s && en ? `${s}${sep}${en}` : (s || en || '');
+};
+
+/** 整份简历查找并替换文本（不区分大小写，只改字面文本，不破坏字段结构）。返回 { count, paths }。 */
+function replaceInResume(resume, query, replacement, onlyPath) {
+  const q = str(query);
+  if (!q) return { count: 0, paths: [] };
+  const rep = str(replacement);
+  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  let count = 0;
+  const paths = [];
+  const touch = (path) => {
+    if (onlyPath && path !== onlyPath) return;
+    const cur = getPath(resume, path);
+    if (typeof cur !== 'string' || !cur) return;
+    let local = 0;
+    const next = cur.replace(re, () => { local += 1; return rep; });
+    if (local) {
+      setPath(resume, path, next);
+      count += local;
+      paths.push(path);
+    }
+  };
+  ['profile.name', 'profile.identity', 'profile.focus', 'profile.city'].forEach(touch);
+  (resume.sections || []).forEach((s, si) => {
+    touch(`sections.${si}.title`);
+    if (s.kind === 'lines') {
+      s.lines.forEach((_, k) => { touch(`sections.${si}.lines.${k}.label`); touch(`sections.${si}.lines.${k}.text`); touch(`sections.${si}.lines.${k}.memo`); });
+      return;
+    }
+    s.entries.forEach((e, j) => {
+      ['org', 'role', 'subtitle', 'note', 'memo'].forEach((f) => touch(`sections.${si}.entries.${j}.${f}`));
+      e.bullets.forEach((_, k) => { touch(`sections.${si}.entries.${j}.bullets.${k}.label`); touch(`sections.${si}.entries.${j}.bullets.${k}.text`); touch(`sections.${si}.entries.${j}.bullets.${k}.memo`); });
+    });
+  });
+  return { count, paths };
+}
 
 /* ---------- 脱敏：发给别人帮忙看简历时用 ---------- */
 function maskPhone(v) {
@@ -1976,34 +2049,36 @@ function locAttr(on, path) {
   return on ? ` data-loc="${path}"` : '';
 }
 
-function entryHtml(e, base, assets, loc) {
+function entryHtml(e, base, assets, loc, lang) {
+  const colon = lang === 'en' ? ': ' : '：';
   const logo = logoSrc(e, assets);
   const bullets = e.bullets.map((b, k) => ({ b, k })).filter(({ b }) => shownItem(b));
-  let html = `<div class="company"${locAttr(loc, `${base}.org`)}>${logo ? `<img class="company-logo" src="${logo}" alt="">` : ''}<div class="company-name">${esc(e.org)}${e.role ? ` · ${esc(e.role)}` : ''}</div><div class="company-meta">${esc(dateText(e))}</div></div>`;
+  let html = `<div class="company"${locAttr(loc, `${base}.org`)}>${logo ? `<img class="company-logo" src="${logo}" alt="">` : ''}<div class="company-name">${esc(e.org)}${e.role ? ` · ${esc(e.role)}` : ''}</div><div class="company-meta">${esc(dateText(e, lang))}</div></div>`;
   if (e.note) html += `<div class="edu-line"${locAttr(loc, `${base}.note`)}>${richHtml(e.note)}</div>`;
   if (e.subtitle || bullets.length) {
     html += '<article class="project">';
     if (e.subtitle) html += `<div class="project-title"${locAttr(loc, `${base}.subtitle`)}>${esc(e.subtitle).replace(/\s\|\s/g, '　|　')}</div>`;
     if (bullets.length) {
-      html += `<ul>${bullets.map(({ b, k }) => `<li${locAttr(loc, `${base}.bullets.${k}.text`)}>${b.label ? `<strong>${esc(b.label)}：</strong>` : ''}${richHtml(b.text)}</li>`).join('')}</ul>`;
+      html += `<ul>${bullets.map(({ b, k }) => `<li${locAttr(loc, `${base}.bullets.${k}.text`)}>${b.label ? `<strong>${esc(b.label)}${colon}</strong>` : ''}${richHtml(b.text)}</li>`).join('')}</ul>`;
     }
     html += '</article>';
   }
   return html;
 }
 
-function sectionHtml(s, si, assets, loc) {
+function sectionHtml(s, si, assets, loc, lang) {
+  const colon = lang === 'en' ? ': ' : '：';
   const title = `<h2 class="section-title"${locAttr(loc, `sections.${si}.title`)}>${esc(s.title)}</h2>`;
   if (s.kind === 'lines') {
     const lines = s.lines.map((l, k) => ({ l, k })).filter(({ l }) => shownItem(l));
     if (!lines.length) return '';
-    return `<section class="section">${title}${lines.map(({ l, k }) => `<div class="skills-line"${locAttr(loc, `sections.${si}.lines.${k}.text`)}>${l.label ? `<strong>${esc(l.label)}：</strong>` : ''}${richHtml(l.text)}</div>`).join('')}</section>`;
+    return `<section class="section">${title}${lines.map(({ l, k }) => `<div class="skills-line"${locAttr(loc, `sections.${si}.lines.${k}.text`)}>${l.label ? `<strong>${esc(l.label)}${colon}</strong>` : ''}${richHtml(l.text)}</div>`).join('')}</section>`;
   }
   // 还什么都没填的经历（新建空白简历里的那段教育经历）不画：不然预览里是一条空的灰带
   const filled = (e) => !!(e.org || e.role || e.start || e.end || e.note || e.subtitle || e.bullets.some(shownItem));
   const entries = s.entries.map((e, j) => ({ e, j })).filter(({ e }) => !e.hidden && filled(e));
   if (!entries.length) return '';
-  return `<section class="section">${title}${entries.map(({ e, j }) => entryHtml(e, `sections.${si}.entries.${j}`, assets, loc)).join('')}</section>`;
+  return `<section class="section">${title}${entries.map(({ e, j }) => entryHtml(e, `sections.${si}.entries.${j}`, assets, loc, lang)).join('')}</section>`;
 }
 
 function headerHtml(p, assets, loc) {
@@ -2049,6 +2124,8 @@ function freeLayerHtml(layout, loc) {
     } else if (it.kind === 'icon') {
       style.push(`color:${it.color || ac.main}`);
       inner = inlineIconSvg(it.icon || 'star', Math.min(it.w, it.h));
+    } else if (it.kind === 'image' && it.imgData) {
+      inner = `<img src="${esc(it.imgData)}" alt="" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:${it.radius || 4}px;display:block">`;
     } else {
       style.push(`background:${fill}`, `border-radius:${it.kind === 'circle' ? '50%' : `${it.radius || 4}px`}`);
       if (stroke) style.push(`border:1.5px solid ${stroke}`);
@@ -2066,8 +2143,9 @@ function sheetHtml(resume, opts) {
   const tpl = TEMPLATES[r.layout.template] ? r.layout.template : 'asu';
   const align = HEADER_ALIGNS[r.layout.headerAlign] ? r.layout.headerAlign : 'left';
   const isLong = r.layout.paperMode === 'long';
-  const guide = opts.guide && !isLong ? '<div class="page-guide" id="pageGuide"><span>A4 第一页到此为止</span></div>' : '';
-  return `<main class="sheet${isLong ? ' paper-long' : ''}" data-template="${tpl}" data-header-align="${align}"${densityAttrs(r.layout.density)}>${headerHtml(r.profile, opts.assets, loc)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, loc)).join('')}${freeLayerHtml(r.layout, loc)}${guide}</main>`;
+  const lang = r.layout.lang === 'en' ? 'en' : 'zh';
+  const guide = opts.guide && !isLong ? `<div class="page-guide" id="pageGuide"><span>${lang === 'en' ? 'End of Page 1 (A4)' : 'A4 第一页到此为止'}</span></div>` : '';
+  return `<main class="sheet${isLong ? ' paper-long' : ''}" data-template="${tpl}" data-header-align="${align}" data-lang="${lang}"${densityAttrs(r.layout.density)}>${headerHtml(r.profile, opts.assets, loc)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, loc, lang)).join('')}${freeLayerHtml(r.layout, loc)}${guide}</main>`;
 }
 
 /** 照片的尺寸、位置、绕排（版式里没有这几项的旧数据按默认）。 */
@@ -2078,7 +2156,9 @@ function photoBox(layout) {
 
 function extraCss(layout) {
   const accent = resolveAccent(layout);
-  const font = FONTS[layout.font] || FONTS.default;
+  const font = layout.lang === 'en' && (!layout.font || layout.font === 'default')
+    ? { stack: '"Inter", "Helvetica Neue", "Segoe UI", "PingFang SC", Arial, sans-serif' }
+    : (FONTS[layout.font] || FONTS.default);
   const ph = photoBox(layout);
   const pg = pageBox(layout);
   const custom = layout.customCss ? sanitizeCustomCss(layout.customCss).css : '';
@@ -2219,8 +2299,9 @@ ${typoCss}
   body.free-mode .fl-item.fl-grouped { outline-style: dashed; }
   .fl-grip { display: none; position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 2px; background: #2458b8; box-shadow: 0 0 0 1px rgba(36, 88, 184, .5); cursor: nwse-resize; }
   body.free-mode .fl-item.fl-sel .fl-grip, body.free-mode .fl-item:hover .fl-grip { display: block; }
-  /* 纸面双击就地编辑状态 */
+  /* 纸面双击就地编辑状态 + 页边距安全线（仅屏幕） */
   .pf-inline-edit { outline: 2px solid #2458b8 !important; background: #fff !important; border-radius: 3px; cursor: text !important; box-shadow: 0 0 0 4px rgba(36, 88, 184, .18) !important; }
+  body.pf-safe-guide .sheet::after { content: ""; position: absolute; top: ${pg.t}mm; right: ${pg.x}mm; bottom: ${pg.b}mm; left: ${pg.x}mm; border: 1px dashed rgba(36, 88, 184, .38); pointer-events: none; z-index: 7; }
 }
 @media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin, .fl-grip { display: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
 }
@@ -2520,6 +2601,7 @@ function lintResume(resume, ctx) {
     }
   }
 
+  const isEn = !!(resume.layout && resume.layout.lang === 'en');
   const seen = new Map();
   const noNumber = [];
   const endings = { stop: [], none: [] };
@@ -2529,11 +2611,11 @@ function lintResume(resume, ctx) {
       s.lines.forEach((l, k) => {
         if (l.hidden) return;
         if (l.label && !l.text.trim()) out.push(issue('warn', `「${s.title}」第 ${k + 1} 行只有类别没有内容`, `sections.${si}.lines.${k}.text`));
-        checkText(out, l.text, `sections.${si}.lines.${k}.text`, `「${s.title}」`);
+        checkText(out, l.text, `sections.${si}.lines.${k}.text`, `「${s.title}」`, isEn);
       });
       return;
     }
-    const isEdu = /教育/.test(s.title);
+    const isEdu = /教育|education/i.test(s.title);
     const hidden = s.entries.filter((e) => e.hidden).length;
     if (hidden) out.push(issue('info', `「${s.title}」里有 ${hidden} 段经历在本版隐藏`, `sections.${si}.title`));
     const hiddenItems = s.entries.filter((e) => !e.hidden).reduce((n, e) => n + e.bullets.filter((b) => b.hidden && (b.label || b.text)).length, 0);
@@ -2547,10 +2629,10 @@ function lintResume(resume, ctx) {
       if (PLACEHOLDER.test(`${e.org} ${e.role} ${e.subtitle}`)) out.push(issue('error', `「${name}」还保留着占位文字`, `${base}.org`));
       if (!e.start && !e.end) out.push(issue('warn', `「${name}」没有时间`, `${base}.start`));
       [['start', e.start], ['end', e.end]].forEach(([key, v]) => {
-        if (v && v !== '至今' && !DATE_OK.test(v)) out.push(issue('warn', `「${name}」的时间「${v}」建议统一写成 2026.07 这种格式`, `${base}.${key}`));
+        if (v && v !== '至今' && !/^present$/i.test(v) && !DATE_OK.test(v)) out.push(issue('warn', `「${name}」的时间「${v}」建议统一写成 2026.07 这种格式`, `${base}.${key}`));
       });
       const sv = dateValue(e.start);
-      const ev = e.end === '至今' ? Infinity : dateValue(e.end);
+      const ev = (e.end === '至今' || /^present$/i.test(e.end)) ? Infinity : dateValue(e.end);
       if (sv !== null && ev !== null && sv > ev) out.push(issue('error', `「${name}」开始时间晚于结束时间`, `${base}.start`));
       if (sv !== null && prevStart !== null && sv > prevStart) out.push(issue('info', `「${s.title}」不是按时间倒序排的（「${name}」比上一段更新），一般把最近的放前面`, `${base}.start`));
       if (sv !== null) prevStart = sv;
@@ -2575,12 +2657,12 @@ function lintResume(resume, ctx) {
         const key = text.replace(/\s/g, '');
         if (seen.has(key)) out.push(issue('warn', `「${name}」有一条要点和「${seen.get(key)}」重复`, loc));
         else seen.set(key, name);
-        checkText(out, b.text, loc, `「${name}」`);
+        checkText(out, b.text, loc, `「${name}」`, isEn);
       });
       if (joinCount >= 2) out.push(issue('info', `「${name}」有 ${joinCount} 条以“参与”开头，面试官会追问你本人具体做了什么，可以写清个人动作`, `${base}.bullets.0.text`));
       if (dutyList.length) out.push(issue('info', `「${name}」的「${dutyList[0].label}」${dutyList.length > 1 ? `等 ${dutyList.length} 条` : ''}只写了职责（“负责 / 协助 / 参与 …”），没写怎么做、做成了什么：HR 读完记不住。补一句做法（用了什么方法、解决了什么问题）和结果（规模、效果、被谁用了）`, dutyList[0].loc));
-      checkText(out, e.subtitle, `${base}.subtitle`, `「${name}」副标题`);
-      checkText(out, e.note, `${base}.note`, `「${name}」`);
+      checkText(out, e.subtitle, `${base}.subtitle`, `「${name}」副标题`, isEn);
+      checkText(out, e.note, `${base}.note`, `「${name}」`, isEn);
     });
   });
   if (endings.stop.length && endings.none.length) {
@@ -3380,7 +3462,7 @@ function styleChecks(resume, out, traced) {
   }
 }
 
-function checkText(out, raw, loc, where) {
+function checkText(out, raw, loc, where, isEn) {
   const text = plain(raw).replace(/https?:\/\/\S+/g, '');
   if (!text) return;
   // 术语大小写只查正文：反引号里的代码名（`JobLease.java`、`json.loads`）和链接本来就该照原样写；
@@ -3393,29 +3475,53 @@ function checkText(out, raw, loc, where) {
       const before = prose[m.index - 1] || '';
       const after = prose[m.index + m[0].length] || '';
       if (/[./_\-]/.test(before) || /[./_\-]/.test(after)) continue;
-      if (m[0] !== right) out.push(issue('warn', `${where}写成了「${m[0]}」，规范写法是「${right}」`, loc));
+      if (m[0] !== right) {
+        const it = issue('warn', `${where}写成了「${m[0]}」，规范写法是「${right}」`, loc);
+        if (loc) {
+          const afterRaw = mapProse(raw, (v) => v.replace(new RegExp(re.source, 'g'), (hit, off, full) => {
+            const b = full[off - 1] || '';
+            const a = full[off + hit.length] || '';
+            return (/[./_\-]/.test(b) || /[./_\-]/.test(a)) ? hit : right;
+          }));
+          if (afterRaw !== raw) it.fix = { kind: `term:${right}`, loc, before: raw, after: afterRaw, label: `改为「${right}」` };
+        }
+        out.push(it);
+      }
       break;
     }
   });
   STRONG_CLAIMS.forEach((w) => {
     if (text.includes(w)) out.push(issue('warn', `${where}用了「${w}」，面试一定会被追问，确认有证据再保留`, loc));
   });
-  if (/[\u4e00-\u9fa5][,;:][\u4e00-\u9fa5]/.test(text)) out.push(issue('info', `${where}中文句子里夹了半角标点（, ; :），建议改成全角`, loc));
+  if (!isEn && /[\u4e00-\u9fa5][,;:][\u4e00-\u9fa5]/.test(text)) out.push(issue('info', `${where}中文句子里夹了半角标点（, ; :），建议改成全角`, loc));
   if (PLACEHOLDER.test(text)) out.push(issue('error', `${where}还保留着占位文字`, loc));
-  typography(out, text, loc, where);
+  typography(out, text, loc, where, raw);
 }
 
 /* ---------- 排版细节：打印后最显眼、又最容易漏看的几类 ---------- */
 const PAIRS = [['（', '）'], ['(', ')'], ['“', '”'], ['「', '」'], ['《', '》'], ['【', '】']];
-function typography(out, text, loc, where) {
+function typography(out, text, loc, where, raw) {
   const mixed = text.match(/（[^（）()]{0,40}\)|\([^（）()]{0,40}）/);
-  if (mixed) out.push(issue('warn', `${where}括号全角半角混用：「${mixed[0]}」`, loc));
-  else {
+  if (mixed) {
+    const it = issue('warn', `${where}括号全角半角混用：「${mixed[0]}」`, loc);
+    if (loc && raw) {
+      const fixed = mapProse(raw, (v) => v.replace(/（([^（）()]{0,40})\)/g, '（$1）').replace(/\(([^（）()]{0,40})）/g, '（$1）'));
+      if (fixed !== raw) it.fix = { kind: 'bracket', loc, before: raw, after: fixed, label: '统一为全角括号' };
+    }
+    out.push(it);
+  } else {
     const bad = PAIRS.find(([l, r]) => text.split(l).length !== text.split(r).length);
     if (bad) out.push(issue('warn', `${where}「${bad[0]}${bad[1]}」没有成对出现，检查是不是漏了一半`, loc));
   }
   const dup = text.match(/([，。；：、！？])\1/);
-  if (dup) out.push(issue('warn', `${where}出现了重复标点「${dup[0]}」`, loc));
+  if (dup) {
+    const it = issue('warn', `${where}出现了重复标点「${dup[0]}」`, loc);
+    if (loc && raw) {
+      const fixed = mapProse(raw, (v) => v.replace(/([，。；：、！？])\1+/g, '$1'));
+      if (fixed !== raw) it.fix = { kind: 'duppunct', loc, before: raw, after: fixed, label: '合并重复标点' };
+    }
+    out.push(it);
+  }
   const word = text.match(/的的|和和|(?<!参)与与/);
   if (word) out.push(issue('warn', `${where}疑似多打了字「${word[0]}」`, loc));
   if (/\s[，。；：、！？）」』”]/.test(text)) out.push(issue('info', `${where}中文标点前多了空格`, loc));
@@ -9897,6 +10003,9 @@ const state = {
   freeSnap: true, // 自由画布 8px 网格吸附
   freeGrid: true, // 自由画布显示辅助网格
   lastFocusedPath: '', // 最近聚焦的文本框路径（用于图标库快捷插入）
+  safeGuide: false, // 预览屏幕显示页边距安全线
+  appsFilter: 'all', // 投递筛选：all | active | due | offer | closed
+  appsQuery: '', // 投递搜索关键字
 };
 
 const activeDoc = () => state.library.docs.find((d) => d.id === state.library.activeId);
@@ -10035,6 +10144,7 @@ function renderFreeEditor(stickyBar) {
   const selIds = [...state.freeSelected].filter((id) => items.some((x) => x.id === id));
   const single = selIds.length === 1 ? items.find((x) => x.id === selIds[0]) : null;
   const hasGroup = selIds.some((id) => { const x = items.find((k) => k.id === id); return x && x.groupId; });
+  const alignBar = selIds.length >= 2 ? `<div class="free-inspector"><div class="free-sec-title" style="margin:0">已多选 ${selIds.length} 个元素 · 对齐工具</div><div class="align-bar"><button class="btn mini" type="button" data-free-align="left">左对齐</button><button class="btn mini" type="button" data-free-align="cx">水平居中</button><button class="btn mini" type="button" data-free-align="top">顶对齐</button><button class="btn mini" type="button" data-free-align="cy">垂直居中</button><button class="btn mini danger" type="button" data-free-op="del">批量删除</button></div></div>` : '';
   const insp = single ? `<div class="free-inspector">
     <div class="free-sec-title" style="margin:0"><span>已选中：${esc(single.kind)}（${single.x}, ${single.y}）</span><div class="row"><button class="btn mini" type="button" data-free-op="dup">复制</button><button class="btn mini danger" type="button" data-free-op="del">删除</button></div></div>
     ${['text', 'heading', 'rect', 'band'].includes(single.kind) ? `<label class="f">文字内容<textarea data-free-prop="text" rows="2">${esc(single.text)}</textarea></label>` : ''}
@@ -10047,7 +10157,7 @@ function renderFreeEditor(stickyBar) {
       <label class="f">高 (px)<input type="number" min="2" max="600" data-free-prop="h" value="${single.h}"></label>
     </div>
     <div class="row"><button class="btn mini" type="button" data-free-op="front">置顶图层</button><button class="btn mini" type="button" data-free-op="back">置底图层</button><button class="btn mini" type="button" data-free-op="nofill">透明底色</button></div>
-  </div>` : `<p class="hint" style="margin:0">点右侧纸面上的装饰元素即可选中、拖拽位置或拖右下角缩放；按住 Shift 多选，按 Ctrl+G 编组，按 Delete 删除。</p>`;
+  </div>` : (alignBar || `<p class="hint" style="margin:0">点右侧纸面元素即可选中与拖拽；方向键 1px 微调（Shift 8px）；Shift 多选可对齐或 Ctrl+G 编组。</p>`);
   const pal = [
     ['text', '自由文字', 'M4 7V4h16v3M9 20h6M12 4v16'],
     ['heading', '自定义标题', 'M4 6h16M4 12h10M4 18h14'],
@@ -10055,7 +10165,10 @@ function renderFreeEditor(stickyBar) {
     ['rect', '矩形色块', 'M4 4h16v16H4z'],
     ['circle', '圆形装饰', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'],
     ['line', '细分隔线', 'M3 12h18'],
+    ['image', '上传图片/徽标', 'M3 5h18v14H3zM8 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm13 6-5-5-6 6-2-2-5 4'],
   ].map(([k, lb, d]) => `<button type="button" class="free-add-btn" data-free-add="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="${d}"/></svg><span>${lb}</span></button>`).join('');
+  const kindLabel = { text: '文字', heading: '标题', band: '色带', rect: '矩形', circle: '圆形', line: '细线', icon: '图标', image: '图片' };
+  const layersHtml = items.length ? `<div><div class="free-sec-title">画布图层（自顶向下，点击选中）</div><div class="layer-list">${items.slice().reverse().map((x) => `<div class="layer-row${state.freeSelected.has(x.id) ? ' on' : ''}" data-free-layer="${esc(x.id)}"><span class="tag">${kindLabel[x.kind] || x.kind}</span><span class="lr-name">${esc(x.text || (x.kind === 'icon' ? (INLINE_ICONS[x.icon] && INLINE_ICONS[x.icon].label) || x.icon : `${x.w}×${x.h}`))}</span>${x.groupId ? '<span class="tag">组</span>' : ''}<button type="button" class="btn mini ghost" data-free-del-id="${esc(x.id)}" title="删除此图层">×</button></div>`).join('')}</div></div>` : '';
   const icons = Object.entries(INLINE_ICONS).map(([k, v]) => `<button type="button" class="icon-pick-btn" data-free-icon="${k}" title="添加「${esc(v.label)}」图标到画布">${inlineIconSvg(k, 16)}<span>${esc(v.label)}</span></button>`).join('');
   editorEl.innerHTML = `${stickyBar}<div class="free-panel">
     <div class="free-toolbar">
@@ -10067,7 +10180,8 @@ function renderFreeEditor(stickyBar) {
       <button class="btn mini danger" type="button" data-free-op="clear" ${!items.length ? 'disabled' : ''}>清空装饰</button>
     </div>
     ${insp}
-    <div><div class="free-sec-title">文字与装饰图形（点击添加到 A4 纸面）</div><div class="free-palette">${pal}</div></div>
+    ${layersHtml}
+    <div><div class="free-sec-title">文字、图形与图片（点击添加到 A4 纸面）</div><div class="free-palette">${pal}</div></div>
     <div><div class="free-sec-title">原创矢量图标（点击添加到画布）</div><div class="icon-grid">${icons}</div></div>
   </div>`;
   applyFreeBodyMode();
@@ -10188,6 +10302,11 @@ function syncToolbar() {
     $('paperModeBtn').textContent = l.paperMode === 'long' ? '无限长纸' : 'A4 分页';
     $('paperModeBtn').classList.toggle('on', l.paperMode === 'long');
   }
+  if ($('langToggleBtn')) {
+    $('langToggleBtn').textContent = l.lang === 'en' ? 'EN' : '中文';
+    $('langToggleBtn').classList.toggle('on', l.lang === 'en');
+  }
+  if ($('safeGuideChk')) $('safeGuideChk').checked = !!state.safeGuide;
   if ($('canvasTip')) {
     $('canvasTip').textContent = state.editorMode === 'free'
       ? '自由画布模式：拖动画布元素移动位置 · 拖右下角改大小 · Shift 多选 · Ctrl+G 编组'
@@ -10485,6 +10604,7 @@ function mountPreview() {
     doc.addEventListener('mousedown', () => { lastPointerSide = 'preview'; }, true);
     doc.addEventListener('pointerdown', () => closeDrawer(), true);
     applyFreeBodyMode();
+    applySafeGuide();
     afterPaint();
   };
   iframe.srcdoc = documentHtml(R(), previewOpts());
@@ -10558,6 +10678,18 @@ function bindFreeCanvas(doc) {
     } else if (mod && ev.key.toLowerCase() === 'g') {
       ev.preventDefault();
       runFreeOp(ev.shiftKey ? 'ungroup' : 'group');
+    } else if (state.freeSelected.size && /^Arrow(Up|Down|Left|Right)$/.test(ev.key)) {
+      ev.preventDefault();
+      const step = ev.shiftKey ? 8 : 1;
+      const dx = ev.key === 'ArrowLeft' ? -step : ev.key === 'ArrowRight' ? step : 0;
+      const dy = ev.key === 'ArrowUp' ? -step : ev.key === 'ArrowDown' ? step : 0;
+      const items = Array.isArray(R().layout.freeItems) ? R().layout.freeItems : [];
+      items.forEach((x) => {
+        if (!state.freeSelected.has(x.id)) return;
+        x.x = Math.max(0, Math.min(760, x.x + dx));
+        x.y = Math.max(0, Math.min(2200, x.y + dy));
+      });
+      changed(true);
     }
   });
   doc.addEventListener('pointerdown', (ev) => {
@@ -10632,8 +10764,9 @@ function bindFreeCanvas(doc) {
   });
 }
 
-function addFreeItem(kind, iconName) {
+function addFreeItem(kind, extra) {
   if (refuseReadonly()) return;
+  if (kind === 'image' && !extra) { $('freeImgInput').click(); return; }
   const r = R();
   if (!Array.isArray(r.layout.freeItems)) r.layout.freeItems = [];
   if (r.layout.freeItems.length >= 60) { toast('画布装饰元素已达 60 个上限'); return; }
@@ -10645,8 +10778,8 @@ function addFreeItem(kind, iconName) {
     kind,
     x: kind === 'band' ? 40 : 420 + (n % 3) * 32,
     y: 190 + off,
-    w: kind === 'line' ? 240 : kind === 'band' ? 710 : kind === 'icon' ? 28 : kind === 'circle' ? 48 : 180,
-    h: kind === 'line' ? 3 : kind === 'band' ? 14 : kind === 'icon' ? 28 : kind === 'circle' ? 48 : kind === 'heading' ? 32 : 34,
+    w: kind === 'line' ? 240 : kind === 'band' ? 710 : kind === 'icon' ? 28 : kind === 'image' ? 96 : kind === 'circle' ? 48 : 180,
+    h: kind === 'line' ? 3 : kind === 'band' ? 14 : kind === 'icon' ? 28 : kind === 'image' ? 96 : kind === 'circle' ? 48 : kind === 'heading' ? 32 : 34,
     text: kind === 'heading' ? '自定义标题' : kind === 'text' ? '补充标签或个人亮点' : '',
     fill: kind === 'band' || kind === 'rect' || kind === 'circle' ? ac.soft : kind === 'line' ? ac.main : 'transparent',
     stroke: kind === 'rect' || kind === 'circle' ? ac.main : '',
@@ -10654,12 +10787,24 @@ function addFreeItem(kind, iconName) {
     fontSize: kind === 'heading' ? 18 : 12,
     opacity: 1,
     radius: kind === 'circle' ? 99 : 4,
-    icon: iconName || 'star',
+    icon: kind === 'icon' && extra ? extra : 'star',
+    ...(kind === 'image' && extra ? { imgData: extra } : {}),
     groupId: '',
   };
   r.layout.freeItems.push(item);
   state.freeSelected.clear();
   state.freeSelected.add(item.id);
+  changed(true);
+}
+
+function alignFreeSelected(dir) {
+  if (refuseReadonly()) return;
+  const items = (Array.isArray(R().layout.freeItems) ? R().layout.freeItems : []).filter((x) => state.freeSelected.has(x.id));
+  if (items.length < 2) return;
+  if (dir === 'left') { const v = Math.min(...items.map((x) => x.x)); items.forEach((x) => { x.x = v; }); }
+  else if (dir === 'top') { const v = Math.min(...items.map((x) => x.y)); items.forEach((x) => { x.y = v; }); }
+  else if (dir === 'cx') { const v = Math.round(items.reduce((s, x) => s + x.x + x.w / 2, 0) / items.length); items.forEach((x) => { x.x = Math.max(0, Math.round(v - x.w / 2)); }); }
+  else if (dir === 'cy') { const v = Math.round(items.reduce((s, x) => s + x.y + x.h / 2, 0) / items.length); items.forEach((x) => { x.y = Math.max(0, Math.round(v - x.h / 2)); }); }
   changed(true);
 }
 
@@ -10985,7 +11130,11 @@ function updatePreview() {
   applyHover();
   applySkim();
   applyFreeBodyMode();
+  applySafeGuide();
   afterPaint(true);
+}
+function applySafeGuide() {
+  try { iframe.contentDocument.body.classList.toggle('pf-safe-guide', !!state.safeGuide); } catch (e) { /* 预览未就绪 */ }
 }
 function applyFreeBodyMode() {
   try {
@@ -11818,6 +11967,25 @@ editorEl.addEventListener('mousedown', (ev) => {
 });
 
 editorEl.addEventListener('click', async (ev) => {
+  const freeDel = ev.target.closest('[data-free-del-id]');
+  if (freeDel) {
+    ev.stopPropagation();
+    state.freeSelected.clear();
+    state.freeSelected.add(freeDel.dataset.freeDelId);
+    runFreeOp('del');
+    return;
+  }
+  const freeLay = ev.target.closest('[data-free-layer]');
+  if (freeLay) {
+    const id = freeLay.dataset.freeLayer;
+    if (ev.shiftKey) { if (state.freeSelected.has(id)) state.freeSelected.delete(id); else state.freeSelected.add(id); }
+    else { state.freeSelected.clear(); state.freeSelected.add(id); }
+    applyFreeBodyMode();
+    renderEditor();
+    return;
+  }
+  const freeAlign = ev.target.closest('[data-free-align]');
+  if (freeAlign) { alignFreeSelected(freeAlign.dataset.freeAlign); return; }
   const freeAdd = ev.target.closest('[data-free-add]');
   if (freeAdd) { addFreeItem(freeAdd.dataset.freeAdd); return; }
   const freeIcon = ev.target.closest('[data-free-icon]');
@@ -12003,6 +12171,21 @@ $('logoInput').addEventListener('change', async (ev) => {
     e.logo = 'custom';
     changed(true);
   } catch (err) { toast(err.message); }
+});
+$('freeImgInput').addEventListener('change', async (ev) => {
+  const file = ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  try {
+    const data = await readImage(file, 360, 360, 'image/png');
+    addFreeItem('image', data);
+    toast('已添加图片到自由画布，可直接拖拽位置与右下角缩放');
+  } catch (err) { toast(err.message); }
+});
+$('safeGuideChk').addEventListener('change', (ev) => {
+  state.safeGuide = ev.target.checked;
+  applySafeGuide();
+  toast(state.safeGuide ? '已显示打印页边距安全线（仅屏幕参考，不打印）' : '已隐藏页边距安全线');
 });
 
 function applyMarkdownEditor() {
@@ -12474,6 +12657,30 @@ $('findList').addEventListener('click', (ev) => {
   const row = ev.target.closest('[data-loc]');
   if (row) openFindHit([...$('findList').querySelectorAll('.find-hit')].indexOf(row));
 });
+$('replaceOneBtn').addEventListener('click', () => {
+  if (refuseReadonly()) return;
+  const q = $('findInput').value;
+  const rep = $('replaceInput').value;
+  const hits = findHits();
+  const hit = hits[findIndex];
+  if (!q || !hit) { toast('请先输入查找词并选中命中项'); return; }
+  const res = replaceInResume(R(), q, rep, hit.path);
+  if (!res.count) { toast('该位置未找到匹配内容'); return; }
+  changed(true);
+  renderFind();
+  toast(`已替换当前项中的 ${res.count} 处（Ctrl+Z 可撤销）`, { label: '撤销', run: () => commands.undo() });
+});
+$('replaceAllBtn').addEventListener('click', () => {
+  if (refuseReadonly()) return;
+  const q = $('findInput').value;
+  const rep = $('replaceInput').value;
+  if (!q) { toast('请先输入要查找的词'); $('findInput').focus(); return; }
+  const res = replaceInResume(R(), q, rep);
+  if (!res.count) { toast(`没有找到「${q}」`); return; }
+  changed(true);
+  renderFind();
+  toast(`已全部替换 ${res.count} 处（涉及 ${res.paths.length} 个字段，Ctrl+Z 可撤销）`, { label: '撤销', run: () => commands.undo() });
+});
 
 $('panel').addEventListener('keydown', (ev) => {
   const it = ev.target.closest && ev.target.closest('[data-next]');
@@ -12866,7 +13073,7 @@ function renderJd() {
     const cls = t.status === 'covered'
       ? (t.depth === 'strong' ? 'ev-strong' : t.depth === 'skill_only' ? 'ev-skill' : 'ev-used')
       : t.status;
-    return `<span class="chip ${cls}" title="${attr(t.name + note)}">${esc(t.name)}${note ? `<small>${esc(note)}</small>` : ''}</span>`;
+    return `<span class="chip ${cls}" data-jd-term="${attr(t.name)}" style="cursor:pointer" title="${attr(`${t.name}${note}（点一下在简历中查找）`)}">${esc(t.name)}${note ? `<small>${esc(note)}</small>` : ''}</span>`;
   };
   const chips = (list, empty = '无') => (list.length ? `<div class="chips">${list.map(chip).join('')}</div>` : `<p class="hint">${empty}</p>`);
   const pct = m.total ? Math.round((m.covered / m.total) * 100) : 0;
@@ -12879,7 +13086,8 @@ function renderJd() {
   const av = lib().avail || {};
   const showAvail = conds.some((c) => /每周天数|实习时长|到岗/.test(c.kind)) || /实习/.test(`${r.target.role}\n${r.target.jd}`) || av.days || av.months || av.start;
   const condHtml = conds.length || showAvail ? `<div class="sub-title">硬门槛（HR 先看这些）</div>${conds.map((c) => `<div class="cond cond-${c.status}"><span class="chip ${condTag[c.status][0]}">${condTag[c.status][1]}</span><b>${esc(c.kind)}</b><span class="grow">${esc(c.need)}<span class="muted">　${esc(c.why)}</span></span></div>`).join('')}${showAvail ? availRowHtml() : ''}` : '';
-  box.innerHTML = `${condHtml}${pitchHtml(r)}<div class="sub-title">核心要求覆盖 ${m.total ? `${m.covered}/${m.total}（表面 ${pct}% · 经历印证 ${m.evidenceScore}%）` : '—'}</div><div class="meter"><i style="width:${m.total ? m.evidenceScore : 0}%"></i></div>
+  const heroHtml = `<div class="jd-hero"><div class="jd-kpi ${pct >= 75 ? 'strong' : pct >= 50 ? '' : 'warn'}"><b>${m.total ? `${pct}%` : '—'}</b><span>表面覆盖 ${m.total ? `${m.covered}/${m.total}` : '无核心词'}</span></div><div class="jd-kpi ${m.evidenceScore >= 75 ? 'strong' : m.evidenceScore >= 50 ? '' : 'warn'}"><b>${m.total ? `${m.evidenceScore}%` : '—'}</b><span>经历印证度（按结果加权）</span></div></div>`;
+  box.innerHTML = `${heroHtml}${condHtml}${pitchHtml(r)}<div class="row" style="margin:8px 0 4px"><span class="sub-title" style="margin:0">证据深度进度</span><span class="grow"></span><button class="btn mini accent-soft" type="button" data-jd-ai="1" title="按这份 JD 生成定向改写提示词或直连改写">按此 JD 定向 AI 改写</button></div><div class="meter"><i style="width:${m.total ? m.evidenceScore : 0}%"></i></div>
     <p class="hint" style="margin-top:2px">按证据深度加权：正文应用且带结果（100%）＞ 经历实际应用（75%）＞ 仅列在技能栏（25%）。${m.skillOnlyCount ? `有 <b>${m.skillOnlyCount}</b> 项核心技能只挂在技能栏，建议在真实用过的项目里补出动作与结果。` : ''}</p>
     <div class="sub-title">简历已写到</div>${chips(group(core, 'covered', 'alt'))}
     ${group(core, 'similar').length ? `<div class="sub-title">写了同类（面试讲异同、迁移成本）</div>${chips(group(core, 'similar'))}` : ''}
@@ -12993,6 +13201,13 @@ $('panel').addEventListener('click', async (ev) => {
   // 放在 data-app 之后：日程行里的「记录」带 data-app，点它开投递记录；点行的其他地方开速览
   const brief = ev.target.closest('[data-brief]');
   if (brief) { openBriefFor(brief.dataset.brief); return; }
+  if (ev.target.closest('[data-jd-ai]')) {
+    openAi('resume');
+    if ($('aiTask') && !$('aiTask').querySelector('option[value="jd"]').disabled) { $('aiTask').value = 'jd'; refreshAiPrompt(); }
+    return;
+  }
+  const jdt = ev.target.closest('[data-jd-term]');
+  if (jdt) { openFind(); $('findInput').value = jdt.dataset.jdTerm; findIndex = 0; renderFind(); return; }
   const lf = ev.target.closest('[data-lint-filter]');
   if (lf) { state.lintFilter = lf.dataset.lintFilter; renderLint(state.lastIssues || []); return; }
   if (ev.target.closest('[data-batch-fix]')) { batchFixLint(); return; }
@@ -13998,6 +14213,12 @@ const commands = {
     changed(false);
     toast(R().layout.paperMode === 'long' ? '已切换为「无限长纸」模式（不按 A4 截断，适合长图浏览与 PNG 导出）' : '已恢复「A4 分页」标准打印模式');
   },
+  toggleLang: () => {
+    if (refuseReadonly()) return;
+    if (R().layout.lang === 'en') delete R().layout.lang; else R().layout.lang = 'en';
+    changed(false);
+    toast(R().layout.lang === 'en' ? '已切换为英文简历排版模式（Present 日期、英文冒号与西文字体栈）' : '已切换回中文简历排版模式');
+  },
   typoModal: () => { renderTypoDlg(); $('typoDlg').showModal(); },
   iconModal: () => { renderIconDlg(); $('iconDlg').showModal(); },
   insights: () => { renderInsightsDlg(); $('insightsDlg').showModal(); },
@@ -14224,6 +14445,8 @@ function cmdItems() {
     { cat: '版式', label: '打开精细排版与正文墨色矩阵', kw: 'typo spacing margin ink 间距 字号 颜色', run: () => commands.typoModal() },
     { cat: '版式', label: '打开原创矢量图标库（:star: / :github:）', kw: 'icon svg 图标', run: () => commands.iconModal() },
     { cat: '版式', label: '切换 A4 分页 / 无限长纸模式', kw: 'paper long paged 长纸 分页', run: () => commands.togglePaperMode() },
+    { cat: '版式', label: '切换 中文 / EN 双语简历排版模式', kw: 'lang english zh en 英文 双语', run: () => commands.toggleLang() },
+    { cat: '视图', label: '显示 / 隐藏打印页边距安全线', kw: 'safe margin guide 安全线 页边距', run: () => { state.safeGuide = !state.safeGuide; syncToolbar(); applySafeGuide(); } },
     { cat: '版式', label: '将当前版式保存为「我的样式预设」', kw: 'preset save style 样式 预设', run: () => commands.saveStylePreset() },
     { cat: '编辑', label: '切换到 自由画布模式（矢量装饰 / 图形 / 编组）', kw: 'free canvas figma 自由 画布', run: () => { state.editorMode = state.editorMode === 'free' ? 'form' : 'free'; state.mdDraft = null; renderEditor(); syncToolbar(); } },
     { cat: '视图', label: '收起 / 展开左侧编辑区', kw: 'collapse editor sidebar 折叠 编辑区', run: () => commands.toggleEditor() },
@@ -14517,14 +14740,46 @@ function renderApps() {
     return `<div class="due-row" data-app="${attr(a.id)}">${esc(a.company || '未填公司')}${a.role ? ` · ${esc(a.role)}` : ''}<span class="muted">　${line ? esc(line.replace(/^【Offer[^】]*】/, '')) : '还没记答复截止和条件：点开在备注里写'}</span></div>`;
   }).join('')}${offers.length > 1 ? '<div class="hint" style="margin:6px 0 0">先看答复截止日期；再比团队做什么、有没有人带、转正率和时间、技术栈和你的方向是否一致，薪资放最后。拿不准的，各问一次 HR。</div>' : ''}</div>` : '';
   const due = f.due.length ? `<div class="due"><b>${f.due.length} 条该跟进了</b>${f.due.slice(0, 5).map((d) => `<div class="due-row" data-app="${attr(d.app.id)}">${esc(d.app.company || '未填公司')}${d.app.role ? ` · ${esc(d.app.role)}` : ''}<span class="muted">　${esc(d.why)}</span></div>`).join('')}<div class="hint" style="margin:6px 0 0">问一句不丢人：没消息多半是流程慢，早问还能赶上补录。点开一条，「该发的消息」里有拼好的话，发完点「记下今天问过了」，过几天没回音再提醒。</div></div>` : '';
+  const dueIds = new Set(f.due.map((d) => d.app.id));
+  const fKey = state.appsFilter || 'all';
+  const q = str(state.appsQuery).trim().toLowerCase();
+  const filteredApps = apps.filter((a) => {
+    if (fKey === 'active' && !['applied', 'test', 'interview'].includes(a.status)) return false;
+    if (fKey === 'due' && !dueIds.has(a.id)) return false;
+    if (fKey === 'offer' && a.status !== 'offer') return false;
+    if (fKey === 'closed' && !['rejected', 'closed'].includes(a.status)) return false;
+    if (q && !`${a.company} ${a.role} ${a.channel} ${a.note}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const barPct = (n) => (f.total ? Math.max(n ? 6 : 0, Math.round((n / f.total) * 100)) : 0);
+  const funnelBars = apps.length ? `<div class="funnel-bars">
+    <div class="fbar"><span>已投递</span><div class="fbar-track"><i style="width:100%"></i></div><span class="fbar-num">${f.total}</span></div>
+    <div class="fbar" title="有一轮已经面过（日子到了或记了问题）才算"><span>进过面试</span><div class="fbar-track"><i class="warn" style="width:${barPct(f.interviewed)}%"></i></div><span class="fbar-num">${f.interviewed} · ${rate}%</span></div>
+    ${f.firstDone ? `<div class="fbar" title="一面后约到二面的转化"><span>二面推进</span><div class="fbar-track"><i style="width:${Math.round((f.advanced / f.firstDone) * 100)}%"></i></div><span class="fbar-num">${f.advanced}/${f.firstDone}</span></div>` : ''}
+    <div class="fbar"><span>Offer</span><div class="fbar-track"><i class="ok" style="width:${barPct(f.by.offer || 0)}%"></i></div><span class="fbar-num">${f.by.offer || 0}</span></div>
+  </div>` : '';
+  const filterBar = apps.length ? `<div class="apps-bar"><input id="appsSearch" type="search" value="${attr(state.appsQuery || '')}" placeholder="筛选公司、岗位、渠道或备注…" autocomplete="off"><div class="lint-filters">${[['all', `全部 ${apps.length}`], ['active', `进行中 ${apps.filter((a) => ['applied', 'test', 'interview'].includes(a.status)).length}`], ['due', `待跟进 ${dueIds.size}`], ['offer', `Offer ${offers.length}`], ['closed', `已结束 ${apps.filter((a) => ['rejected', 'closed'].includes(a.status)).length}`]].map(([k, lb]) => `<button type="button" class="lf-btn${fKey === k ? ' on' : ''}" data-apps-filter="${k}">${lb}</button>`).join('')}</div></div>` : '';
+  const keepFocus = document.activeElement && document.activeElement.id === 'appsSearch';
+  const selPos = keepFocus ? document.activeElement.selectionStart : null;
   $('pane-apps').innerHTML = `<div class="row"><button class="btn mini primary" data-cmd="recordApp">＋ 记录一次投递</button><button class="btn mini" data-cmd="quickNote" ${apps.length ? '' : 'disabled'} title="面完趁热，整段写或粘贴，自动拆成问题">面完速记</button><button class="btn mini" data-cmd="appsCsv" ${apps.length ? '' : 'disabled'}>导出表格</button></div>
     ${apps.length <= 2 ? '<p class="hint">记录时会冻结当前这份简历和 JD。面试前点开，能看到对方手里是哪一版、投递后你又改了什么；面试后把被问到的问题记在对应要点上，「面试准备」会把它们排到前面。约好面试就在记录里加一轮、填上日期，这里会排出日程。</p>' : ''}
     ${agendaHtml(apps)}
     ${f.closing.length ? `<div class="due closing"><b>${closingTitle(f.closing)}</b>${f.closing.slice(0, 4).map((d) => `<div class="due-row" data-app="${attr(d.app.id)}">${esc(d.app.company || '未填公司')}${d.app.role ? ` · ${esc(d.app.role)}` : ''}<span class="muted">　${esc(d.app.deadline)} 截止</span> <span class="pill ${d.days <= 2 ? 'tone-red' : 'tone-amber'}">${daysLabel(d.days)}</span></div>`).join('')}</div>` : ''}
-    ${apps.length ? `<div class="funnel"><div><b>${f.total}</b><span>投出去</span></div><div title="有一轮已经面过（日子到了或记了问题）才算；只约了还没面的不算"><b>${f.interviewed}</b><span>进过面试${f.total ? ` · ${rate}%` : ''}</span></div>${f.firstDone ? `<div title="第一轮面过的里面，约到了下一轮的"><b>${f.advanced}/${f.firstDone}</b><span>一面 → 二面</span></div>` : ''}<div><b>${f.by.offer || 0}</b><span>Offer</span></div></div>${offerHtml}${due}` : ''}
-    ${apps.length ? `<div class="chips">${pills}<span class="pill tone-gray">已记 ${asked} 个面试问题</span></div>` : ''}
-    ${apps.map(appRow).join('') || '<div class="empty">还没有投递记录。<br>导出 PDF 投出去之后，点上面的按钮记一笔。</div>'}`;
+    ${funnelBars}${offerHtml}${due}
+    ${apps.length ? `<div class="chips">${pills}<span class="pill tone-gray">已记 ${asked} 个面试问题</span></div>${filterBar}` : ''}
+    ${filteredApps.map(appRow).join('') || (apps.length ? '<div class="empty">当前筛选条件下没有匹配的投递记录。</div>' : '<div class="empty">还没有投递记录。<br>导出 PDF 投出去之后，点上面的按钮记一笔。</div>')}`;
+  if (keepFocus && $('appsSearch')) {
+    $('appsSearch').focus();
+    if (selPos != null) try { $('appsSearch').setSelectionRange(selPos, selPos); } catch (e) { /* ignore */ }
+  }
 }
+$('pane-apps').addEventListener('input', (ev) => {
+  if (ev.target && ev.target.id === 'appsSearch') { state.appsQuery = ev.target.value; renderApps(); }
+});
+$('pane-apps').addEventListener('click', (ev) => {
+  const f = ev.target.closest('[data-apps-filter]');
+  if (f) { state.appsFilter = f.dataset.appsFilter; renderApps(); }
+});
 
 /** 接下来 14 天约好的面试（还没记问题的轮次）。点一场打开面试速览，点「记录」改日期或轮次。 */
 function agendaHtml(apps) {

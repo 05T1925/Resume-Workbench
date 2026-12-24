@@ -43,14 +43,46 @@ function renderApps() {
     return `<div class="due-row" data-app="${attr(a.id)}">${esc(a.company || '未填公司')}${a.role ? ` · ${esc(a.role)}` : ''}<span class="muted">　${line ? esc(line.replace(/^【Offer[^】]*】/, '')) : '还没记答复截止和条件：点开在备注里写'}</span></div>`;
   }).join('')}${offers.length > 1 ? '<div class="hint" style="margin:6px 0 0">先看答复截止日期；再比团队做什么、有没有人带、转正率和时间、技术栈和你的方向是否一致，薪资放最后。拿不准的，各问一次 HR。</div>' : ''}</div>` : '';
   const due = f.due.length ? `<div class="due"><b>${f.due.length} 条该跟进了</b>${f.due.slice(0, 5).map((d) => `<div class="due-row" data-app="${attr(d.app.id)}">${esc(d.app.company || '未填公司')}${d.app.role ? ` · ${esc(d.app.role)}` : ''}<span class="muted">　${esc(d.why)}</span></div>`).join('')}<div class="hint" style="margin:6px 0 0">问一句不丢人：没消息多半是流程慢，早问还能赶上补录。点开一条，「该发的消息」里有拼好的话，发完点「记下今天问过了」，过几天没回音再提醒。</div></div>` : '';
+  const dueIds = new Set(f.due.map((d) => d.app.id));
+  const fKey = state.appsFilter || 'all';
+  const q = str(state.appsQuery).trim().toLowerCase();
+  const filteredApps = apps.filter((a) => {
+    if (fKey === 'active' && !['applied', 'test', 'interview'].includes(a.status)) return false;
+    if (fKey === 'due' && !dueIds.has(a.id)) return false;
+    if (fKey === 'offer' && a.status !== 'offer') return false;
+    if (fKey === 'closed' && !['rejected', 'closed'].includes(a.status)) return false;
+    if (q && !`${a.company} ${a.role} ${a.channel} ${a.note}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const barPct = (n) => (f.total ? Math.max(n ? 6 : 0, Math.round((n / f.total) * 100)) : 0);
+  const funnelBars = apps.length ? `<div class="funnel-bars">
+    <div class="fbar"><span>已投递</span><div class="fbar-track"><i style="width:100%"></i></div><span class="fbar-num">${f.total}</span></div>
+    <div class="fbar" title="有一轮已经面过（日子到了或记了问题）才算"><span>进过面试</span><div class="fbar-track"><i class="warn" style="width:${barPct(f.interviewed)}%"></i></div><span class="fbar-num">${f.interviewed} · ${rate}%</span></div>
+    ${f.firstDone ? `<div class="fbar" title="一面后约到二面的转化"><span>二面推进</span><div class="fbar-track"><i style="width:${Math.round((f.advanced / f.firstDone) * 100)}%"></i></div><span class="fbar-num">${f.advanced}/${f.firstDone}</span></div>` : ''}
+    <div class="fbar"><span>Offer</span><div class="fbar-track"><i class="ok" style="width:${barPct(f.by.offer || 0)}%"></i></div><span class="fbar-num">${f.by.offer || 0}</span></div>
+  </div>` : '';
+  const filterBar = apps.length ? `<div class="apps-bar"><input id="appsSearch" type="search" value="${attr(state.appsQuery || '')}" placeholder="筛选公司、岗位、渠道或备注…" autocomplete="off"><div class="lint-filters">${[['all', `全部 ${apps.length}`], ['active', `进行中 ${apps.filter((a) => ['applied', 'test', 'interview'].includes(a.status)).length}`], ['due', `待跟进 ${dueIds.size}`], ['offer', `Offer ${offers.length}`], ['closed', `已结束 ${apps.filter((a) => ['rejected', 'closed'].includes(a.status)).length}`]].map(([k, lb]) => `<button type="button" class="lf-btn${fKey === k ? ' on' : ''}" data-apps-filter="${k}">${lb}</button>`).join('')}</div></div>` : '';
+  const keepFocus = document.activeElement && document.activeElement.id === 'appsSearch';
+  const selPos = keepFocus ? document.activeElement.selectionStart : null;
   $('pane-apps').innerHTML = `<div class="row"><button class="btn mini primary" data-cmd="recordApp">＋ 记录一次投递</button><button class="btn mini" data-cmd="quickNote" ${apps.length ? '' : 'disabled'} title="面完趁热，整段写或粘贴，自动拆成问题">面完速记</button><button class="btn mini" data-cmd="appsCsv" ${apps.length ? '' : 'disabled'}>导出表格</button></div>
     ${apps.length <= 2 ? '<p class="hint">记录时会冻结当前这份简历和 JD。面试前点开，能看到对方手里是哪一版、投递后你又改了什么；面试后把被问到的问题记在对应要点上，「面试准备」会把它们排到前面。约好面试就在记录里加一轮、填上日期，这里会排出日程。</p>' : ''}
     ${agendaHtml(apps)}
     ${f.closing.length ? `<div class="due closing"><b>${closingTitle(f.closing)}</b>${f.closing.slice(0, 4).map((d) => `<div class="due-row" data-app="${attr(d.app.id)}">${esc(d.app.company || '未填公司')}${d.app.role ? ` · ${esc(d.app.role)}` : ''}<span class="muted">　${esc(d.app.deadline)} 截止</span> <span class="pill ${d.days <= 2 ? 'tone-red' : 'tone-amber'}">${daysLabel(d.days)}</span></div>`).join('')}</div>` : ''}
-    ${apps.length ? `<div class="funnel"><div><b>${f.total}</b><span>投出去</span></div><div title="有一轮已经面过（日子到了或记了问题）才算；只约了还没面的不算"><b>${f.interviewed}</b><span>进过面试${f.total ? ` · ${rate}%` : ''}</span></div>${f.firstDone ? `<div title="第一轮面过的里面，约到了下一轮的"><b>${f.advanced}/${f.firstDone}</b><span>一面 → 二面</span></div>` : ''}<div><b>${f.by.offer || 0}</b><span>Offer</span></div></div>${offerHtml}${due}` : ''}
-    ${apps.length ? `<div class="chips">${pills}<span class="pill tone-gray">已记 ${asked} 个面试问题</span></div>` : ''}
-    ${apps.map(appRow).join('') || '<div class="empty">还没有投递记录。<br>导出 PDF 投出去之后，点上面的按钮记一笔。</div>'}`;
+    ${funnelBars}${offerHtml}${due}
+    ${apps.length ? `<div class="chips">${pills}<span class="pill tone-gray">已记 ${asked} 个面试问题</span></div>${filterBar}` : ''}
+    ${filteredApps.map(appRow).join('') || (apps.length ? '<div class="empty">当前筛选条件下没有匹配的投递记录。</div>' : '<div class="empty">还没有投递记录。<br>导出 PDF 投出去之后，点上面的按钮记一笔。</div>')}`;
+  if (keepFocus && $('appsSearch')) {
+    $('appsSearch').focus();
+    if (selPos != null) try { $('appsSearch').setSelectionRange(selPos, selPos); } catch (e) { /* ignore */ }
+  }
 }
+$('pane-apps').addEventListener('input', (ev) => {
+  if (ev.target && ev.target.id === 'appsSearch') { state.appsQuery = ev.target.value; renderApps(); }
+});
+$('pane-apps').addEventListener('click', (ev) => {
+  const f = ev.target.closest('[data-apps-filter]');
+  if (f) { state.appsFilter = f.dataset.appsFilter; renderApps(); }
+});
 
 /** 接下来 14 天约好的面试（还没记问题的轮次）。点一场打开面试速览，点「记录」改日期或轮次。 */
 function agendaHtml(apps) {

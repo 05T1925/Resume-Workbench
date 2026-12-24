@@ -358,6 +358,31 @@
   .medal-card b { display: block; font-size: 13px; margin-bottom: 2px; }
   .medal-card small { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
   html[data-theme="dark"] .medal-card.earned { background: #193625; border-color: #2b5d40; }
+
+  /* 自由画布图层列表 + 对齐工具 + 查找替换 + JD/投递可视化 */
+  .layer-list { display: flex; flex-direction: column; gap: 4px; max-height: 150px; overflow: auto; }
+  .layer-row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 12px; cursor: pointer; }
+  .layer-row:hover { border-color: #b7c9ec; }
+  .layer-row.on { border-color: var(--blue); background: var(--blue-soft); color: var(--blue); font-weight: 650; }
+  .layer-row .lr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .align-bar { display: flex; gap: 4px; flex-wrap: wrap; }
+  .replace-row { display: flex; align-items: center; gap: 6px; padding: 8px 18px; border-bottom: 1px solid var(--line); background: var(--sidebar); }
+  .replace-row input { flex: 1; height: 30px; padding: 0 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 13px; }
+  .jd-hero { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 8px; }
+  .jd-kpi { padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--sidebar); }
+  .jd-kpi b { display: block; font-size: 20px; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .jd-kpi span { font-size: 11.5px; color: var(--muted); }
+  .jd-kpi.strong b { color: var(--ok); }
+  .jd-kpi.warn b { color: var(--warn); }
+  .apps-bar { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 6px; }
+  .apps-bar input { height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 12.5px; }
+  .funnel-bars { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--sidebar); }
+  .fbar { display: grid; grid-template-columns: 62px 1fr 48px; align-items: center; gap: 8px; font-size: 11.5px; }
+  .fbar-track { height: 7px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .fbar-track i { display: block; height: 100%; border-radius: 999px; background: var(--blue); }
+  .fbar-track i.ok { background: var(--ok); }
+  .fbar-track i.warn { background: #d98200; }
+  .fbar-num { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
   .tour-layer { position: fixed; inset: 0; z-index: 120; display: none; }
   .tour-layer.open { display: block; }
   .tour-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, .45); }
@@ -441,9 +466,9 @@
   .cond-no { background: #fdf3f2; border-radius: 6px; }
   .avail-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px 0 4px; padding: 7px 9px; border-radius: 8px; background: var(--blue-soft); font-size: 12px; }
   .avail-row b { flex: none; margin-right: 2px; }
-  .avail-row span { white-space: nowrap; }
+  .avail-row span { white-space: nowrap; max-width: 100%; }
   .avail-row input[type=number] { width: 3.4em; padding: 2px 4px; }
-  .avail-row input[type=date] { padding: 1px 4px; font-size: 12px; }
+  .avail-row input[type=date] { width: auto; max-width: 120px; padding: 1px 4px; font-size: 12px; }
   details.pitch { margin: 10px 0 4px; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; background: var(--surface); }
   details.pitch > summary { cursor: pointer; font-size: 13px; }
   details.pitch > summary .muted { font-size: 12px; margin-left: 4px; }
@@ -508,7 +533,7 @@
   .toast.show { opacity: 1; }
   .toast:not(.show), .toast:not(.show) * { pointer-events: none !important; }
   .toast.actionable { display: flex; align-items: center; gap: 12px; pointer-events: auto; }
-  .toast-btn { flex: 0 0 auto; white-space: nowrap; padding: 4px 11px; border: 0; border-radius: 6px; background: #fff; color: var(--brand); font-weight: 700; cursor: pointer; }
+  .toast-btn { flex: 0 0 auto; white-space: nowrap; padding: 4px 11px; border: 0; border-radius: 6px; background: #fff; color: #1c365c; font-weight: 700; cursor: pointer; }
 
   .grow { flex: 1; }
   .muted { color: var(--muted); font-size: 12px; }
@@ -952,6 +977,7 @@
           <button class="btn mini ghost" type="button" id="typoBtn" data-cmd="typoModal" title="精细排版矩阵：独立调各元素字号、段间距与正文墨色">间距字号</button>
           <button class="btn mini ghost" type="button" id="iconLibBtn" data-cmd="iconModal" title="插入原创矢量图标短码（:star:、:github: 等）">图标库</button>
           <button class="btn mini ghost" type="button" id="paperModeBtn" data-cmd="togglePaperMode" title="切换 A4 分页 / 无限长纸模式">A4 分页</button>
+          <button class="btn mini ghost" type="button" id="langToggleBtn" data-cmd="toggleLang" title="切换中文 / 英文排版（自动适配冒号、Present 日期与西文字体栈）">中文</button>
           <button class="btn mini" type="button" data-cmd="autofit" title="自动挑最易读又能放进一页的字号与间距">自动一页</button>
           <span class="menu-wrap"><button class="btn mini ghost" type="button" data-menu="layoutMenu" title="页边距、行距微调、照片绕排与自定义 CSS">微调 ▾</button>
             <div class="menu menu-form" id="layoutMenu">
@@ -967,6 +993,7 @@
                 <label class="pl-row"><span class="ml">行高</span><input type="range" id="lhRange" min="1.15" max="1.65" step="0.02" value="1.34"><span class="pl-val" id="lhVal">自动</span></label>
               </div>
               <label class="chk" style="margin:6px 0 4px" title="页头文字比照片矮时，下面正文自动排到照片旁边不留空"><input type="checkbox" id="photoWrapMenu" checked>正文绕开照片</label>
+              <label class="chk" style="margin:2px 0 4px" title="在预览屏幕上画出页边距虚线框（打印与导出不带）"><input type="checkbox" id="safeGuideChk">显示页边距安全线</label>
               <label class="chk" style="margin:2px 0 6px" title="左边滚到哪一段，右边预览跟着滚"><input type="checkbox" id="syncScroll" checked>左右联动滚动</label>
               <button class="btn mini" type="button" data-cmd="customCss" id="customCssBtn" style="width:100%;justify-content:center">高级：自定义 CSS…</button>
             </div>
@@ -1119,6 +1146,7 @@
 
   <dialog id="findDlg" class="find">
     <div class="dlg-head"><input id="findInput" type="search" placeholder="在简历和备注里找：Kafka、epoch、发布、增长…" autocomplete="off"><button class="btn mini" data-cmd="closeTop">关闭</button></div>
+    <div class="replace-row"><input id="replaceInput" placeholder="替换为…（支持当前命中替换或全部替换，可撤销）" autocomplete="off"><button class="btn mini" type="button" id="replaceOneBtn">替换当前</button><button class="btn mini primary" type="button" id="replaceAllBtn">全部替换</button></div>
     <div class="dlg-body" id="findList"></div>
   </dialog>
 
@@ -1342,6 +1370,7 @@
   <input type="file" id="fileInput" accept=".json,application/json" hidden>
   <input type="file" id="photoInput" accept="image/*" hidden>
   <input type="file" id="logoInput" accept="image/*" hidden>
+  <input type="file" id="freeImgInput" accept="image/*" hidden>
   <input type="file" id="ledgerInput" accept=".json,application/json,.md,.markdown,.txt,text/markdown,text/plain" multiple hidden>
   <div class="toast" id="toast"></div>
   <div class="print-note" id="printNote"><b>这样打印会把编辑器一起印出来。</b><br>请回到简历工作台，点顶部的「导出 PDF」或按 Ctrl+P——那样只打印简历本身，色条和分页也是对的。</div>
