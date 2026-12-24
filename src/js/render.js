@@ -161,6 +161,15 @@ a.link { color: ${accent.main}; text-decoration: none; }
 .sheet[data-template="dualbar"] .section-title { display: flex; align-items: center; gap: 7px; font-size: 15.5pt; border-bottom: 1px solid #d8dde6; padding-bottom: 3px; }
 .sheet[data-template="dualbar"] .section-title::before { content: ""; width: 7px; height: 15px; border-radius: 2px; background: ${accent.main}; flex: none; }
 .sheet[data-template="dualbar"] .company { background: ${accent.soft || '#eef3fc'}; padding: 4px 8px; border-radius: 4px; }
+.sheet[data-template="timeline"] .section-title { font-size: 15.5pt; border-bottom: 1.2px solid ${accent.main}; padding-bottom: 2px; }
+.sheet[data-template="timeline"] .company { position: relative; background: transparent; padding: 2px 0 2px 14px; min-height: 22px; border-left: 2px solid ${accent.soft || '#d8e3f8'}; }
+.sheet[data-template="timeline"] .company::before { content: ""; position: absolute; left: -5px; top: 8px; width: 8px; height: 8px; border-radius: 50%; background: ${accent.main}; }
+.sheet[data-template="timeline"] .project, .sheet[data-template="timeline"] .edu-line { padding-left: 14px; border-left: 2px solid ${accent.soft || '#d8e3f8'}; margin-left: 0; }
+.sheet[data-template="executive"] .header-grid { padding: 8px 12px 9px; margin-bottom: 3mm; border-top: 3.5px solid ${accent.main}; border-bottom: 1px solid #d5dbe4; background: ${accent.soft || '#f4f6fa'}; border-radius: 0 0 4px 4px; }
+.sheet[data-template="executive"] .header-text h1 { color: ${accent.main}; letter-spacing: .04em; }
+.sheet[data-template="executive"] .section-title { font-size: 15pt; letter-spacing: .05em; border-bottom: 1.5px solid ${accent.main}; padding-bottom: 2px; }
+.sheet[data-template="executive"] .company { background: transparent; padding: 3px 0; border-bottom: 1px solid #e6eaf0; min-height: 22px; }
+mark.hl { padding: 0 3px; border-radius: 3px; background: ${accent.soft || '#eef3fc'}; color: ${accent.sub}; font-weight: 600; }
 .sheet[data-density="relaxed"] { line-height: 1.42; }
 .sheet[data-density="relaxed"] .section { margin-top: 12px; }
 .sheet[data-density="relaxed"] .company { margin: 8px 0 5px; }
@@ -180,7 +189,7 @@ a.link { color: ${accent.main}; text-decoration: none; }
   .pf-hover { box-shadow: 0 0 0 2px rgba(36, 88, 184, .55) !important; background-color: rgba(36, 88, 184, .06); }
   /* HR 视角：没加粗的正文淡掉，只剩公司、岗位、小标题和加粗的字（只在屏幕上，打印不带） */
   body.pf-skim li, body.pf-skim .skills-line, body.pf-skim .edu-line, body.pf-skim .project-title, body.pf-skim .company-meta { color: rgba(0, 0, 0, .16); }
-  body.pf-skim li strong, body.pf-skim .skills-line strong, body.pf-skim .edu-line strong { color: #151515; }
+  body.pf-skim li strong, body.pf-skim .skills-line strong, body.pf-skim .edu-line strong, body.pf-skim mark.hl { color: #151515; }
   body.pf-skim li .code, body.pf-skim li .link { color: inherit; background: transparent; }
   /* 原稿批注徽标（只在屏幕上，打印不带） */
   .pf-ann-pin { position: absolute; right: 2mm; min-width: 18px; height: 18px; padding: 0 4px; border: 0; border-radius: 999px; background: #596273; color: #fff; font: 700 10px/18px "Microsoft YaHei", sans-serif; text-align: center; cursor: pointer; z-index: 6; box-shadow: 0 2px 6px rgba(15, 23, 42, .22); }
@@ -214,6 +223,57 @@ a.link { color: ${accent.main}; text-decoration: none; }
 function documentHtml(resume, opts) {
   const title = esc(opts.mask ? maskedFileName(resume) : exportFileName(resume));
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${title}</title><style>${opts.css}\n</style><style id="extra">${extraCss(resume.layout)}</style></head><body data-page-mode="paged">${sheetHtml(resume, opts)}</body></html>`;
+}
+
+/** 离线 Word 兼容导出（.doc HTML 格式，零依赖，Microsoft Word 与 WPS 均能直接打开与二次编辑）。 */
+function wordDocHtml(resume, opts) {
+  const o = opts || {};
+  const r = o.mask ? maskedResume(resume) : resume;
+  const p = r.profile;
+  const ac = resolveAccent(r.layout);
+  const pg = pageBox(r.layout);
+  const title = esc(o.mask ? maskedFileName(resume) : exportFileName(resume));
+  const contacts = [p.phone, p.email, p.city, p.homepage].filter(Boolean).map(esc).join(' &nbsp;|&nbsp; ');
+  const parts = [];
+  parts.push(`<div class="hd"><h1>${esc(p.name)}</h1>${contacts ? `<p class="meta">${contacts}</p>` : ''}${p.identity ? `<p class="meta"><b>${esc(p.identity)}</b></p>` : ''}${p.focus ? `<p class="meta"><b>${esc(p.focus)}</b></p>` : ''}</div>`);
+  r.sections.forEach((s) => {
+    if (s.kind === 'lines') {
+      const ls = s.lines.filter(shownItem);
+      if (!ls.length) return;
+      parts.push(`<h2>${esc(s.title)}</h2>`);
+      ls.forEach((l) => parts.push(`<p class="ln">${l.label ? `<b>${esc(l.label)}：</b>` : ''}${richHtml(l.text)}</p>`));
+      return;
+    }
+    const es = visibleEntries(s);
+    if (!es.length) return;
+    parts.push(`<h2>${esc(s.title)}</h2>`);
+    es.forEach((e) => {
+      const dt = dateText(e);
+      parts.push(`<table class="ent" width="100%" cellspacing="0" cellpadding="0"><tr><td><b>${esc(e.org)}${e.role ? ` · ${esc(e.role)}` : ''}</b></td><td align="right" class="dt">${esc(dt)}</td></tr></table>`);
+      if (e.note) parts.push(`<p class="ln">${richHtml(e.note)}</p>`);
+      if (e.subtitle) parts.push(`<p class="sub">${esc(e.subtitle)}</p>`);
+      const bs = e.bullets.filter(shownItem);
+      if (bs.length) parts.push(`<ul>${bs.map((b) => `<li>${b.label ? `<b>${esc(b.label)}：</b>` : ''}${richHtml(b.text)}</li>`).join('')}</ul>`);
+    });
+  });
+  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${title}</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]--><style>
+@page WordSection1{size:210mm 297mm;margin:${pg.t}mm ${pg.x}mm ${pg.b}mm ${pg.x}mm;}
+div.WordSection1{page:WordSection1;}
+body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;font-size:${r.layout.fontSize}pt;line-height:${r.layout.lineHeight || 1.38};color:#151515;margin:0;}
+.hd{margin-bottom:6pt;${r.layout.headerAlign === 'center' ? 'text-align:center;' : ''}}
+h1{font-size:18pt;margin:0 0 3pt;color:${ac.main};}
+.meta{margin:1pt 0;font-size:10pt;color:#333;}
+h2{font-size:13pt;color:${ac.main};border-bottom:1.5pt solid ${ac.main};padding-bottom:2pt;margin:10pt 0 4pt;}
+.ent{margin:5pt 0 2pt;border-collapse:collapse;background:#f4f5f7;}
+.ent td{padding:2pt 4pt;font-size:${r.layout.fontSize}pt;}
+.dt{color:#555;white-space:nowrap;}
+.sub{margin:2pt 0;color:${ac.sub};font-weight:bold;font-size:${Math.max(9, r.layout.fontSize - 0.5)}pt;}
+.ln{margin:2pt 0;}
+ul{margin:2pt 0 4pt 16pt;padding:0;}
+li{margin:1.5pt 0;}
+.code{font-family:Consolas,monospace;background:#f2f3f5;padding:0 2pt;}
+mark.hl{background:${ac.soft};color:${ac.sub};font-weight:bold;}
+</style></head><body><div class="WordSection1">${parts.join('\n')}</div></body></html>`;
 }
 
 /* ---------- 文本导出 ---------- */

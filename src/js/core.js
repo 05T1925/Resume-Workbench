@@ -32,14 +32,16 @@ function resolveAccent(layout) {
 }
 // 简历视觉皮肤（纯 CSS 装饰，不改变 DOM 结构与内容，切换皮肤 100% 保留所有经历与交互）
 const TEMPLATES = {
-  asu: { label: 'ASu 经典', hint: '主题色底线 + 浅灰经历色带，技术岗高密度标配' },
-  minimal: { label: '极简线条', hint: '去背景色带、细底线，清爽利落适合外企与大厂' },
-  sidebar: { label: '左侧色条', hint: '左缘主题色细线 + 浅底分区标题，层次清晰' },
-  academic: { label: '居中学术', hint: '分区标题两侧细横线，稳重规整适合算法与科研' },
-  pill: { label: '轻盈胶囊', hint: '圆角浅底分区标签 + 左侧色边经历，现代柔和' },
-  banner: { label: '顶部色带', hint: '顶部主题色横幅页头，视觉焦点鲜明' },
-  editorial: { label: '期刊衬线', hint: '左竖引线 + 精巧细线分隔，排版杂志般精致' },
-  dualbar: { label: '双线商务', hint: '页头双底线 + 主题色方标，大气稳重适合社招' },
+  asu: { label: 'ASu 经典', cat: 'tech', hint: '主题色底线 + 浅灰经历色带，技术岗高密度标配' },
+  minimal: { label: '极简线条', cat: 'modern', hint: '去背景色带、细底线，清爽利落适合外企与大厂' },
+  sidebar: { label: '左侧色条', cat: 'modern', hint: '左缘主题色细线 + 浅底分区标题，层次清晰' },
+  academic: { label: '居中学术', cat: 'biz', hint: '分区标题两侧细横线，稳重规整适合算法与科研' },
+  pill: { label: '轻盈胶囊', cat: 'modern', hint: '圆角浅底分区标签 + 左侧色边经历，现代柔和' },
+  banner: { label: '顶部色带', cat: 'modern', hint: '顶部主题色横幅页头，视觉焦点鲜明' },
+  editorial: { label: '期刊衬线', cat: 'biz', hint: '左竖引线 + 精巧细线分隔，排版杂志般精致' },
+  dualbar: { label: '双线商务', cat: 'biz', hint: '页头双底线 + 主题色方标，大气稳重适合社招' },
+  timeline: { label: '时间轴线', cat: 'tech', hint: '左侧时间轴导引线 + 主题色节点，经历脉络清晰' },
+  executive: { label: '高管双栏', cat: 'biz', hint: '沉稳顶框 + 粗细双线，适合社招与技术骨干' },
 };
 // 跨平台零体积系统字体栈（不打包重型字库，保持单文件轻量与文字型 PDF）
 const FONTS = {
@@ -260,11 +262,11 @@ function normStories(raw) {
   return out;
 }
 
-/* ---------- 富文本标记：**加粗**、`代码`、裸链接 ---------- */
+/* ---------- 富文本标记：**加粗**、==高亮==、`代码`、裸链接 ---------- */
 // 链接到空白或中文标点为止：后面紧跟的（开源）「」“”：也不算网址的一部分（否则点进去是错的地址）
-// 也停在汉字、反引号、星号、【】、破折号、省略号、竖线前：“https://a.dev/x的接口”“`https://…`”“**https://…**”
+// 也停在汉字、反引号、星号、等号、【】、破折号、省略号、竖线前：“https://a.dev/x的接口”“`https://…`”“**https://…**”
 const URL_BODY = '[^\\s，。；、！？）)\\]（「」『』《》：“”"\'<>`*【】—…｜|\\u4e00-\\u9fa5]+';
-const RICH_TOKEN = new RegExp(`(\\*\\*[^*]+\\*\\*|\`[^\`]+\`|https?:\\/\\/${URL_BODY})`, 'g');
+const RICH_TOKEN = new RegExp(`(\\*\\*[^*]+\\*\\*|==[^=]+==|\`[^\`]+\`|https?:\\/\\/${URL_BODY})`, 'g');
 
 function parseRich(text) {
   const src = str(text);
@@ -276,6 +278,7 @@ function parseRich(text) {
     if (m.index > last) out.push({ t: 'text', v: src.slice(last, m.index) });
     const tok = m[0];
     if (tok.startsWith('**')) out.push({ t: 'bold', v: tok.slice(2, -2) });
+    else if (tok.startsWith('==')) out.push({ t: 'mark', v: tok.slice(2, -2) });
     else if (tok.startsWith('`')) out.push({ t: 'code', v: tok.slice(1, -1) });
     else {
       // 句末的英文标点（“见 https://a.dev.”）不是网址的一部分
@@ -292,7 +295,7 @@ function parseRich(text) {
 const plain = (text) => parseRich(text).map((s) => s.v).join('');
 
 /**
- * 原文（带 **加粗**、`代码` 标记）里，显示出来的最后 n 个字从哪个位置开始：体检说“最后一行只剩这几个字”时，
+ * 原文（带 **加粗**、==高亮==、`代码` 标记）里，显示出来的最后 n 个字从哪个位置开始：体检说“最后一行只剩这几个字”时，
  * 跳到输入框把它们选中。标记符号不算字；n 比全文还长时返回 0。
  */
 function tailStart(text, n) {
@@ -305,7 +308,7 @@ function tailStart(text, n) {
   while ((m = RICH_TOKEN.exec(src)) !== null) {
     if (m.index > last) segs.push({ at: last, v: src.slice(last, m.index) });
     const tok = m[0];
-    if (tok.startsWith('**')) segs.push({ at: m.index + 2, v: tok.slice(2, -2) });
+    if (tok.startsWith('**') || tok.startsWith('==')) segs.push({ at: m.index + 2, v: tok.slice(2, -2) });
     else if (tok.startsWith('`')) segs.push({ at: m.index + 1, v: tok.slice(1, -1) });
     else segs.push({ at: m.index, v: tok });
     last = m.index + tok.length;
@@ -329,6 +332,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 function richHtml(text) {
   return parseRich(text).map((s) => {
     if (s.t === 'bold') return `<strong>${esc(s.v)}</strong>`;
+    if (s.t === 'mark') return `<mark class="hl">${esc(s.v)}</mark>`;
     if (s.t === 'code') return `<span class="code">${esc(s.v)}</span>`;
     if (s.t === 'link') return `<a class="link" href="${esc(s.v)}">${esc(s.v)}</a>`;
     return esc(s.v);
