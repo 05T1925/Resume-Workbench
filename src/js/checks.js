@@ -145,6 +145,16 @@ function lintResume(resume, ctx) {
     if (g.firstFigures === 0 && g.firstItems >= 3) {
       out.push(issue('info', `第一屏（前 ${g.firstThirdMm}mm）没有出现带数字的成果，HR 扫一遍看不到分量。可以把最强的一条经历提到前面，或在开头这条里补上规模/结果`, ''));
     }
+    // 渲染级越界检测：长链接、长代码块撑破纸张边界
+    if (g.overflows && g.overflows.length) {
+      g.overflows.slice(0, 4).forEach((ov) => {
+        out.push(issue('warn', `「${ov.where || widowWhere(resume, ov.loc)}」排版横向超出纸张边界（${ov.overPx}px），导出 PDF 可能被裁切：检查长链接、长代码或自定义 CSS`, ov.loc));
+      });
+    }
+    // 破损图片检测：照片或自定义图标未加载成功
+    if (g.brokenImgs && g.brokenImgs.length) {
+      out.push(issue('error', `预览里有 ${g.brokenImgs.length} 张图片未成功加载（${g.brokenImgs.slice(0, 2).join('、')}），导出 PDF 会显示空白或裂图：请重新上传`, 'profile.photo'));
+    }
   }
 
   const seen = new Map();
@@ -222,8 +232,177 @@ function lintResume(resume, ctx) {
   const traced = memoChecks(resume, out);
   styleChecks(resume, out, traced);
   skimChecks(resume, out);
+  depthChecks(resume, out);
   const order = { error: 0, warn: 1, info: 2 };
   return out.sort((a, b) => order[a.level] - order[b.level]);
+}
+
+/* ---------- 写作与工程深度检查：空话黑话、工作量数字、压测上下文、并发容错、求职阶段 ---------- */
+const BUZZWORD_RE = /赋能|抓手|价值闭环|全方位|深度协同|提质增效|大幅改善|效果显著|显著提升|方案设计与优化落地/;
+const EFFORT_NUM_RE = /\d+\s*(?:行代码|次会议|份报告|份文档|个页面|场评审|小时加班)/;
+const EFFORT_OUTCOME_RE = /上线|落地|交付|复用|采纳|验收|通过|提升|提高|降低|缩短|减少|节省|增长|降至|升至|→|->/;
+const BENCH_CLAIM_RE = /(?:压测|压力测试|性能测试)[^。；\n]{0,24}\d|\b(?:QPS|TPS)\b[^。；\n]{0,12}\d|\d[\d.,]*\s*(?:QPS|TPS|req\/s)/i;
+const BENCH_LOAD_RE = /并发|连接|请求量|用户数|线程|协程|路并发|万级|千级|百级|压测\s*\d+\s*(?:分钟|秒|小时)|持续\s*\d+/;
+const BENCH_ENV_RE = /单机|双机|多机|集群|\d+\s*核|\d+\s*[cC]\d+\s*[gG]|实例|节点|容器|服务器|机器|测试环境|线上环境|生产环境|(?:\b(?:RTX|A100|H100|H800|L40|V100|T4|GPU|CPU)\b)/i;
+const RISK_SCENE_RE = /并发写|写冲突|重复提交|重复消费|消息队列|跨实例|分布式事务|高并发(?!\s*阅读)|抢购|秒杀|超卖/;
+const SAFEGUARD_RE = /幂等|锁|租约|版本号|乐观锁|悲观锁|CAS|原子|事务|重试|降级|熔断|限流|死信|补偿|回滚|一致性|隔离|防重|去重|状态机|兜底|校验|队列削峰|削峰/;
+const VAGUE_METRIC_RE = /(?:整体|总体|综合)(?:效率|效果|效能|性能|能力)[^，。；\n]{0,10}\d/;
+const CONCRETE_METRIC_RE = /耗时|延迟|时延|RT|P99|P95|TP99|TTFT|吞吐|QPS|TPS|成功率|准确率|召回率|通过率|命中率|转化率|留存|成本|Token|内存|显存|带宽|帧率|崩溃率|错误率|响应时间/i;
+// 弱声明（计划/拟于/尚未/他人负责）：不作为“已实际应用某技术”的强证据
+const WEAK_CLAIM_RE = /(?:计划|拟于|拟在|准备|预计|尚未|未上线|未完成|未合并|仅了解|自学中|由(?:导师|团队|同事)负责)/;
+
+function depthChecks(resume, out) {
+  let buzzHit = 0;
+  let benchHit = 0;
+  let riskHit = 0;
+  let vagueHit = 0;
+  let effortHit = 0;
+  let hasWork = false;
+  let hasProject = false;
+  resume.sections.forEach((s, si) => {
+    if (s.kind !== 'entries' || /教育/.test(s.title)) return;
+    const vis = s.entries.filter((e) => !e.hidden);
+    if (/工作|实习|任职/.test(s.title) && vis.length) hasWork = true;
+    if (/项目|作品|开源|科研/.test(s.title) && vis.length) hasProject = true;
+    s.entries.forEach((e, j) => {
+      if (e.hidden) return;
+      const name = e.org || '未命名经历';
+      e.bullets.forEach((b, k) => {
+        if (!shownItem(b)) return;
+        const text = plain(b.text).trim();
+        if (!text) return;
+        const loc = `sections.${si}.entries.${j}.bullets.${k}.text`;
+        const where = `「${name}」的「${b.label.trim() || `第 ${k + 1} 条`}」`;
+        const bz = BUZZWORD_RE.exec(text);
+        if (bz && buzzHit < 3) {
+          buzzHit += 1;
+          out.push(issue('info', `${where}出现了空泛措辞「${bz[0]}」：建议换成具体处理的对象、机制和可观察变化`, loc));
+        }
+        const ef = EFFORT_NUM_RE.exec(text);
+        if (ef && !EFFORT_OUTCOME_RE.test(text) && effortHit < 2) {
+          effortHit += 1;
+          out.push(issue('info', `${where}的「${ef[0]}」更像工作量而非结果：补充被谁使用、上线验收或前后对比会更有说服力`, loc));
+        }
+        if (VAGUE_METRIC_RE.test(text) && !CONCRETE_METRIC_RE.test(text) && vagueHit < 2) {
+          vagueHit += 1;
+          out.push(issue('info', `${where}写了整体效率/性能变化，但没点明具体衡量的指标（如延迟、耗时、吞吐、准确率或成本）`, loc));
+        }
+        if (BENCH_CLAIM_RE.test(text) && benchHit < 2) {
+          const miss = [];
+          if (!BENCH_LOAD_RE.test(text)) miss.push('并发负载');
+          if (!BENCH_ENV_RE.test(text)) miss.push('运行环境（如单机/核数/集群）');
+          if (miss.length === 2) {
+            benchHit += 1;
+            out.push(issue('info', `${where}给了压测 / 吞吐数字，但没交代${miss.join('与')}：面试官常追问“什么配置、多大并发测出来的”，可补进正文或备注`, loc));
+          }
+        }
+        if (RISK_SCENE_RE.test(text) && !SAFEGUARD_RE.test(text) && riskHit < 2) {
+          riskHit += 1;
+          out.push(issue('info', `${where}提到了并发 / 分布式风险场景，但没写防重、锁、幂等、重试或降级等保护机制，面试几乎必问`, loc));
+        }
+      });
+    });
+  });
+  const stage = resume.target && resume.target.stage;
+  if (stage === 'experienced' && !hasWork) {
+    out.push(issue('warn', '当前求职阶段是「社招 / 有工作经验」，但没有可见的「工作经历」分区，建议补充并放到靠前位置', ''));
+  } else if (stage === 'first_intern' && !hasWork && !hasProject) {
+    out.push(issue('warn', '当前求职阶段是「首次实习」，至少需要 1–2 个完整的课程 / 个人项目展示实现与验证过程', ''));
+  }
+}
+
+/**
+ * 5 维健康度总览（纯函数，体检卡片与离线诊断报告共用）：
+ * 维度：基础完整 / 版面视觉 / 表达质量 / 成果证据 / 岗位印证（未填 JD 时不计入总分）。
+ * 存在必改阻断项（error）时，总分上限锁定在 65，避免高分误导。
+ */
+function resumeHealth(resume, issues, ctx) {
+  const list = Array.isArray(issues) ? issues : lintResume(resume, ctx);
+  const blockers = list.filter((i) => i.level === 'error');
+  const penalty = (re) => list.reduce((n, i) => (re.test(i.msg) ? n + (i.level === 'error' ? 28 : i.level === 'warn' ? 12 : 4) : n), 0);
+  const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
+  const basic = clamp(100 - penalty(/没有填写|格式不对|不像 11 位|占位文字|没有名称|开始时间晚于|没有时间|时间.*统一|时间重叠|毕业.*之后|未成功加载|对不上/));
+  const layout = clamp(100 - penalty(/超出一页|只用了|最后一行|第二页|横向超出|标点|空格|箭头|成对|重复标点|多打了字|加粗的字占/));
+  const writing = clamp(100 - penalty(/空泛措辞|只写了职责|以“参与”开头|很难读完|规范写法|夸大|没有小标题|重复/));
+  const evidence = clamp(100 - penalty(/备注里的记录对不上|没有任何数字|第一屏|没加粗|工作量|衡量的指标|压测|保护机制|用了「/));
+  const hasJd = !!(resume.target && str(resume.target.jd).trim());
+  let jdScore = null;
+  let jdHint = '粘贴目标 JD 后评估岗位印证度';
+  if (hasJd) {
+    const m = matchJd(resume, resume.target.jd);
+    const conds = jdConditions(resume, resume.target.jd, ctx && ctx.avail);
+    const hardNo = conds.filter((c) => c.status === 'no').length;
+    jdScore = m.total ? clamp(m.evidenceScore - hardNo * 20) : (hardNo ? clamp(70 - hardNo * 20) : null);
+    jdHint = m.total
+      ? `表面命中 ${m.covered}/${m.total}，经历印证度 ${m.evidenceScore}%${m.skillOnlyCount ? `（${m.skillOnlyCount} 项仅挂技能栏）` : ''}`
+      : '未识别到核心技能词';
+  }
+  const dims = [
+    { key: 'basic', label: '基础完整', score: basic, hint: '联系方式、时间线、无占位词与图片完整' },
+    { key: 'layout', label: '版面视觉', score: layout, hint: '一页饱满度、无越界孤行、标点与加粗比例' },
+    { key: 'writing', label: '表达质量', score: writing, hint: '动词具体、无空话套话、篇幅精炼与术语规范' },
+    { key: 'evidence', label: '成果证据', score: evidence, hint: '量化结果、第一屏钩子、口径一致与工程严谨度' },
+    { key: 'jd', label: '岗位印证', score: jdScore, hint: jdHint },
+  ];
+  const weights = { basic: 20, layout: 20, writing: 20, evidence: 25, jd: 15 };
+  const active = dims.filter((d) => d.score !== null);
+  const wSum = active.reduce((s, d) => s + weights[d.key], 0) || 1;
+  const raw = Math.round(active.reduce((s, d) => s + d.score * weights[d.key], 0) / wSum);
+  const capped = blockers.length > 0 && raw > 65;
+  return { total: capped ? 65 : raw, raw, capped, blockers: blockers.length, dims };
+}
+
+/**
+ * 本地规则成就徽章：给改简历过程即时、真实的正反馈（完全基于客观规则，不编造排名）。
+ * 返回 [{ key, title, earned, desc }]。
+ */
+function resumeBadges(resume, issues, health, ctx) {
+  const list = Array.isArray(issues) ? issues : lintResume(resume, ctx);
+  const h = health || resumeHealth(resume, list, ctx);
+  const fill = ctx && typeof ctx.fill === 'number' ? ctx.fill : null;
+  const skim = skimStats(resume);
+  const entries = resume.sections.filter((s) => s.kind === 'entries' && !/教育/.test(s.title)).flatMap((s) => s.entries.filter((e) => !e.hidden));
+  const bullets = entries.flatMap((e) => e.bullets.filter(shownItem));
+  const withNum = bullets.filter((b) => /\d/.test(plain(b.text))).length;
+  const withMemo = bullets.filter((b) => str(b.memo).trim()).length;
+  const memoBad = list.some((i) => i.memo && i.level !== 'info');
+  const hasJd = !!(resume.target && str(resume.target.jd).trim());
+  const jdM = hasJd ? matchJd(resume, resume.target.jd) : null;
+  const out = [
+    {
+      key: 'clean', title: '零必改硬伤',
+      earned: h.blockers === 0 && list.filter((i) => i.level === 'warn').length === 0,
+      desc: h.blockers === 0 ? '无必改项与建议项，基础格式干净利落' : `还有 ${h.blockers} 处必改项待修复`,
+    },
+    {
+      key: 'onepage', title: '一页大师',
+      earned: fill !== null && fill >= 0.82 && fill <= 0.99,
+      desc: fill === null ? '预览排版后检测一页占用' : fill > 1 ? `当前超出 ${Math.round((fill - 1) * 100)}%` : `一页占用 ${Math.round(fill * 100)}%，饱满度恰到好处`,
+    },
+    {
+      key: 'hook', title: '6 秒有钩子',
+      earned: skim.entries.length > 0 && skim.entries.every((e) => e.result) && skim.boldPct <= 40,
+      desc: skim.entries.length ? `${skim.entries.filter((e) => e.result).length}/${skim.entries.length} 段经历有加粗量化结果（加粗占 ${skim.boldPct}%）` : '补充经历与加粗成果后解锁',
+    },
+    {
+      key: 'quant', title: '数据扎实',
+      earned: bullets.length >= 3 && withNum >= Math.ceil(bullets.length * 0.6),
+      desc: bullets.length ? `${withNum}/${bullets.length} 条要点有量化数字支撑` : '添加经历要点后计算',
+    },
+    {
+      key: 'memo', title: '口径严谨',
+      earned: withMemo >= 2 && !memoBad,
+      desc: memoBad ? '有备注与正文数字或 ⚠ 未对齐' : withMemo >= 2 ? `已为 ${withMemo} 条要点沉淀面试口径且全部对齐` : '给至少 2 条要点写下面试口径备注即可解锁',
+    },
+  ];
+  if (jdM && jdM.total > 0) {
+    out.push({
+      key: 'jdfit', title: '强证据匹配',
+      earned: jdM.evidenceScore >= 75 && jdM.skillOnlyCount === 0,
+      desc: `目标 JD 经历印证度 ${jdM.evidenceScore}%${jdM.skillOnlyCount ? `（仍有 ${jdM.skillOnlyCount} 项仅挂技能栏）` : '，核心技能均有经历佐证'}`,
+    });
+  }
+  return out;
 }
 
 /**
@@ -1037,16 +1216,46 @@ function matchJd(resume, jdText) {
   if (found.has('spring boot') || found.has('spring cloud')) found.delete('spring');
   const { english } = P;
   const texts = resumeTexts(resume);
+  // 经历正文证据块（非教育经历里的可见条目），用于区分“仅技能栏罗列” vs “正文实际应用” vs “正文带结果/验证”
+  const expEvidence = [];
+  resume.sections.forEach((s) => {
+    if (s.kind !== 'entries' || /教育/.test(s.title)) return;
+    const orgCounts = !/实习|工作|校园|社团|学生/.test(s.title);
+    s.entries.forEach((e) => {
+      if (e.hidden) return;
+      const head = caseFix(noPlaceholder([orgCounts ? e.org : '', e.role, e.subtitle].join(' '))).toLowerCase();
+      e.bullets.forEach((b) => {
+        if (!shownItem(b)) return;
+        const rawB = noPlaceholder(`${b.label} ${plain(b.text)}`);
+        if (WEAK_CLAIM_RE.test(rawB)) return;
+        const lowerB = caseFix(rawB).toLowerCase();
+        const strong = resultClauses(b.text).length > 0 || (/上线|交付|落地|压测|生产|开源|合并/.test(rawB) && /\d/.test(rawB));
+        expEvidence.push({ text: `${head}\n${lowerB}`, strong });
+      });
+    });
+  });
+  const depthOf = (keys) => {
+    let best = 'skill_only';
+    for (let i = 0; i < expEvidence.length; i += 1) {
+      const ev = expEvidence[i];
+      if (!keys.some((a) => hasTerm(ev.text, a))) continue;
+      if (ev.strong) return 'strong';
+      best = 'used';
+    }
+    return best;
+  };
   const terms = [...found.values()].map((k) => {
     const { name, keys, unknown } = P.seq[k];
     const inVisible = keys.some((a) => hasTerm(texts.visible, a));
     const inHidden = !inVisible && keys.some((a) => hasTerm(texts.hidden, a));
-    return { name, status: inVisible ? 'covered' : inHidden ? 'hidden' : 'missing', keys, bonus: false, basic: BASIC_TERMS.has(name), via: '', unknown: !!unknown, at: k };
+    const status = inVisible ? 'covered' : inHidden ? 'hidden' : 'missing';
+    const depth = status === 'covered' ? depthOf(keys) : '';
+    return { name, status, depth, keys, bonus: false, basic: BASIC_TERMS.has(name), via: '', unknown: !!unknown, at: k };
   });
   const byAt = new Map(terms.map((t) => [t.at, t]));
   const termsAt = (ids) => ids.map((k) => byAt.get(k)).filter(Boolean);
   const perf = terms.find((t) => t.name === '性能优化');
-  if (perf && perf.status !== 'covered' && PERF_RE.test(texts.visible)) Object.assign(perf, { status: 'covered', via: '要点里有优化前后的数字' });
+  if (perf && perf.status !== 'covered' && PERF_RE.test(texts.visible)) Object.assign(perf, { status: 'covered', depth: 'strong', via: '要点里有优化前后的数字' });
   // 简历里有没有写某个词典词（不论 JD 提没提）：泛称和同类要用
   const resumeHas = (name) => {
     const entry = TECH_TERMS.find(([n]) => n === name);
@@ -1055,7 +1264,10 @@ function matchJd(resume, jdText) {
   terms.forEach((t) => {
     if (t.status === 'covered' || !GENERIC_OF[t.name]) return;
     const hit = GENERIC_OF[t.name].find(resumeHas);
-    if (hit) Object.assign(t, { status: 'covered', via: hit });
+    if (hit) {
+      const ent = TECH_TERMS.find(([n]) => n === hit);
+      Object.assign(t, { status: 'covered', depth: ent ? depthOf(termKeys(ent[0], ent[1])) : 'used', via: hit });
+    }
   });
   const seenIn = new Map(terms.map((t) => [t, []]));
   P.clauses.forEach((c) => {
@@ -1064,7 +1276,7 @@ function matchJd(resume, jdText) {
     if (inC.length < 2) return;
     altGroups(c.text, inC.filter((t) => !ALT_SKIP.has(t.name))).forEach((g) => {
       const ok = g.find((t) => t.status === 'covered');
-      if (ok) g.forEach((t) => { if (t !== ok && t.status !== 'covered') Object.assign(t, { status: 'alt', via: ok.name }); });
+      if (ok) g.forEach((t) => { if (t !== ok && t.status !== 'covered') Object.assign(t, { status: 'alt', depth: ok.depth || 'used', via: ok.name }); });
     });
   });
   terms.forEach((t) => {
@@ -1082,7 +1294,15 @@ function matchJd(resume, jdText) {
   // 覆盖率只算核心要求：加分项、八股基础另列
   const core = terms.filter((t) => !t.bonus && !t.basic && !t.noise);
   const covered = core.filter((t) => t.status === 'covered' || t.status === 'alt').length;
-  return { terms, covered, total: core.length, requirements, english };
+  // 证据加权印证度：强证据(带结果) 1.0 / 经历应用 0.75 / 仅技能栏 0.25 / 同类 0.2 / 缺失 0
+  const evWeight = (t) => {
+    if (t.status === 'covered' || t.status === 'alt') return t.depth === 'strong' ? 1 : t.depth === 'used' ? 0.75 : 0.25;
+    if (t.status === 'similar') return 0.2;
+    return 0;
+  };
+  const evidenceScore = core.length ? Math.round((core.reduce((s, t) => s + evWeight(t), 0) / core.length) * 100) : 0;
+  const skillOnlyCount = core.filter((t) => t.status === 'covered' && t.depth === 'skill_only').length;
+  return { terms, covered, total: core.length, requirements, english, evidenceScore, skillOnlyCount };
 }
 
 /* ---------- JD 的硬门槛：学历、届别、每周天数、实习时长、语言、证书 ----------
