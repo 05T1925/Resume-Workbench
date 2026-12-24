@@ -10,7 +10,7 @@ const code = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage']
 const seed = JSON.parse(fs.readFileSync(path.join(src, 'seed.json'), 'utf8'));
 const ctx = vm.createContext({ console, TextDecoder, DecompressionStream });
 vm.runInContext(`${code}\nthis.api = {
-  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
+  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
   resolveAccent, TEMPLATES, ACCENTS, INLINE_ICONS, TYPO_SPEC, TEXT_COLORS,
   sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, resumeMetrics, atsSimulate, pitchDrafts, cnNumText,
   fillerStats, pauseStats, rehearseReport, normRehearsals, lastRehearsal,
@@ -388,6 +388,10 @@ test('自由画布全量组件（经历板块/双栏/表格/三角形/手绘路�
   assert.strictEqual(customNorm.layout.canvasH, 1280);
   const customCss = A.extraCss(customNorm.layout);
   assert.ok(customCss.includes('900px') && customCss.includes('1280px'));
+  // 自由画布「数据亮点条」自动提取当前简历真实量化数字
+  const kpis = A.extractResumeKpis(fresh());
+  assert.strictEqual(kpis.length, 3);
+  assert.ok(kpis.some((k) => /\d/.test(k.value) && (k.value.includes('180') || k.value.includes('65') || k.value.includes('26') || k.value.includes('12'))));
 });
 
 test('纯文本简历导出、网申 YYYY-MM 与字数统计、Offer 总包核算正常工作', () => {

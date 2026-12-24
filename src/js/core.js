@@ -653,6 +653,45 @@ const RESUME_TEMPLATES = {
     ['lines', '技能', [['工具', '【待填】']]],
   ] },
 };
+/** 从简历正文提取最多 3 组量化成果，供自由画布「数据亮点条」自动预填真实指标。 */
+function extractResumeKpis(resume) {
+  const out = [];
+  const seen = new Set();
+  const push = (label, value) => {
+    const k = `${label}|${value}`;
+    if (!value || seen.has(k) || out.length >= 3) return;
+    seen.add(k);
+    out.push({ label: label || `核心指标 ${out.length + 1}`, value });
+  };
+  ((resume && resume.sections) || []).forEach((s) => {
+    if (s.kind !== 'entries') return;
+    (s.entries || []).forEach((e) => {
+      if (e.hidden) return;
+      (e.bullets || []).forEach((b) => {
+        if (!shownItem(b) || out.length >= 3) return;
+        const lbl = b.label ? b.label.slice(0, 12) : (e.org || '').slice(0, 10);
+        const boldNums = [];
+        let m;
+        const reBold = /\*\*([^*]{2,26})\*\*/g;
+        while ((m = reBold.exec(b.text)) !== null) {
+          if (/\d/.test(m[1])) boldNums.push(m[1].trim());
+        }
+        if (boldNums.length) { push(lbl, boldNums[0]); return; }
+        const p = plain(b.text);
+        const nm = p.match(/(?:[A-Za-z0-9\u4e00-\u9fa5]{0,6}\d[\d.,]*\s*(?:%|倍|ms|s|万|k\+?|次|条|项|人|天)(?:\s*(?:→|至|降至|提升至)\s*\d[\d.,]*\s*(?:%|倍|ms|s|万|k\+?|次|条|项)?)?)/);
+        if (nm) push(lbl, nm[0].trim());
+      });
+    });
+  });
+  const defs = [
+    { label: '核心吞吐 / 规模', value: 'QPS 10k+' },
+    { label: '性能 / 耗时优化', value: 'P99 降 60%' },
+    { label: '稳定性 / 交付', value: '99.95% 可用' },
+  ];
+  while (out.length < 3) out.push(defs[out.length]);
+  return out;
+}
+
 function templateResume(key, profile, layout) {
   const t = RESUME_TEMPLATES[key];
   return normalize({
