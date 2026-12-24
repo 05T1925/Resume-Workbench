@@ -1006,6 +1006,21 @@ function diagnosticReportHtml(resume, opts) {
   const issues = o.issues || lintResume(resume, { fill: o.fill, mask: false, geom: o.geom });
   const health = resumeHealth(resume, issues, { fill: o.fill, geom: o.geom, avail: o.avail });
   const badges = typeof resumeBadges === 'function' ? resumeBadges(resume, issues, health, o) : [];
+  const ats = typeof atsSimulate === 'function' ? atsSimulate(resume) : null;
+  const hist = Array.isArray(o.history) ? o.history.slice(-16) : [];
+  let trendHtml = '';
+  if (hist.length >= 2) {
+    const w = 320;
+    const h = 48;
+    const pts = hist.map((p, idx) => {
+      const x = Math.round((idx / (hist.length - 1)) * (w - 16) + 8);
+      const y = Math.round(h - 8 - (Math.max(0, Math.min(100, p.total)) / 100) * (h - 16));
+      return `${x},${y}`;
+    }).join(' ');
+    const delta = hist[hist.length - 1].total - hist[0].total;
+    const sign = delta > 0 ? `+${delta}` : String(delta);
+    trendHtml = `<div class="trend-box"><div class="trend-cap">健康度迭代趋势 <span>最近 ${hist.length} 次快照 · 累计变化 ${sign} 分</span></div><svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}"><polyline fill="none" stroke="#2458b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${pts}"/></svg></div>`;
+  }
   const skim = skimStats(r);
   const hasJd = !!(resume.target && str(resume.target.jd).trim());
   const jdM = hasJd ? matchJd(resume, resume.target.jd) : null;
@@ -1069,6 +1084,7 @@ body{margin:0;padding:28px 20px;background:#f4f2ec;color:#1b2230;font:13px/1.65 
 .ach i{grid-row:span 2;font-style:normal;font-weight:800;font-size:13px;line-height:1.4;text-align:center;color:#9aa3b2}
 .ach b{font-size:12px;color:#4a5568}.ach small{font-size:11px;line-height:1.4;color:#7a8496}
 .ach.earned{border-color:#b7ddc3;background:#effaf2}.ach.earned i,.ach.earned b{color:#166534}.ach.earned small{color:#356648}
+.trend-box{margin-bottom:20px;padding:12px 16px;border:1px solid #eae4d8;border-radius:12px;background:#fff}.trend-cap{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:#3d4a63;margin-bottom:6px}.trend-cap span{font-weight:600;color:#2458b8}
 .sec{margin-top:22px;padding-top:18px;border-top:1px solid #ece7dd}.sec:first-child{margin-top:0;padding-top:0;border-top:0}
 .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .sec h2{margin:0;font-size:16px;color:#1d2b48;padding-left:10px;border-left:3.5px solid #2458b8}
@@ -1102,6 +1118,7 @@ body{margin:0;padding:28px 20px;background:#f4f2ec;color:#1b2230;font:13px/1.65 
         <div class="pills">
           <span class="pill">${esc(stageLabel)}</span>
           ${targetMeta ? `<span class="pill">目标：${esc(targetMeta)}</span>` : ''}
+          ${ats ? `<span class="pill">ATS 解析度 ${ats.score}/100</span>` : ''}
           <span class="pill ${o.mask ? 'safe' : 'raw'}">${o.mask ? '已脱敏（可安全分享）' : '未脱敏（分享前请检查隐私）'}</span>
           <span class="pill">${esc(new Date().toLocaleString('zh-CN', { hour12: false }))}</span>
         </div>
@@ -1116,6 +1133,7 @@ body{margin:0;padding:28px 20px;background:#f4f2ec;color:#1b2230;font:13px/1.65 
     </header>
     <main class="body">
       ${badgesHtml}
+      ${trendHtml}
       <section class="sec"><div class="sec-head"><h2>五维健康度诊断</h2><span class="sec-meta">本机规则评分 · 仅供参考</span></div><div class="dims">${dimsHtml}</div></section>
       ${jdHtml}
       <section class="sec"><div class="sec-head"><h2>体检问题明细</h2><span class="iss-sum"><span>必改 <b>${errN}</b></span><span>建议 <b>${warnN}</b></span><span>提醒 <b>${infoN}</b></span></span></div>${issuesHtml}</section>

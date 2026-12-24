@@ -301,6 +301,22 @@ function depthChecks(resume, out) {
           out.push(issue('info', `${where}提到了并发 / 分布式风险场景，但没写防重、锁、幂等、重试或降级等保护机制，面试几乎必问`, loc));
         }
       });
+      // 同段经历内句首动词重复检测（连续 ≥3 条都以“负责/参与/实现/开发/使用/完成”开头）
+      const verbRe = /^(?:主要)?(负责|参与|协助|实现|开发|使用|完成|进行|编写|搭建)/;
+      const vMap = new Map();
+      e.bullets.forEach((b, k) => {
+        if (!shownItem(b)) return;
+        const m = verbRe.exec(plain(b.text).trim());
+        if (!m) return;
+        const arr = vMap.get(m[1]) || [];
+        arr.push(`sections.${si}.entries.${j}.bullets.${k}.text`);
+        vMap.set(m[1], arr);
+      });
+      vMap.forEach((locs, verb) => {
+        if (locs.length >= 3) {
+          out.push(issue('info', `「${name}」有 ${locs.length} 条要点都以「${verb}」开头：换用更具体的动作词（如设计、定位、重构、主导、压缩、落地）读感会更有层次`, locs[1]));
+        }
+      });
     });
   });
   const stage = resume.target && resume.target.stage;
@@ -403,6 +419,101 @@ function resumeBadges(resume, issues, health, ctx) {
     });
   }
   return out;
+}
+
+/** 实时文本与扫读统计（编辑区状态条与离线报告共用）。 */
+function resumeMetrics(resume) {
+  let totalChars = 0;
+  let bulletCount = 0;
+  let entryCount = 0;
+  let bulletChars = 0;
+  let maxBulletChars = 0;
+  const addC = (t) => { totalChars += Array.from(plain(t).replace(/\s+/g, '')).length; };
+  const p = resume.profile || {};
+  [p.name, p.identity, p.focus, p.phone, p.email, p.city].forEach(addC);
+  (resume.sections || []).forEach((s) => {
+    addC(s.title);
+    if (s.kind === 'lines') {
+      s.lines.filter(shownItem).forEach((l) => { addC(l.label); addC(l.text); });
+      return;
+    }
+    s.entries.filter((e) => !e.hidden).forEach((e) => {
+      entryCount += 1;
+      [e.org, e.role, e.subtitle, e.note].forEach(addC);
+      e.bullets.filter(shownItem).forEach((b) => {
+        const len = Array.from(plain(b.text).replace(/\s+/g, '')).length;
+        if (!len) return;
+        bulletCount += 1;
+        bulletChars += len;
+        if (len > maxBulletChars) maxBulletChars = len;
+        addC(b.label);
+        totalChars += len;
+      });
+    });
+  });
+  const skim = skimStats(resume);
+  return {
+    totalChars,
+    bulletCount,
+    entryCount,
+    avgBulletChars: bulletCount ? Math.round(bulletChars / bulletCount) : 0,
+    maxBulletChars,
+    skimSec: Math.max(4, Math.round(totalChars / 65)),
+    boldPct: skim.boldPct,
+  };
+}
+
+/**
+ * ATS 机读解析模拟（纯本地离线）：模拟常见招聘系统提取简历结构化字段与纯文本流，
+ * 给出解析友好度评分、识别出的关键字段、潜在机读风险与纯文本线性视图。
+ */
+function atsSimulate(resume) {
+  const p = resume.profile || {};
+  const edu = resumeEdu(resume);
+  const texts = resumeTexts(resume);
+  const metrics = resumeMetrics(resume);
+  const skills = resumeTechNames(resume);
+  const fields = [
+    { label: '姓名', value: p.name.trim(), ok: !!p.name.trim() && !PLACEHOLDER.test(p.name) },
+    { label: '手机', value: p.phone.trim(), ok: /^1[3-9]\d{9}$/.test(p.phone.replace(/[\s-]/g, '')) },
+    { label: '邮箱', value: p.email.trim(), ok: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email.trim()) },
+    { label: '学历', value: edu.degree >= 0 ? DEGREE_RANK[edu.degree][0] : '', ok: edu.degree >= 0 },
+    { label: '毕业年份', value: edu.grad ? `${edu.grad} 届` : '', ok: !!edu.grad },
+    { label: '识别技能词', value: skills.length ? `${skills.length} 个（${skills.slice(0, 8).join('、')}${skills.length > 8 ? '…' : ''}）` : '', ok: skills.length >= 3 },
+  ];
+  const warnings = [];
+  if (!fields[0].ok) warnings.push({ level: 'error', msg: '未识别出规范姓名，ATS 无法建立候选人档案' });
+  if (!fields[1].ok || !fields[2].ok) warnings.push({ level: 'error', msg: '手机号或邮箱格式不规范，招聘系统自动解析联系方式会失败' });
+  if (!fields[3].ok) warnings.push({ level: 'warn', msg: '教育经历与页头均未检出明确学历词（本科 / 硕士 / 博士），学历筛查容易误杀' });
+  if (!fields[4].ok) warnings.push({ level: 'warn', msg: '未检出毕业年份（如 2027 届或 2023.09 - 2027.06），校招届别筛选可能匹配失败' });
+  if (PLACEHOLDER.test(texts.visible)) warnings.push({ level: 'error', msg: '正文包含【待填】占位文本，ATS 会直接索引进简历摘要' });
+  if (metrics.maxBulletChars > 135) warnings.push({ level: 'warn', msg: `最长单条要点达 ${metrics.maxBulletChars} 字：ATS 摘要截断时容易丢失后半句量化结果` });
+  const weirdSym = (texts.visible.match(/[\u2600-\u27bf\ud83c-\ud83e]/g) || []).length;
+  if (weirdSym) warnings.push({ level: 'warn', msg: `正文中存在 ${weirdSym} 个 Emoji 或特殊图标字符，老旧网申系统解析容易变成乱码方块` });
+  if (!skills.length) warnings.push({ level: 'warn', msg: '未在正文中命中常见技能词典，关键词检索权重偏低' });
+  let score = 100;
+  warnings.forEach((w) => { score -= w.level === 'error' ? 22 : 9; });
+  score = Math.max(0, Math.min(100, score));
+  const verdict = score >= 90 ? 'ATS 高度友好（结构清晰、可精准解析）' : score >= 75 ? 'ATS 良好（少量细节可优化）' : 'ATS 存在解析风险（建议先修复下方提示）';
+  const lines = [];
+  lines.push([p.name, p.phone, p.email, p.city].filter(Boolean).join(' | '));
+  if (p.identity) lines.push(p.identity);
+  if (p.focus) lines.push(p.focus);
+  if (p.homepage) lines.push(p.homepage);
+  (resume.sections || []).forEach((s) => {
+    lines.push('', `=== ${s.title} ===`);
+    if (s.kind === 'lines') {
+      s.lines.filter(shownItem).forEach((l) => lines.push(`${l.label ? `${l.label}：` : ''}${plain(l.text)}`));
+      return;
+    }
+    s.entries.filter((e) => !e.hidden).forEach((e) => {
+      lines.push([e.org, e.role, dateText(e)].filter(Boolean).join(' | '));
+      if (e.note) lines.push(plain(e.note));
+      if (e.subtitle) lines.push(e.subtitle);
+      e.bullets.filter(shownItem).forEach((b) => lines.push(`• ${b.label ? `${b.label}：` : ''}${plain(b.text)}`));
+    });
+  });
+  return { score, verdict, fields, warnings, linearText: lines.join('\n').trim() };
 }
 
 /**
