@@ -62,7 +62,36 @@ function sectionHtml(s, si, assets, loc, lang) {
   return `<section class="section">${title}${entries.map(({ e, j }) => entryHtml(e, `sections.${si}.entries.${j}`, assets, loc, lang)).join('')}</section>`;
 }
 
-function headerHtml(p, assets, loc) {
+function headerHtml(p, assets, loc, layout) {
+  const hStyle = resolveHeaderStyle(layout);
+  const lang = layout && layout.lang === 'en' ? 'en' : 'zh';
+  const photo = photoSrc(p.photo, assets);
+  const grip = loc ? '<span class="photo-grip" title="拖这里改照片大小"></span>' : '';
+  const slot = photo ? `<div class="profile-photo-slot has-photo"${locAttr(loc, 'profile.photo')}${loc ? ' title="拖动可上下移动照片；拖左下角的小方块改大小；单击跳到左边的照片设置"' : ''}><img src="${photo}" alt="证件照" draggable="false">${grip}</div>` : '';
+  if (hStyle === 'compact' || hStyle === 'inline') {
+    const pLbl = lang === 'en' ? 'Tel: ' : '电话：';
+    const eLbl = lang === 'en' ? 'Email: ' : '邮箱：';
+    const seg1 = [];
+    if (p.phone || p.email || p.city) {
+      const c = [];
+      if (p.phone) c.push(`${pLbl}${esc(p.phone)}`);
+      if (p.email) c.push(`${eLbl}<span class="meta-email">${esc(p.email)}</span>`);
+      if (p.city) c.push(esc(p.city));
+      seg1.push(`<span class="meta-seg"${locAttr(loc, 'profile.phone')}>${c.join('<span class="separator">|</span>')}</span>`);
+    }
+    if (p.identity) seg1.push(`<span class="meta-seg"${locAttr(loc, 'profile.identity')}>${esc(p.identity)}</span>`);
+    const seg2 = [];
+    if (p.focus) seg2.push(`<span class="meta-seg"${locAttr(loc, 'profile.focus')}>${esc(p.focus)}</span>`);
+    if (p.homepage) seg2.push(`<span class="meta-seg"${locAttr(loc, 'profile.homepage')}>${richHtml(p.homepage)}</span>`);
+    if (hStyle === 'inline') {
+      const allSegs = seg1.concat(seg2);
+      const inlineMeta = allSegs.length ? `<div class="meta-inline">${allSegs.join('<span class="separator">|</span>')}</div>` : '';
+      return `<header class="header-grid header-inline${photo ? '' : ' no-photo'}">${slot}<div class="header-text"><div class="header-inline-row"><h1${locAttr(loc, 'profile.name')}>${esc(p.name)}</h1>${inlineMeta}</div></div></header>`;
+    }
+    const line1 = seg1.length ? `<div class="meta-row meta-compact-line">${seg1.join('<span class="separator">|</span>')}</div>` : '';
+    const line2 = seg2.length ? `<div class="meta-row meta-compact-sub">${seg2.join('<span class="separator">|</span>')}</div>` : '';
+    return `<header class="header-grid header-compact${photo ? '' : ' no-photo'}">${slot}<div class="header-text"><h1${locAttr(loc, 'profile.name')}>${esc(p.name)}</h1>${line1}${line2}</div></header>`;
+  }
   const contacts = [];
   if (p.phone) contacts.push(`<img class="meta-icon" src="${assets.icons.phone}" alt=""><span>${esc(p.phone)}</span>`);
   if (p.email) contacts.push(`<img class="meta-icon" src="${assets.icons.envelope}" alt=""><span>${esc(p.email)}</span>`);
@@ -71,15 +100,11 @@ function headerHtml(p, assets, loc) {
   if (p.identity) meta += `<div class="meta-row"${locAttr(loc, 'profile.identity')}><img class="meta-icon" src="${assets.icons.user}" alt=""><strong>${esc(p.identity)}</strong></div>`;
   if (p.focus) meta += `<div class="meta-row"${locAttr(loc, 'profile.focus')}><img class="meta-icon" src="${assets.icons.star}" alt=""><strong>${esc(p.focus)}</strong></div>`;
   if (p.homepage) meta += `<div class="meta-row"${locAttr(loc, 'profile.homepage')}><img class="meta-icon" src="${assets.icons.github}" alt=""><span>${richHtml(p.homepage)}</span></div>`;
-  const photo = photoSrc(p.photo, assets);
-  // 照片在前、靠右浮动：页头文字比照片矮（技术定位、主页没填）时，下面的正文直接排到照片旁边，不留一截空白。
-  // 预览里（loc）照片可以直接拖：拖照片上下挪，拖左下角的小方块改大小；导出和打印里没有这些手柄
-  const grip = loc ? '<span class="photo-grip" title="拖这里改照片大小"></span>' : '';
-  const slot = photo ? `<div class="profile-photo-slot has-photo"${locAttr(loc, 'profile.photo')}${loc ? ' title="拖动可上下移动照片；拖左下角的小方块改大小；单击跳到左边的照片设置"' : ''}><img src="${photo}" alt="证件照" draggable="false">${grip}</div>` : '';
   return `<header class="header-grid${photo ? '' : ' no-photo'}">${slot}<div class="header-text"><h1${locAttr(loc, 'profile.name')}>${esc(p.name)}</h1>${meta}</div></header>`;
 }
 
 function densityAttrs(density) {
+  if (density === 'ultra') return ' data-fit-spacing="ultra" data-fit-lh="ultra"';
   if (density === 'compact') return ' data-fit-spacing="tight" data-fit-lh="tight"';
   if (density === 'relaxed') return ' data-density="relaxed"';
   return '';
@@ -176,7 +201,7 @@ function sheetHtml(resume, opts) {
   const isLong = r.layout.paperMode === 'long';
   const lang = r.layout.lang === 'en' ? 'en' : 'zh';
   const guide = opts.guide && !isLong ? `<div class="page-guide" id="pageGuide"><span>${lang === 'en' ? 'End of Page 1 (A4)' : 'A4 第一页到此为止'}</span></div>` : '';
-  return `<main class="sheet${isLong ? ' paper-long' : ''}" data-template="${tpl}" data-header-align="${align}" data-lang="${lang}"${densityAttrs(r.layout.density)}>${freeLayerHtml(r.layout, loc, true)}${headerHtml(r.profile, opts.assets, attrLoc)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, attrLoc, lang)).join('')}${freeLayerHtml(r.layout, loc, false)}${guide}</main>`;
+  return `<main class="sheet${isLong ? ' paper-long' : ''}" data-template="${tpl}" data-header-align="${align}" data-header-style="${resolveHeaderStyle(r.layout)}" data-lang="${lang}"${densityAttrs(r.layout.density)}>${freeLayerHtml(r.layout, loc, true)}${headerHtml(r.profile, opts.assets, attrLoc, r.layout)}${r.sections.map((s, si) => sectionHtml(s, si, opts.assets, attrLoc, lang)).join('')}${freeLayerHtml(r.layout, loc, false)}${guide}</main>`;
 }
 
 /** 照片的尺寸、位置、绕排（版式里没有这几项的旧数据按默认）。 */
@@ -247,9 +272,23 @@ ${lhCss}${justCss}${longCss}${paperSizeCss}.sheet { display: flow-root; }
 .edu-line { margin: 2px 0 0 2px; }
 .skills-line { margin: 1px 0 0 2px; }
 a.link { color: ${accent.main}; text-decoration: none; }
-/* 表头居中对齐 */
+/* 表头居中对齐 + 压缩整合页头（整合极简 / 单行极省） */
 .sheet[data-header-align="center"] .header-text { text-align: center; }
 .sheet[data-header-align="center"] .meta-row { justify-content: center; flex-wrap: wrap; }
+.header-compact .header-text { padding-bottom: 0; }
+.header-compact h1 { font-size: 19pt; margin: 0 0 2px; line-height: 1.08; }
+.header-compact .meta-row { font-size: 9.6pt; line-height: 1.32; margin: 1px 0; white-space: normal; flex-wrap: wrap; gap: 0; }
+.header-compact .meta-compact-sub { font-size: 9.2pt; color: #3a4250; }
+.header-compact .meta-email { color: ${accent.main}; }
+.header-compact .separator { color: #8c95a3; padding: 0 5px; }
+.header-inline .header-text { padding-bottom: 2px; border-bottom: 1.5px solid ${accent.main}; margin-bottom: 2px; }
+.header-inline-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.header-inline h1 { font-size: 17pt; margin: 0; line-height: 1.08; white-space: nowrap; flex: none; color: ${accent.main}; }
+.header-inline .meta-inline { flex: 1; min-width: 240px; font-size: 9pt; line-height: 1.35; text-align: right; color: #2b323d; }
+.header-inline .meta-email { color: ${accent.main}; }
+.header-inline .separator { color: #9aa3b2; padding: 0 4px; }
+.sheet[data-header-align="center"] .header-inline-row { justify-content: center; }
+.sheet[data-header-align="center"] .header-inline .meta-inline { text-align: center; }
 /* 多套零位移纯 CSS 简历皮肤（打印与屏幕一致） */
 .sheet[data-template="minimal"] .section-title { font-size: 15pt; letter-spacing: .04em; border-bottom-width: 1px; padding-bottom: 3px; }
 .sheet[data-template="minimal"] .company { background: transparent; padding: 2px 0; min-height: 22px; border-bottom: 1px dashed #d8dde6; border-radius: 0; }
@@ -286,6 +325,37 @@ a.link { color: ${accent.main}; text-decoration: none; }
 .sheet[data-template="executive"] .header-text h1 { color: ${accent.main}; letter-spacing: .04em; }
 .sheet[data-template="executive"] .section-title { font-size: 15pt; letter-spacing: .05em; border-bottom: 1.5px solid ${accent.main}; padding-bottom: 2px; }
 .sheet[data-template="executive"] .company { background: transparent; padding: 3px 0; border-bottom: 1px solid #e6eaf0; min-height: 22px; }
+/* 3 套高密度极省空间模板（显著压缩页头、分区标题与经历条，多装 20%–28% 内容） */
+.sheet[data-template="compact"] .header-text { text-align: center; }
+.sheet[data-template="compact"] .meta-row { justify-content: center; }
+.sheet[data-template="compact"] .section { margin-top: 5px; }
+.sheet[data-template="compact"] .section-title { font-size: 13.5pt; border-bottom-width: 1.5px; margin-bottom: 2px; padding-bottom: 1px; }
+.sheet[data-template="compact"] .company { background: transparent; padding: 1px 0; min-height: 19px; margin: 3px 0 1px; border-radius: 0; }
+.sheet[data-template="compact"] .company-logo { width: 18px; height: 18px; }
+.sheet[data-template="compact"] .company-name { font-size: 10.4pt; }
+.sheet[data-template="compact"] .project { margin: 1px 0 2px; }
+.sheet[data-template="compact"] .project-title { font-size: 9.8pt; margin: 1px 0; }
+.sheet[data-template="compact"] ul { margin: 1px 0 2px 15px; }
+.sheet[data-template="oneliner"] .section { margin-top: 4px; }
+.sheet[data-template="oneliner"] .section-title { font-size: 12.8pt; border-bottom-width: 1.2px; margin-bottom: 2px; padding-bottom: 1px; }
+.sheet[data-template="oneliner"] .company { background: ${accent.soft || '#eef3fc'}; padding: 1px 6px; min-height: 18px; margin: 2.5px 0 1px; border-radius: 3px; }
+.sheet[data-template="oneliner"] .company-logo { width: 16px; height: 16px; }
+.sheet[data-template="oneliner"] .company-name { font-size: 10pt; }
+.sheet[data-template="oneliner"] .project { margin: 1px 0; }
+.sheet[data-template="oneliner"] .project-title { font-size: 9.5pt; margin: 1px 0; }
+.sheet[data-template="oneliner"] ul { margin: 0 0 1.5px 14px; }
+.sheet[data-template="oneliner"] li { margin: 0; }
+.sheet[data-template="atsdense"] .header-text { text-align: center; border-bottom: 1.5px double ${accent.main}; padding-bottom: 3px; margin-bottom: 2px; }
+.sheet[data-template="atsdense"] .meta-row { justify-content: center; }
+.sheet[data-template="atsdense"] .section { margin-top: 4.5px; }
+.sheet[data-template="atsdense"] .section-title { font-size: 12.8pt; letter-spacing: .04em; border-bottom: 1px solid ${accent.main}; margin-bottom: 2px; padding-bottom: 1px; }
+.sheet[data-template="atsdense"] .company { background: transparent; padding: 1px 0; min-height: 18px; margin: 2.5px 0 1px; border-radius: 0; }
+.sheet[data-template="atsdense"] .company-logo { width: 16px; height: 16px; }
+.sheet[data-template="atsdense"] .company-name { font-size: 10.2pt; }
+.sheet[data-template="atsdense"] .project { margin: 1px 0 1.5px; }
+.sheet[data-template="atsdense"] .project-title { font-size: 9.6pt; margin: 1px 0; }
+.sheet[data-template="atsdense"] ul { margin: 0 0 1.5px 13px; }
+.sheet[data-template="atsdense"] li { margin: 0; }
 mark.hl { padding: 0 3px; border-radius: 3px; background: ${accent.soft || '#eef3fc'}; color: ${accent.sub}; font-weight: 600; }
 .ri-wrap { display: inline-flex; align-items: center; vertical-align: -2px; margin-right: 2px; color: ${accent.main}; }
 .ri-wrap svg { display: block; }
@@ -308,6 +378,13 @@ ${tweakCss}
 .fl-item svg.ri { width: 100%; height: 100%; }
 .fl-lock-dot { position: absolute; right: 2px; top: 2px; font-size: 10px; opacity: .75; pointer-events: none; }
 ${typoCss}
+.sheet[data-fit-spacing="ultra"] .section { margin-top: 3px; }
+.sheet[data-fit-spacing="ultra"] .section-title { margin-bottom: 1.5px; padding-bottom: 1px; }
+.sheet[data-fit-spacing="ultra"] .company { margin: 2px 0 1px; padding: 1px 5px; min-height: 18px; }
+.sheet[data-fit-spacing="ultra"] .project { margin: 1px 0; }
+.sheet[data-fit-spacing="ultra"] ul { margin: 0 0 1.5px 14px; }
+.sheet[data-fit-spacing="ultra"] li { margin: 0; }
+.sheet[data-fit-lh="ultra"] { line-height: 1.16; }
 .sheet[data-density="relaxed"] { line-height: 1.42; }
 .sheet[data-density="relaxed"] .section { margin-top: 12px; }
 .sheet[data-density="relaxed"] .company { margin: 8px 0 5px; }

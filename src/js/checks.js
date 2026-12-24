@@ -104,7 +104,7 @@ function lintResume(resume, ctx) {
   if (fill !== null) {
     // 建议按现在的字号 / 密度说：已经最紧凑了，就别再叫人点「自动一页」
     const l = resume.layout || {};
-    const tightest = l.fontSize <= 9.5 && l.density === 'compact';
+    const tightest = l.fontSize <= 9 && l.density === 'ultra';
     const loosest = l.fontSize >= 11 && l.density === 'relaxed';
     const widowN = ctx && ctx.geom && ctx.geom.widows ? ctx.geom.widows.length : 0;
     if (fill > 1.0) {

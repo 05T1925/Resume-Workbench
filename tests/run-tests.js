@@ -10,8 +10,8 @@ const code = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage']
 const seed = JSON.parse(fs.readFileSync(path.join(src, 'seed.json'), 'utf8'));
 const ctx = vm.createContext({ console, TextDecoder, DecompressionStream });
 vm.runInContext(`${code}\nthis.api = {
-  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
-  resolveAccent, TEMPLATES, ACCENTS, INLINE_ICONS, TYPO_SPEC, TEXT_COLORS,
+  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, resolveHeaderStyle, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
+  resolveAccent, TEMPLATES, ACCENTS, DENSITIES, HEADER_STYLES, INLINE_ICONS, TYPO_SPEC, TEXT_COLORS,
   sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, resumeMetrics, atsSimulate, pitchDrafts, cnNumText,
   fillerStats, pauseStats, rehearseReport, normRehearsals, lastRehearsal,
   normJourney, backupBundle, parseImport, mergeJourney, parseDrills,
@@ -260,7 +260,7 @@ test('10 套模板皮肤、自定义十六进制主题色、==高亮==、行距�
   assert.ok(/^#[0-9a-f]{6}$/.test(ac.soft) && /^#[0-9a-f]{6}$/.test(ac.sub));
   const css = A.extraCss(norm.layout);
   assert.ok(css.includes('--accent-main: #1e5b4f') && css.includes('text-align: justify') && css.includes('line-height: 1.42 !important'));
-  assert.strictEqual(Object.keys(A.TEMPLATES).length, 10);
+  assert.strictEqual(Object.keys(A.TEMPLATES).length, 13);
   assert.strictEqual(Object.keys(A.ACCENTS).length, 8);
   norm.layout.template = 'dualbar';
   assert.ok(A.extraCss(norm.layout).includes('border-bottom: 3px double'));
@@ -462,6 +462,38 @@ test('技能胶囊自动提取与自由画布打印安全/遮挡体检正常工�
   assert.ok(!audit.outOfBounds.includes('rib'));
   assert.ok(audit.outOfBounds.includes('oob'));
   assert.ok(audit.coveringText.includes('cov') && !audit.coveringText.includes('rib'));
+});
+
+test('页头压缩整合（整合极简/单行极省）、极密间距、9pt 字号与 3 套极省高密模板正常工作', () => {
+  const r = fresh();
+  r.layout.template = 'compact';
+  r.layout.density = 'ultra';
+  r.layout.fontSize = 9;
+  const n1 = A.normalize(r).value;
+  assert.strictEqual(n1.layout.template, 'compact');
+  assert.strictEqual(n1.layout.density, 'ultra');
+  assert.strictEqual(n1.layout.fontSize, 9);
+  assert.strictEqual(A.resolveHeaderStyle(n1.layout), 'compact');
+  const h1 = A.sheetHtml(n1, { assets: ASSETS, mask: false, locatable: true, guide: true });
+  assert.ok(h1.includes('header-compact') && h1.includes('data-fit-spacing="ultra"') && h1.includes('data-loc="profile.phone"') && h1.includes('data-loc="profile.identity"'));
+  const c1 = A.extraCss(n1.layout);
+  assert.ok(c1.includes('data-template="compact"') && c1.includes('data-fit-lh="ultra"'));
+  // 单行页头模板自动启用 inline 极省页头
+  n1.layout.template = 'oneliner';
+  assert.strictEqual(A.resolveHeaderStyle(n1.layout), 'inline');
+  const h2 = A.sheetHtml(n1, { assets: ASSETS, mask: false, locatable: true, guide: false });
+  assert.ok(h2.includes('header-inline') && h2.includes('header-inline-row'));
+  // 任意模板可手动指定单行页头覆盖
+  n1.layout.template = 'asu';
+  n1.layout.headerStyle = 'inline';
+  const n3 = A.normalize(n1).value;
+  assert.strictEqual(n3.layout.headerStyle, 'inline');
+  assert.strictEqual(A.resolveHeaderStyle(n3.layout), 'inline');
+  // 大厂密集模板
+  n3.layout.template = 'atsdense';
+  delete n3.layout.headerStyle;
+  assert.strictEqual(A.resolveHeaderStyle(n3.layout), 'compact');
+  assert.ok(A.extraCss(n3.layout).includes('data-template="atsdense"'));
 });
 
 console.log(`${passed} passed, ${failed.length} failed`);

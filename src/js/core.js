@@ -1,8 +1,9 @@
 /* core.js — 数据模型：外部边界校验、富文本标记、脱敏。纯函数，无 DOM 依赖。 */
 
 const SCHEMA = 1;
-const FONT_SIZES = [9.5, 10, 10.5, 11];
+const FONT_SIZES = [9, 9.5, 10, 10.5, 11];
 const DENSITIES = {
+  ultra: { label: '极密', hint: '极限压页：超多实习/项目硬塞进一页', lh: 1.16 },
   compact: { label: '紧凑', hint: '经历多，压缩留白', lh: 1.24 },
   standard: { label: '标准', hint: 'ASu 默认间距', lh: 1.34 },
   relaxed: { label: '舒展', hint: '内容少，增加呼吸感', lh: 1.42 },
@@ -42,6 +43,9 @@ const TEMPLATES = {
   dualbar: { label: '双线商务', cat: 'biz', hint: '页头双底线 + 主题色方标，大气稳重适合社招' },
   timeline: { label: '时间轴线', cat: 'tech', hint: '左侧时间轴导引线 + 主题色节点，经历脉络清晰' },
   executive: { label: '高管双栏', cat: 'biz', hint: '沉稳顶框 + 粗细双线，适合社招与技术骨干' },
+  compact: { label: '居中极简·极省', cat: 'dense', hint: '页头居中整合成单行联系条 + 去灰底经历行，比经典省约 22% 高度' },
+  oneliner: { label: '单行页头·极限', cat: 'dense', hint: '姓名与联系信息压缩进同一行（页头仅约 9mm），多段经历一页装下' },
+  atsdense: { label: '大厂密集·无冗余', cat: 'dense', hint: '经典工程师高密单栏：居中无图标整合页头 + 全细线零留白浪费' },
 };
 // 跨平台零体积系统字体栈（不打包重型字库，保持单文件轻量与文字型 PDF）
 const FONTS = {
@@ -54,6 +58,19 @@ const HEADER_ALIGNS = {
   left: { label: '靠左对齐' },
   center: { label: '居中对齐' },
 };
+const HEADER_STYLES = {
+  auto: { label: '页头·自动' },
+  standard: { label: '页头·标准' },
+  compact: { label: '页头·整合' },
+  inline: { label: '页头·单行' },
+};
+function resolveHeaderStyle(layout) {
+  const l = layout || {};
+  if (l.headerStyle && ['standard', 'compact', 'inline'].includes(l.headerStyle)) return l.headerStyle;
+  if (l.template === 'oneliner') return 'inline';
+  if (l.template === 'compact' || l.template === 'atsdense') return 'compact';
+  return 'standard';
+}
 const TEXT_COLORS = {
   ink: { label: '纯墨黑', hex: '#151515' },
   charcoal: { label: '暖炭灰', hex: '#282c34' },
@@ -358,6 +375,7 @@ function normalize(raw) {
         ...(TEMPLATES[l.template] && l.template !== 'asu' ? { template: l.template } : {}),
         ...(FONTS[l.font] && l.font !== 'default' ? { font: l.font } : {}),
         ...(HEADER_ALIGNS[l.headerAlign] && l.headerAlign !== 'left' ? { headerAlign: l.headerAlign } : {}),
+        ...(l.headerStyle && ['standard', 'compact', 'inline'].includes(l.headerStyle) ? { headerStyle: l.headerStyle } : {}),
         ...(l.justify === true ? { justify: true } : {}),
         ...(Number.isFinite(l.lineHeight) && l.lineHeight >= 1.15 && l.lineHeight <= 1.75 ? { lineHeight: Math.round(l.lineHeight * 100) / 100 } : {}),
         ...(HEX_COLOR_RE.test(str(l.textColor)) && l.textColor.toLowerCase() !== '#151515' ? { textColor: l.textColor.toLowerCase() } : {}),
