@@ -318,50 +318,74 @@
   .page-pill b { color: var(--ink); }
   .canvas-tip { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 
-  /* 自由画布左侧组件库 & 属性面板 */
-  .free-panel { display: flex; flex-direction: column; gap: 9px; }
-  .free-sec-title { font-size: 12px; font-weight: 700; color: var(--muted); margin: 1px 0 5px; display: flex; align-items: center; justify-content: space-between; }
-  .free-palette { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-  .free-add-btn { display: flex; align-items: center; gap: 7px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); cursor: pointer; font-size: 12.5px; font-weight: 550; text-align: left; }
+  /* 自由画布：左侧积木库 + 底部悬浮胶囊 HUD + 右侧实时属性与图层检查器 */
+  .free-panel { display: flex; flex-direction: column; gap: 11px; }
+  .free-sec-title { font-size: 11.5px; font-weight: 700; color: var(--muted); letter-spacing: .02em; margin: 0 0 6px; display: flex; align-items: center; justify-content: space-between; }
+  .free-combo-list { display: flex; flex-direction: column; gap: 6px; }
+  .free-combo-btn { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); cursor: pointer; text-align: left; }
+  .free-combo-btn:hover { border-color: var(--blue); background: var(--blue-soft); }
+  .free-combo-btn.featured { border-color: #b7c9ec; background: var(--blue-soft); }
+  .free-combo-btn .fc-ico { width: 28px; height: 28px; border-radius: 8px; background: var(--subtle); color: var(--blue); display: flex; align-items: center; justify-content: center; flex: none; }
+  .free-combo-btn.featured .fc-ico { background: var(--blue); color: #fff; }
+  .free-combo-btn .fc-ico svg { width: 15px; height: 15px; }
+  .free-combo-btn b { display: block; font-size: 12.5px; line-height: 1.25; }
+  .free-combo-btn small { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .free-shape-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .free-add-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 7px 4px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); cursor: pointer; font-size: 11px; font-weight: 550; text-align: center; }
   .free-add-btn:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
   .free-add-btn svg { width: 15px; height: 15px; flex: none; color: var(--blue); }
+  .free-ico-bar { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+  .free-ico-bar input { width: 100%; height: 28px; padding: 0 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--subtle); color: var(--ink); font-size: 12px; }
+  .free-ico-cats { display: flex; gap: 4px; flex-wrap: wrap; }
+  .free-ico-cats button { height: 22px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 11px; cursor: pointer; }
+  .free-ico-cats button.on { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); font-weight: 650; }
   .icon-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
-  .icon-pick-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); cursor: pointer; font-size: 11px; }
+  .icon-grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; max-height: 186px; overflow: auto; }
+  .icon-pick-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); cursor: pointer; font-size: 10.5px; }
   .icon-pick-btn:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
-  .icon-pick-btn svg { width: 16px; height: 16px; }
-  .free-inspector { padding: 11px 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); display: flex; flex-direction: column; gap: 8px; }
-  .free-inspector .grid { margin-top: 2px; }
-  .free-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
-  .free-subtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 4px; }
-  .free-subtabs button { height: 32px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; }
-  .free-subtabs button.on { background: var(--subtle); border-color: var(--line-strong); color: var(--ink); font-weight: 700; box-shadow: var(--shadow-sm); }
-  .free-tbl-bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); font-size: 12px; color: var(--muted); }
-  .free-tbl-bar input { width: 46px; height: 26px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--subtle); text-align: center; font-variant-numeric: tabular-nums; }
-  .free-canvas-bar { display: none; flex: none; align-items: center; flex-wrap: wrap; gap: 5px; padding: 6px 14px; background: var(--surface); border-bottom: 1px solid var(--line); z-index: 17; }
+  .icon-pick-btn svg { width: 15px; height: 15px; }
+  .free-tbl-bar { display: flex; align-items: center; gap: 6px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); font-size: 12px; color: var(--muted); }
+  .free-tbl-bar input { width: 42px; height: 25px; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--subtle); color: var(--ink); text-align: center; font-variant-numeric: tabular-nums; }
+  .free-ats-note { padding: 8px 10px; border: 1px dashed var(--line-strong); border-radius: 9px; background: var(--sidebar); font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+  /* 底部悬浮胶囊 HUD（替代顶部双工具条，释放完整纸面高度） */
+  .free-canvas-bar { display: none; position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); align-items: center; gap: 5px; padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: rgba(255, 255, 255, .94); backdrop-filter: blur(10px); box-shadow: 0 8px 24px rgba(15, 23, 42, .16); z-index: 24; max-width: calc(100% - 24px); white-space: nowrap; }
+  html[data-theme="dark"] .free-canvas-bar { background: rgba(24, 29, 40, .92); box-shadow: 0 10px 28px rgba(0, 0, 0, .45); }
   body.in-free-mode .free-canvas-bar { display: flex; }
+  body.in-free-mode .preview-canvas { padding-bottom: 78px; }
+  body.in-free-mode .toast { bottom: 68px; }
+  .free-canvas-bar .fcb-seg { display: inline-flex; align-items: center; padding: 2px; border-radius: 999px; background: var(--subtle); border: 1px solid var(--line); gap: 2px; }
+  .free-canvas-bar .fcb-seg button { height: 24px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+  .free-canvas-bar .fcb-seg button svg { width: 13px; height: 13px; }
+  .free-canvas-bar .fcb-seg button.on { background: var(--blue); color: #fff; }
   .free-canvas-bar .fcb-group { display: inline-flex; align-items: center; gap: 3px; }
-  .free-canvas-bar .btn.mini.icon-tool { width: 28px; padding: 0; }
-  .free-canvas-bar .btn.mini.on { background: var(--blue-soft) !important; border-color: #b8ccf0 !important; color: var(--blue) !important; }
-  .free-right-pane { display: none; flex: 1; overflow: auto; padding: 14px; flex-direction: column; gap: 14px; }
+  .free-canvas-bar .btn.mini { border-radius: 999px; height: 24px; padding: 0 8px; font-size: 11.5px; }
+  .free-canvas-bar .fcb-sep { width: 1px; height: 16px; background: var(--line); margin: 0 2px; }
+  /* 右侧实时属性与图层检查器 */
+  .free-right-pane { display: none; flex: 1; overflow: auto; padding: 13px; flex-direction: column; gap: 12px; }
   body.in-free-mode:not(.free-show-helper) #panel:not(.collapsed) .tabs,
   body.in-free-mode:not(.free-show-helper) #panel:not(.collapsed) .panel-body { display: none; }
   body.in-free-mode:not(.free-show-helper) #panel:not(.collapsed) .free-right-pane { display: flex; }
   .fr-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-  .fr-head b { font-size: 14.5px; color: var(--ink); }
-  .fr-sec { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-  .fr-sec:last-child { border-bottom: 0; padding-bottom: 0; }
-  .fr-sec-h { font-size: 12.5px; font-weight: 700; color: var(--ink); }
-  .fr-act-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--sidebar); color: var(--ink); text-align: left; cursor: pointer; }
-  .fr-act-btn:hover { border-color: var(--blue); background: var(--blue-soft); }
-  .fr-act-btn svg { width: 17px; height: 17px; flex: none; color: var(--blue); }
-  .fr-act-btn b { display: block; font-size: 13px; line-height: 1.25; }
-  .fr-act-btn small { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
-  .fr-act-btn.danger { color: var(--danger); }
-  .fr-act-btn.danger svg { color: var(--danger); }
-  .fr-act-btn.danger:hover { border-color: #f1c4c0; background: #fdf3f2; }
+  .fr-head b { font-size: 14px; color: var(--ink); }
+  .fr-card { padding: 10px 11px; border: 1px solid var(--line); border-radius: 11px; background: var(--sidebar); display: flex; flex-direction: column; gap: 8px; }
+  .fr-sec-h { font-size: 12px; font-weight: 700; color: var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .fr-xy-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .fr-xy-grid label { display: flex; flex-direction: column; gap: 2px; font-size: 10.5px; color: var(--muted); }
+  .fr-xy-grid input { width: 100%; height: 26px; padding: 0 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .fr-swatches { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .fr-dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line-strong); cursor: pointer; padding: 0; }
+  .fr-dot:hover { transform: scale(1.12); }
+  .fr-paper-segs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 3px; border-radius: 8px; background: var(--subtle); border: 1px solid var(--line); }
+  .fr-paper-segs button { height: 25px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer; }
+  .fr-paper-segs button.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
+  .fr-details { padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--sidebar); }
+  .fr-details summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--ink); display: flex; align-items: center; justify-content: space-between; list-style: none; }
+  .fr-details summary::-webkit-details-marker { display: none; }
+  .fr-details-body { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
   .paper-bg-dots { display: flex; gap: 8px; align-items: center; }
-  .pbg-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line-strong); cursor: pointer; }
+  .pbg-dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-strong); cursor: pointer; }
   .pbg-dot.on { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(36, 88, 184, .22); }
+  html[data-theme="dark"] .free-combo-btn.featured { border-color: #365694; background: rgba(77, 134, 240, .16); }
 
   /* 精细排版矩阵弹窗 + 我的样式预设 + 评分趋势/勋章弹窗 */
   .typo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
@@ -1065,31 +1089,29 @@
           </div>
         </div>
       </div>
-      <div class="free-canvas-bar" id="freeCanvasBar" role="toolbar" aria-label="自由画布工具栏">
-        <div class="fcb-group">
-          <button class="btn mini ghost icon-tool on" type="button" id="ftSelect" data-ft-tool="select" title="选择与框选工具 (V)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 3l14 9-7 1.8L9 21z"/></svg></button>
-          <button class="btn mini ghost icon-tool" type="button" id="ftPen" data-ft-tool="pen" title="自由手绘画笔 (P)：在纸面拖动画矢量线或签名"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
-          <button class="btn mini ghost icon-tool" type="button" id="ftPan" data-ft-tool="pan" title="抓手平移画布 (H)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8l-1.5-1.5a2 2 0 0 0-2.8 2.8l4.8 4.8A4 4 0 0 0 9.3 21H15a4 4 0 0 0 4-4v-5a2 2 0 0 0-1-1z"/></svg></button>
-        </div>
-        <span class="pb-sep"></span>
-        <div class="fcb-group">
-          <button class="btn mini ghost icon-tool" type="button" data-cmd="undo" title="撤销 (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></button>
-          <button class="btn mini ghost icon-tool" type="button" data-cmd="redo" title="重做 (Ctrl+Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m15 14 5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg></button>
-          <button class="btn mini ghost" type="button" id="ftDup" data-ft-op="dup" title="复制选中元素 (Ctrl+D)">复制</button>
-          <button class="btn mini ghost" type="button" id="ftDel" data-ft-op="del" title="删除选中元素 (Delete)">删除</button>
-          <button class="btn mini ghost" type="button" id="ftGroup" data-ft-op="group" title="编组多选元素 (Ctrl+G)">编组</button>
-          <button class="btn mini ghost" type="button" id="ftUngroup" data-ft-op="ungroup" title="解组 (Ctrl+Shift+G)">解组</button>
-        </div>
-        <span class="pb-sep"></span>
-        <label class="chk" title="8px 网格吸附与元素智能对齐磁吸线"><input type="checkbox" id="ftSnap" checked>吸附</label>
-        <label class="chk" title="在纸面上显示 16px 辅助参考网格（不打印）"><input type="checkbox" id="ftGrid" checked>网格</label>
-        <span class="grow"></span>
-        <button class="btn mini ghost" type="button" id="ftHelperToggle" data-ft-op="toggleHelper" title="在右侧切换画布设置 / 体检与 JD 助手">切到体检助手</button>
-        <button class="btn mini" type="button" id="ftReset" data-ft-op="resetAll" title="清空所有自由装饰并恢复 A4 竖版默认纸张">恢复原排版</button>
-      </div>
       <div class="preview-canvas" id="previewCanvas">
         <div class="canvas-meta"><span class="page-pill" id="pageBadge"><b>第 1 页</b> · A4 分页</span><span class="canvas-tip" id="canvasTip">提示：单击跳到对应格 · 双击纸面文字可直接就地修改</span></div>
         <div class="preview-scale" id="previewScale"><iframe id="preview" title="简历预览"></iframe></div>
+      </div>
+      <div class="free-canvas-bar" id="freeCanvasBar" role="toolbar" aria-label="自由画布悬浮控制条">
+        <div class="fcb-seg" role="group" aria-label="画布工具">
+          <button type="button" id="ftSelect" class="on" data-ft-tool="select" title="指针与框选 (V)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-7 1.8L9 21z"/></svg>指针</button>
+          <button type="button" id="ftPen" data-ft-tool="pen" title="手绘矢量线 / 签名 (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>手绘</button>
+          <button type="button" id="ftPan" data-ft-tool="pan" title="拖动画布视图 (H)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8l-1.5-1.5a2 2 0 0 0-2.8 2.8l4.8 4.8A4 4 0 0 0 9.3 21H15a4 4 0 0 0 4-4v-5a2 2 0 0 0-1-1z"/></svg>平移</button>
+        </div>
+        <span class="fcb-sep"></span>
+        <div class="fcb-group">
+          <button class="btn mini ghost" type="button" id="ftCenter" data-ft-op="centerSheet" title="将选中元素水平居中到纸面">纸面居中</button>
+          <button class="btn mini ghost" type="button" id="ftDup" data-ft-op="dup" title="复制选中元素 (Ctrl+D)">复制</button>
+          <button class="btn mini ghost" type="button" id="ftGroup" data-ft-op="group" title="编组多选元素 (Ctrl+G)">编组</button>
+          <button class="btn mini ghost" type="button" id="ftUngroup" data-ft-op="ungroup" title="解组 (Ctrl+Shift+G)">解组</button>
+          <button class="btn mini ghost" type="button" id="ftDel" data-ft-op="del" title="删除选中元素 (Delete)">删除</button>
+        </div>
+        <span class="fcb-sep"></span>
+        <label class="chk" title="8px 网格吸附与元素智能对齐磁吸线"><input type="checkbox" id="ftSnap" checked>磁吸</label>
+        <label class="chk" title="显示 16px 辅助网格（不打印）"><input type="checkbox" id="ftGrid" checked>网格</label>
+        <span class="fcb-sep"></span>
+        <button class="btn mini ghost" type="button" id="ftHelperToggle" data-ft-op="toggleHelper" title="右侧切换属性检查器 / 体检与 JD 助手">体检助手</button>
       </div>
     </div>
     <div class="pane-resizer" id="resizerRight" role="separator" aria-orientation="vertical" title="拖动调整助手栏宽度"></div>

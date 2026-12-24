@@ -59,9 +59,11 @@ const state = {
   freeSelected: new Set(), // 自由画布选中的元素 id
   freeSnap: true, // 自由画布 8px 网格与智能磁吸
   freeGrid: true, // 自由画布显示辅助网格
-  freeSubTab: 'add', // 自由画布左栏子页签：add | layers
+  freeSubTab: 'add', // 保留兼容字段
   freeTool: 'select', // 自由画布工具：select | pen | pan
   freeShowHelper: false, // 自由画布下右侧是否切回体检/JD 助手
+  freeIconCat: 'all', // 自由画布图标分类筛选：all | contact | dev | badge
+  freeIconQuery: '', // 自由画布图标搜索词
   lastFocusedPath: '', // 最近聚焦的文本框路径（用于图标库快捷插入）
   safeGuide: false, // 预览屏幕显示页边距安全线
   appsFilter: 'all', // 投递筛选：all | active | due | offer | closed
@@ -201,67 +203,75 @@ function editorStatsHtml(r) {
   return `<span>共 <b>${m.totalChars}</b> 字</span><span>·</span><span><b>${m.bulletCount}</b> 条要点</span><span>·</span><span>均长 <b>${m.avgBulletChars}</b> 字</span><span>·</span><span>扫读约 <b>${m.skimSec}s</b></span>`;
 }
 
+const FREE_ICON_CATS = {
+  contact: new Set(['mail', 'phone', 'location', 'globe', 'wechat', 'qq', 'telegram', 'linkedin']),
+  dev: new Set(['github', 'gitee', 'code', 'link', 'portfolio', 'layers', 'chart', 'bolt']),
+  badge: new Set(['edu', 'work', 'award', 'star', 'spark', 'user', 'arrow', 'douyin']),
+};
+function freeIconsGridHtml() {
+  const cat = state.freeIconCat || 'all';
+  const q = str(state.freeIconQuery).trim().toLowerCase();
+  const entries = Object.entries(INLINE_ICONS).filter(([k, v]) => {
+    if (cat !== 'all' && !(FREE_ICON_CATS[cat] && FREE_ICON_CATS[cat].has(k))) return false;
+    if (q && !`${k} ${v.label}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  return entries.length
+    ? entries.map(([k, v]) => `<button type="button" class="icon-pick-btn" data-free-icon="${k}" title="点击放置「${esc(v.label)}」图标">${inlineIconSvg(k, 15)}<span>${esc(v.label)}</span></button>`).join('')
+    : '<span class="hint" style="grid-column:1/-1;margin:4px 0">没有匹配的图标</span>';
+}
+
 function renderFreeEditor(stickyBar) {
-  const r = R();
-  const items = Array.isArray(r.layout.freeItems) ? r.layout.freeItems : [];
-  const selIds = [...state.freeSelected].filter((id) => items.some((x) => x.id === id));
-  const single = selIds.length === 1 ? items.find((x) => x.id === selIds[0]) : null;
-  const sub = state.freeSubTab === 'layers' ? 'layers' : 'add';
-  const subTabs = `<div class="free-subtabs" role="tablist"><button type="button" class="${sub === 'add' ? 'on' : ''}" data-free-sub="add">添加元素</button><button type="button" class="${sub === 'layers' ? 'on' : ''}" data-free-sub="layers">画布元素 ${items.length}</button></div>`;
-  let bodyHtml = '';
-  if (sub === 'add') {
-    const textPal = [
-      ['text', '文字', 'M4 7V4h16v3M9 20h6M12 4v16'],
-      ['heading', '标题', 'M4 6h16M4 12h10M4 18h14'],
-      ['expCard', '经历板块', 'M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'],
-      ['dualCol', '双栏板块', 'M3 4h18v16H3zM12 4v16'],
-    ].map(([k, lb, d]) => `<button type="button" class="free-add-btn" data-free-add="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="${d}"/></svg><span>${lb}</span></button>`).join('');
-    const shapePal = [
-      ['image', '上传图片', 'M3 5h18v14H3zM8 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm13 6-5-5-6 6-2-2-5 4'],
-      ['rect', '矩形', 'M4 4h16v16H4z'],
-      ['circle', '圆形', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'],
-      ['triangle', '三角形', 'M12 4 21 20H3z'],
-      ['line', '分隔线', 'M3 12h18'],
-      ['band', '标题色带', 'M3 7h18v10H3z'],
-    ].map(([k, lb, d]) => `<button type="button" class="free-add-btn" data-free-add="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="${d}"/></svg><span>${lb}</span></button>`).join('');
-    const icons = Object.entries(INLINE_ICONS).map(([k, v]) => `<button type="button" class="icon-pick-btn" data-free-icon="${k}" title="添加「${esc(v.label)}」图标到画布">${inlineIconSvg(k, 16)}<span>${esc(v.label)}</span></button>`).join('');
-    bodyHtml = `
-      <div><div class="free-sec-title">文字与板块</div><div class="free-palette">${textPal}</div></div>
-      <div><div class="free-sec-title">图片与图形</div><div class="free-palette">${shapePal}</div></div>
-      <div><div class="free-sec-title">常用图标（24 个原创矢量）</div><div class="icon-grid">${icons}</div></div>
-      <div>
-        <div class="free-sec-title">表格</div>
-        <div class="free-tbl-bar">
-          <input type="number" id="freeTblRows" min="1" max="12" value="3" aria-label="表格行数"><span>行 ×</span>
-          <input type="number" id="freeTblCols" min="1" max="8" value="2" aria-label="表格列数"><span>列</span>
-          <button type="button" class="btn mini primary" style="margin-left:auto" data-free-add="table">插入</button>
-        </div>
-        <p class="hint" style="margin-top:4px">表格可整体拖动与缩放，双击任意单元格可直接在纸面修改文字。</p>
-      </div>`;
-  } else {
-    const kindLabel = { text: '文字', heading: '标题', expCard: '经历', dualCol: '双栏', table: '表格', band: '色带', rect: '矩形', circle: '圆形', triangle: '三角', line: '细线', icon: '图标', image: '图片', path: '画笔' };
-    const alignBar = selIds.length >= 2 ? `<div class="free-inspector"><div class="free-sec-title" style="margin:0">已多选 ${selIds.length} 个元素 · 对齐与编组</div><div class="align-bar"><button class="btn mini" type="button" data-free-align="left">左对齐</button><button class="btn mini" type="button" data-free-align="cx">水平居中</button><button class="btn mini" type="button" data-free-align="top">顶对齐</button><button class="btn mini" type="button" data-free-align="cy">垂直居中</button><button class="btn mini" type="button" data-free-op="group">编组</button><button class="btn mini danger" type="button" data-free-op="del">删除</button></div></div>` : '';
-    const insp = single ? `<div class="free-inspector">
-      <div class="free-sec-title" style="margin:0"><span>${kindLabel[single.kind] || single.kind}（${single.x}, ${single.y}）</span><div class="row"><button class="btn mini" type="button" data-free-op="lock" title="锁定后不可拖动，防止误触背景">${single.locked ? '解锁' : '锁定'}</button><button class="btn mini" type="button" data-free-op="dup">复制</button><button class="btn mini danger" type="button" data-free-op="del">删除</button></div></div>
-      ${['text', 'heading', 'rect', 'band', 'expCard', 'dualCol'].includes(single.kind) ? `<label class="f">${single.kind === 'expCard' ? '名称 / 角色' : single.kind === 'dualCol' ? '左栏内容' : '文字内容'}<textarea data-free-prop="text" rows="2">${esc(single.text)}</textarea></label>` : ''}
-      ${single.kind === 'expCard' ? `<label class="f">时间 / 右侧说明<input data-free-prop="subtext" value="${attr(single.subtext || '')}"></label>` : ''}
-      ${single.kind === 'expCard' || single.kind === 'dualCol' ? `<label class="f">${single.kind === 'expCard' ? '正文要点' : '右栏内容'}<textarea data-free-prop="col2" rows="2">${esc(single.col2 || '')}</textarea></label>` : ''}
-      <div class="grid">
-        <label class="f">主色 / 文字色<input type="color" data-free-prop="color" value="${single.color || resolveAccent(r.layout).main}"></label>
-        <label class="f">填充底色<input type="color" data-free-prop="fill" value="${single.fill && single.fill !== 'transparent' ? single.fill : resolveAccent(r.layout).soft}"></label>
-        ${single.kind === 'path' ? `<label class="f">线宽 (px)<input type="number" min="1" max="14" data-free-prop="strokeWidth" value="${single.strokeWidth || 2}"></label>` : `<label class="f">字号 (px)<input type="number" min="8" max="48" data-free-prop="fontSize" value="${single.fontSize || 12}"></label>`}
-        <label class="f">透明度<input type="range" min="0.1" max="1" step="0.05" data-free-prop="opacity" value="${single.opacity != null ? single.opacity : 1}"></label>
-        <label class="f">宽 (px)<input type="number" min="12" max="1300" data-free-prop="w" value="${single.w}"></label>
-        <label class="f">高 (px)<input type="number" min="2" max="1200" data-free-prop="h" value="${single.h}"></label>
+  const shapes = [
+    ['text', '文本框', 'M4 7V4h16v3M9 20h6M12 4v16'],
+    ['heading', '主标题', 'M4 6h16M4 12h10M4 18h14'],
+    ['band', '标题色带', 'M3 8h18v8H3z'],
+    ['line', '分隔线', 'M3 12h18'],
+    ['rect', '矩形框', 'M4 4h16v16H4z'],
+    ['circle', '圆形', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'],
+    ['triangle', '三角形', 'M12 4 21 20H3z'],
+    ['image', '本地图片', 'M3 5h18v14H3zM8 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm13 6-5-5-6 6-2-2-5 4'],
+  ].map(([k, lb, d]) => `<button type="button" class="free-add-btn" data-free-add="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="${d}"/></svg><span>${lb}</span></button>`).join('');
+  const cat = state.freeIconCat || 'all';
+  const catBtns = [['all', '全部'], ['contact', '联系'], ['dev', '开发'], ['badge', '徽标']]
+    .map(([k, lb]) => `<button type="button" class="${cat === k ? 'on' : ''}" data-icon-cat="${k}">${lb}</button>`).join('');
+  const bodyHtml = `
+    <div>
+      <div class="free-sec-title"><span>简历积木（一键置入）</span></div>
+      <div class="free-combo-list">
+        <button type="button" class="free-combo-btn featured" data-free-add="kpiStrip"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19h16M7 16v-5M12 16V7M17 16v-8"/></svg></span><div><b>数据亮点条（自动提取简历数字）</b><small>从当前简历抓取 3 组量化成果，双击可改</small></div></button>
+        <button type="button" class="free-combo-btn" data-free-add="expCard"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span><div><b>项目 / 经历卡片</b><small>含主题色左竖条、时间栏与要点区</small></div></button>
+        <button type="button" class="free-combo-btn" data-free-add="dualCol"><span class="fc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 4h18v16H3zM12 4v16"/></svg></span><div><b>双栏对照 / 技能区</b><small>左右分栏排版，适合技能分组或优势对比</small></div></button>
       </div>
-      <div class="row"><button class="btn mini" type="button" data-free-op="front">置顶图层</button><button class="btn mini" type="button" data-free-op="back">置底图层</button><button class="btn mini" type="button" data-free-op="nofill">透明底色</button></div>
-    </div>` : (alignBar || '<p class="hint" style="margin:0">单击右侧纸面元素选中，拖空白处可框选多个；双击文字或表格单元格可就地改字；方向键 1px 微调（Shift 8px）。</p>');
-    const layersHtml = items.length
-      ? `<div><div class="free-sec-title">图层顺序（自顶向下）</div><div class="layer-list" style="max-height:360px">${items.slice().reverse().map((x) => `<div class="layer-row${state.freeSelected.has(x.id) ? ' on' : ''}" data-free-layer="${esc(x.id)}"><span class="tag">${kindLabel[x.kind] || x.kind}</span><span class="lr-name">${esc(x.text || (x.kind === 'icon' ? (INLINE_ICONS[x.icon] && INLINE_ICONS[x.icon].label) || x.icon : x.kind === 'table' ? `${x.rows}×${x.cols} 表格` : `${x.w}×${x.h}`))}</span>${x.locked ? '<span title="已锁定">🔒</span>' : ''}${x.groupId ? '<span class="tag">组</span>' : ''}<button type="button" class="btn mini ghost" data-free-del-id="${esc(x.id)}" title="删除此图层">×</button></div>`).join('')}</div></div>`
-      : '<div class="empty">画布上还没有自由元素。<br>点上方「添加元素」往纸面放文字、板块、图形、表格或矢量图标，或用顶栏「画笔 (P)」直接手绘。</div>';
-    bodyHtml = `${insp}${layersHtml}`;
+    </div>
+    <div>
+      <div class="free-sec-title"><span>二维矩阵表</span></div>
+      <div class="free-tbl-bar">
+        <input type="number" id="freeTblRows" min="1" max="12" value="3" aria-label="表格行数"><span>行 ×</span>
+        <input type="number" id="freeTblCols" min="1" max="8" value="2" aria-label="表格列数"><span>列</span>
+        <button type="button" class="btn mini primary" style="margin-left:auto" data-free-add="table">生成表格</button>
+      </div>
+    </div>
+    <div>
+      <div class="free-sec-title"><span>基础图形与标注</span></div>
+      <div class="free-shape-grid">${shapes}</div>
+    </div>
+    <div>
+      <div class="free-sec-title"><span>矢量图标库（24）</span></div>
+      <div class="free-ico-bar">
+        <input type="search" id="freeIconSearch" value="${attr(state.freeIconQuery || '')}" placeholder="搜索图标（如：微信、GitHub、星标）…" autocomplete="off">
+        <div class="free-ico-cats">${catBtns}</div>
+      </div>
+      <div class="icon-grid-5" id="freeIconGrid">${freeIconsGridHtml()}</div>
+    </div>
+    <div class="free-ats-note">提示：右侧实时调整选中元素坐标与图层；网申机读正文建议保留在「表单」里，自由叠层用于数据卡、徽标和版面修饰。</div>`;
+  const keepSearch = document.activeElement && document.activeElement.id === 'freeIconSearch';
+  const pos = keepSearch ? document.activeElement.selectionStart : null;
+  editorEl.innerHTML = `${stickyBar}<div class="free-panel">${bodyHtml}</div>`;
+  if (keepSearch && $('freeIconSearch')) {
+    $('freeIconSearch').focus();
+    if (pos != null) try { $('freeIconSearch').setSelectionRange(pos, pos); } catch (e) { /* ignore */ }
   }
-  editorEl.innerHTML = `${stickyBar}<div class="free-panel">${subTabs}${bodyHtml}</div>`;
   renderFreeRightPane();
   applyFreeBodyMode();
 }
@@ -269,38 +279,71 @@ function renderFreeEditor(stickyBar) {
 function renderFreeRightPane() {
   const pane = $('freeRightPane');
   if (!pane || !state.library) return;
-  const l = R().layout;
+  const r = R();
+  const l = r.layout;
+  const ac = resolveAccent(l);
+  const items = Array.isArray(l.freeItems) ? l.freeItems : [];
+  const selIds = [...state.freeSelected].filter((id) => items.some((x) => x.id === id));
+  const single = selIds.length === 1 ? items.find((x) => x.id === selIds[0]) : null;
+  const kindLabel = { text: '文本', heading: '标题', expCard: '经历卡', dualCol: '双栏', table: '表格', band: '色带', rect: '矩形', circle: '圆形', triangle: '三角', line: '细线', icon: '图标', image: '图片', path: '手绘' };
+  const swatches = [ac.main, ac.sub, l.textColor || '#151515', '#64748b', '#e2e8f0', '#ffffff'];
+  let inspHtml = '';
+  if (single) {
+    inspHtml = `<div class="fr-card">
+      <div class="fr-sec-h"><span>选中：${kindLabel[single.kind] || single.kind}</span><div class="row"><button class="btn mini" type="button" data-free-op="lock" title="锁定后不可拖动">${single.locked ? '解锁' : '锁定'}</button><button class="btn mini" type="button" data-free-op="centerSheet" title="水平居中到纸面">居中</button><button class="btn mini danger" type="button" data-free-op="del">删除</button></div></div>
+      <div class="fr-xy-grid">
+        <label>X<input type="number" min="0" max="1400" data-free-prop="x" value="${single.x}"></label>
+        <label>Y<input type="number" min="0" max="2600" data-free-prop="y" value="${single.y}"></label>
+        <label>宽<input type="number" min="12" max="1300" data-free-prop="w" value="${single.w}"></label>
+        <label>高<input type="number" min="2" max="1200" data-free-prop="h" value="${single.h}"></label>
+      </div>
+      ${['text', 'heading', 'rect', 'band', 'expCard', 'dualCol'].includes(single.kind) ? `<label class="f">${single.kind === 'expCard' ? '名称 / 角色' : single.kind === 'dualCol' ? '左栏内容' : '文字内容'}<textarea data-free-prop="text" rows="2">${esc(single.text)}</textarea></label>` : ''}
+      ${single.kind === 'expCard' ? `<label class="f">时间 / 右侧说明<input data-free-prop="subtext" value="${attr(single.subtext || '')}"></label>` : ''}
+      ${single.kind === 'expCard' || single.kind === 'dualCol' ? `<label class="f">${single.kind === 'expCard' ? '正文要点' : '右栏内容'}<textarea data-free-prop="col2" rows="2">${esc(single.col2 || '')}</textarea></label>` : ''}
+      <div class="row" style="justify-content:space-between"><span class="muted" style="font-size:11.5px">主色快选</span><div class="fr-swatches">${swatches.map((hex) => `<button type="button" class="fr-dot" data-free-swatch="color:${hex}" style="background:${hex}" title="主色 ${hex}"></button>`).join('')}<input type="color" data-free-prop="color" value="${single.color || ac.main}" style="width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer" title="自选主色"></div></div>
+      <div class="row" style="justify-content:space-between"><span class="muted" style="font-size:11.5px">填充底色</span><div class="fr-swatches">${[ac.soft, '#ffffff', '#f8fafc', '#fef9e7', ac.main].map((hex) => `<button type="button" class="fr-dot" data-free-swatch="fill:${hex}" style="background:${hex}" title="填充 ${hex}"></button>`).join('')}<input type="color" data-free-prop="fill" value="${single.fill && single.fill !== 'transparent' ? single.fill : ac.soft}" style="width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer" title="自选底色"><button class="btn mini ghost" type="button" data-free-op="nofill">透明</button></div></div>
+      <div class="grid" style="margin-top:0">
+        ${single.kind === 'path' ? `<label class="f">线宽 (px)<input type="number" min="1" max="14" data-free-prop="strokeWidth" value="${single.strokeWidth || 2}"></label>` : `<label class="f">字号 (px)<input type="number" min="8" max="48" data-free-prop="fontSize" value="${single.fontSize || 12}"></label>`}
+        <label class="f">不透明度<input type="range" min="0.1" max="1" step="0.05" data-free-prop="opacity" value="${single.opacity != null ? single.opacity : 1}"></label>
+      </div>
+      <div class="row"><button class="btn mini" type="button" data-free-op="front">置顶</button><button class="btn mini" type="button" data-free-op="back">置底</button><button class="btn mini" type="button" data-free-op="dup">复制</button></div>
+    </div>`;
+  } else if (selIds.length >= 2) {
+    inspHtml = `<div class="fr-card">
+      <div class="fr-sec-h"><span>已多选 ${selIds.length} 个图层</span><button class="btn mini danger" type="button" data-free-op="del">删除</button></div>
+      <div class="align-bar"><button class="btn mini" type="button" data-free-align="left">左对齐</button><button class="btn mini" type="button" data-free-align="cx">水平居中</button><button class="btn mini" type="button" data-free-align="top">顶对齐</button><button class="btn mini" type="button" data-free-align="cy">垂直居中</button><button class="btn mini primary" type="button" data-free-op="group">编组</button><button class="btn mini" type="button" data-free-op="ungroup">解组</button></div>
+    </div>`;
+  } else {
+    inspHtml = '<div class="fr-card"><div class="fr-sec-h"><span>选中属性</span><span class="muted" style="font-weight:400">未选中元素</span></div><p class="hint" style="margin:0">从左侧放一个「数据亮点条」、卡片、图形或图标，或在纸面上单击选中元素，即可在此精调坐标、配色与字号。双击文字或表格单元格可直接在纸面修改。</p></div>';
+  }
+  const layersHtml = `<div class="fr-card">
+    <div class="fr-sec-h"><span>图层管理（${items.length}）</span>${items.length ? '<button class="btn mini ghost" type="button" data-ft-op="clear" title="只清空自由叠层，保留表单简历正文">清空叠层</button>' : ''}</div>
+    ${items.length
+      ? `<div class="layer-list" style="max-height:220px">${items.slice().reverse().map((x) => `<div class="layer-row${state.freeSelected.has(x.id) ? ' on' : ''}" data-free-layer="${esc(x.id)}"><span class="tag">${kindLabel[x.kind] || x.kind}</span><span class="lr-name">${esc(x.text || (x.kind === 'icon' ? (INLINE_ICONS[x.icon] && INLINE_ICONS[x.icon].label) || x.icon : x.kind === 'table' ? `${x.rows}×${x.cols} 表格` : `${x.w}×${x.h}`))}</span>${x.locked ? '<span title="已锁定">🔒</span>' : ''}${x.groupId ? '<span class="tag">组</span>' : ''}<button type="button" class="btn mini ghost" data-free-del-id="${esc(x.id)}" title="删除此图层">×</button></div>`).join('')}</div>`
+      : '<p class="hint" style="margin:0">当前纸面还没有叠层元素。可用左侧积木库添加，或用底部胶囊切换「手绘 (P)」直接画线。</p>'}
+  </div>`;
   const paper = CANVAS_PAPERS[l.canvasPaper] ? l.canvasPaper : 'a4v';
   const pw = paper === 'a4h' ? 1123 : (paper === 'custom' && l.canvasW ? l.canvasW : 794);
   const ph = paper === 'a4h' ? 794 : (paper === 'custom' && l.canvasH ? l.canvasH : 1123);
   const bg = (l.paperBg || '#ffffff').toLowerCase();
-  const count = Array.isArray(l.freeItems) ? l.freeItems.length : 0;
-  pane.innerHTML = `
-    <div class="fr-head"><b>画布设置</b><button class="btn mini ghost" type="button" data-ft-op="toggleHelper">切到体检 / JD 助手</button></div>
-    <div class="fr-sec">
-      <div class="fr-sec-h">当前纸张</div>
-      <label class="f">纸张预设
-        <select id="frPaperSel">${Object.entries(CANVAS_PAPERS).map(([k, v]) => `<option value="${k}" ${k === paper ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
-      </label>
-      <div class="grid" style="margin-top:2px">
-        <label class="f">宽度 px<input type="number" id="frPaperW" min="480" max="1400" value="${pw}"></label>
-        <label class="f">高度 px<input type="number" id="frPaperH" min="480" max="2200" value="${ph}"></label>
+  const paperOpen = paper !== 'a4v' || bg !== '#ffffff' || state.freePaperOpen ? ' open' : '';
+  const paperHtml = `<details class="fr-details" id="frPaperDetails"${paperOpen}>
+    <summary><span>纸张规格与底色</span><span class="muted" style="font-weight:400">${CANVAS_PAPERS[paper].label} · ${pw}×${ph}</span></summary>
+    <div class="fr-details-body">
+      <div class="fr-paper-segs" role="group" aria-label="纸张规格">
+        <button type="button" class="${paper === 'a4v' ? 'on' : ''}" data-free-paper="a4v">A4 竖版</button>
+        <button type="button" class="${paper === 'a4h' ? 'on' : ''}" data-free-paper="a4h">A4 横版</button>
+        <button type="button" class="${paper === 'custom' ? 'on' : ''}" data-free-paper="custom">自定义</button>
       </div>
-      <div class="row" style="justify-content:space-between;margin-top:2px"><span class="muted">纸张底色</span><div class="paper-bg-dots">${[['#ffffff', '纯白'], ['#fdfbf7', '暖纸白'], ['#f4f6f9', '浅雾灰']].map(([hex, lb]) => `<button type="button" class="pbg-dot${bg === hex ? ' on' : ''}" data-paper-bg="${hex}" style="background:${hex}" title="${lb}"></button>`).join('')}</div></div>
+      <div class="grid" style="margin-top:0">
+        <label class="f">宽 (px)<input type="number" id="frPaperW" min="480" max="1400" value="${pw}"></label>
+        <label class="f">高 (px)<input type="number" id="frPaperH" min="480" max="2200" value="${ph}"></label>
+      </div>
+      <div class="row" style="justify-content:space-between"><span class="muted" style="font-size:11.5px">纸张底色</span><div class="paper-bg-dots">${[['#ffffff', '纯白'], ['#fdfbf7', '暖纸白'], ['#f4f6f9', '浅雾灰']].map(([hex, lb]) => `<button type="button" class="pbg-dot${bg === hex ? ' on' : ''}" data-paper-bg="${hex}" style="background:${hex}" title="${lb}"></button>`).join('')}</div></div>
+      <div class="row" style="justify-content:space-between"><button class="btn mini" type="button" data-ft-op="resetPaper">恢复 A4 默认纸张</button><button class="btn mini danger" type="button" data-ft-op="resetAll" ${items.length || l.canvasPaper || l.paperBg ? '' : 'disabled'}>重置全部画布</button></div>
     </div>
-    <div class="fr-sec">
-      <div class="fr-sec-h">页面操作</div>
-      <button class="fr-act-btn" type="button" data-ft-op="resetPaper"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/></svg><div><b>恢复默认纸张</b><small>回到标准 A4 竖版（794 × 1123）与纯白底色</small></div></button>
-      <button class="fr-act-btn danger" type="button" data-ft-op="clear" ${count ? '' : 'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/></svg><div><b>清空本页装饰（${count}）</b><small>移除自由画布元素，保留原有简历正文</small></div></button>
-    </div>
-    <div class="fr-sec">
-      <div class="fr-sec-h">导出与备份</div>
-      <button class="fr-act-btn" type="button" data-cmd="pdf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><div><b>导出 PDF</b><small>完整文字型简历，适合投递与打印</small></div></button>
-      <button class="fr-act-btn" type="button" data-cmd="exportSvg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><div><b>本页 SVG</b><small>矢量格式，便于后续设计精修</small></div></button>
-      <button class="fr-act-btn" type="button" data-cmd="exportPng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 16-5-5-6 6-2-2-5 4"/></svg><div><b>本页 PNG（2x 高清）</b><small>图片格式，适合微信/社群脱敏分享</small></div></button>
-      <button class="fr-act-btn" type="button" data-cmd="saveAs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg><div><b>可编辑备份（JSON）</b><small>保存全部内容、画布装饰与排版</small></div></button>
-      <button class="fr-act-btn" type="button" data-cmd="md"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg><div><b>导出文字（Markdown）</b><small>提取结构化正文，便于复制与归档</small></div></button>
-    </div>`;
+  </details>`;
+  pane.innerHTML = `<div class="fr-head"><b>属性与图层</b><button class="btn mini ghost" type="button" data-ft-op="toggleHelper">切到体检 / JD 助手</button></div>${inspHtml}${layersHtml}${paperHtml}`;
 }
 
 function renderEditor() {
@@ -1100,6 +1143,27 @@ function addFreeItem(kind, extra) {
   const ac = resolveAccent(r.layout);
   const n = r.layout.freeItems.length;
   const off = (n % 6) * 24;
+  if (kind === 'kpiStrip') {
+    const kpis = extractResumeKpis(r);
+    const bs = paperBaseSize(r.layout);
+    const pw = bs.w;
+    const w = Math.min(680, pw - 96);
+    const smartY = state.fill && state.fill < 0.86 ? Math.min(bs.h - 110, Math.round(state.fill * 1020) + 28) : 150 + off;
+    const item = {
+      id: uid('fl'), kind: 'table', x: Math.max(24, Math.round((pw - w) / 2)), y: Math.max(48, smartY), w, h: 66,
+      text: '', fill: '#ffffff', stroke: ac.main, color: r.layout.textColor || '#151515',
+      fontSize: 11.5, opacity: 1, radius: 6, icon: 'star',
+      rows: 2, cols: 3, cells: [...kpis.map((k) => k.label), ...kpis.map((k) => `**${k.value}**`)],
+      groupId: '',
+    };
+    r.layout.freeItems.push(item);
+    state.freeSelected.clear();
+    state.freeSelected.add(item.id);
+    state.freeTool = 'select';
+    changed(true);
+    toast('已根据当前简历量化数字生成「数据亮点条」（双击任意单元格可改字）');
+    return;
+  }
   const rows = kind === 'table' ? Math.max(1, Math.min(12, Number(($('freeTblRows') && $('freeTblRows').value) || 3))) : 3;
   const cols = kind === 'table' ? Math.max(1, Math.min(8, Number(($('freeTblCols') && $('freeTblCols').value) || 2))) : 2;
   const cells = [];
@@ -1196,7 +1260,17 @@ function runFreeOp(op) {
     return;
   }
   if (!sel.length) return;
-  if (op === 'lock') {
+  if (op === 'centerSheet') {
+    const pw = paperBaseSize(r.layout).w;
+    const chosen = items.filter((x) => state.freeSelected.has(x.id) && !x.locked);
+    if (!chosen.length) { toast('选中元素已锁定，请先解锁'); return; }
+    const minX = Math.min(...chosen.map((x) => x.x));
+    const maxX = Math.max(...chosen.map((x) => x.x + x.w));
+    const dx = Math.round((pw - (maxX - minX)) / 2) - minX;
+    chosen.forEach((m) => { m.x = Math.max(0, Math.min(1300, m.x + dx)); });
+    changed(true);
+    toast('已水平居中到纸面（可撤销）');
+  } else if (op === 'lock') {
     const m = items.find((x) => x.id === sel[0]);
     if (!m) return;
     if (m.locked) delete m.locked; else m.locked = true;
@@ -1535,17 +1609,14 @@ function applyFreeBodyMode() {
   if ($('ftSelect')) $('ftSelect').classList.toggle('on', state.freeTool === 'select');
   if ($('ftPen')) $('ftPen').classList.toggle('on', state.freeTool === 'pen');
   if ($('ftPan')) $('ftPan').classList.toggle('on', state.freeTool === 'pan');
+  if ($('ftCenter')) $('ftCenter').disabled = !selIds.length;
   if ($('ftDup')) $('ftDup').disabled = !selIds.length;
   if ($('ftDel')) $('ftDel').disabled = !selIds.length;
   if ($('ftGroup')) $('ftGroup').disabled = selIds.length < 2;
   if ($('ftUngroup')) $('ftUngroup').disabled = !hasGrp;
   if ($('ftSnap')) $('ftSnap').checked = !!state.freeSnap;
   if ($('ftGrid')) $('ftGrid').checked = !!state.freeGrid;
-  if ($('ftHelperToggle')) $('ftHelperToggle').textContent = state.freeShowHelper ? '切回画布设置' : '切到体检助手';
-  if ($('ftReset')) {
-    const l = state.library ? R().layout : {};
-    $('ftReset').disabled = !(items.length || l.canvasPaper || l.paperBg);
-  }
+  if ($('ftHelperToggle')) $('ftHelperToggle').textContent = state.freeShowHelper ? '属性图层' : '体检助手';
   try {
     const doc = iframe.contentDocument;
     if (!doc || !doc.body) return;
@@ -2215,32 +2286,36 @@ function onFieldInput(ev) {
 }
 editorEl.addEventListener('input', (ev) => {
   if (ev.target && ev.target.id === 'mdEditorText') { state.mdDraft = ev.target.value; updateMdGutter(); return; }
-  const fp = ev.target && ev.target.dataset && ev.target.dataset.freeProp;
-  if (fp && !refuseReadonly()) {
-    const items = Array.isArray(R().layout.freeItems) ? R().layout.freeItems : [];
-    const id = [...state.freeSelected][0];
-    const it = items.find((x) => x.id === id);
-    if (!it) return;
-    const v = ev.target.value;
-    if (['fontSize', 'w', 'h'].includes(fp)) it[fp] = Math.max(2, Number(v) || it[fp]);
-    else if (fp === 'strokeWidth') it.strokeWidth = Math.max(1, Math.min(14, Number(v) || 2));
-    else if (fp === 'opacity') it.opacity = Math.max(0.1, Math.min(1, Number(v) || 1));
-    else it[fp] = v;
-    changed(false);
+  if (ev.target && ev.target.id === 'freeIconSearch') {
+    state.freeIconQuery = ev.target.value;
+    if ($('freeIconGrid')) $('freeIconGrid').innerHTML = freeIconsGridHtml();
     return;
   }
   onFieldInput(ev);
 });
-editorEl.addEventListener('change', (ev) => {
-  if (ev.target && ev.target.id === 'freeSnapChk') { state.freeSnap = ev.target.checked; applyFreeBodyMode(); return; }
-  if (ev.target && ev.target.id === 'freeGridChk') { state.freeGrid = ev.target.checked; applyFreeBodyMode(); return; }
-});
+function applyFreePropInput(target) {
+  const fp = target && target.dataset && target.dataset.freeProp;
+  if (!fp || refuseReadonly()) return false;
+  const items = Array.isArray(R().layout.freeItems) ? R().layout.freeItems : [];
+  const id = [...state.freeSelected][0];
+  const it = items.find((x) => x.id === id);
+  if (!it) return true;
+  const v = target.value;
+  if (fp === 'x') it.x = Math.max(0, Math.min(1400, Math.round(Number(v) || 0)));
+  else if (fp === 'y') it.y = Math.max(0, Math.min(2600, Math.round(Number(v) || 0)));
+  else if (['fontSize', 'w', 'h'].includes(fp)) it[fp] = Math.max(2, Number(v) || it[fp]);
+  else if (fp === 'strokeWidth') it.strokeWidth = Math.max(1, Math.min(14, Number(v) || 2));
+  else if (fp === 'opacity') it.opacity = Math.max(0.1, Math.min(1, Number(v) || 1));
+  else it[fp] = v;
+  changed(false);
+  return true;
+}
 $('freeCanvasBar').addEventListener('click', (ev) => {
   const toolBtn = ev.target.closest('[data-ft-tool]');
   if (toolBtn) {
     state.freeTool = toolBtn.dataset.ftTool;
     applyFreeBodyMode();
-    const tip = { select: '选择与框选工具 (V)：单击选中、拖空白框选多个、双击改字', pen: '画笔工具 (P)：在纸面按住拖动即可手绘线条', pan: '抓手平移工具 (H)：在纸面按住拖动即可平移画布' };
+    const tip = { select: '指针与框选 (V)：单击选中、拖空白框选多个、双击改字', pen: '手绘工具 (P)：在纸面按住拖动即可绘制矢量线', pan: '平移工具 (H)：按住拖动可平移画布视图' };
     toast(tip[state.freeTool] || '');
     return;
   }
@@ -2251,9 +2326,54 @@ $('freeCanvasBar').addEventListener('change', (ev) => {
   if (ev.target && ev.target.id === 'ftSnap') { state.freeSnap = ev.target.checked; return; }
   if (ev.target && ev.target.id === 'ftGrid') { state.freeGrid = ev.target.checked; applyFreeBodyMode(); return; }
 });
+$('freeRightPane').addEventListener('input', (ev) => { applyFreePropInput(ev.target); });
+$('freeRightPane').addEventListener('toggle', (ev) => {
+  if (ev.target && ev.target.id === 'frPaperDetails') state.freePaperOpen = ev.target.open;
+}, true);
 $('freeRightPane').addEventListener('click', (ev) => {
+  const delBtn = ev.target.closest('[data-free-del-id]');
+  if (delBtn) {
+    ev.stopPropagation();
+    state.freeSelected.clear();
+    state.freeSelected.add(delBtn.dataset.freeDelId);
+    runFreeOp('del');
+    return;
+  }
+  const lay = ev.target.closest('[data-free-layer]');
+  if (lay) {
+    const id = lay.dataset.freeLayer;
+    if (ev.shiftKey) { if (state.freeSelected.has(id)) state.freeSelected.delete(id); else state.freeSelected.add(id); }
+    else { state.freeSelected.clear(); state.freeSelected.add(id); }
+    applyFreeBodyMode();
+    renderFreeRightPane();
+    return;
+  }
+  const sw = ev.target.closest('[data-free-swatch]');
+  if (sw && !refuseReadonly()) {
+    const [prop, val] = sw.dataset.freeSwatch.split(':');
+    const items = Array.isArray(R().layout.freeItems) ? R().layout.freeItems : [];
+    const it = items.find((x) => x.id === [...state.freeSelected][0]);
+    if (it && (prop === 'color' || prop === 'fill')) { it[prop] = val; changed(true); }
+    return;
+  }
+  const align = ev.target.closest('[data-free-align]');
+  if (align) { alignFreeSelected(align.dataset.freeAlign); return; }
+  const fop = ev.target.closest('[data-free-op]');
+  if (fop && !fop.disabled) { runFreeOp(fop.dataset.freeOp); return; }
   const opBtn = ev.target.closest('[data-ft-op]');
   if (opBtn && !opBtn.disabled) { runFreeOp(opBtn.dataset.ftOp); return; }
+  const pBtn = ev.target.closest('[data-free-paper]');
+  if (pBtn && !refuseReadonly()) {
+    const v = pBtn.dataset.freePaper;
+    const l = R().layout;
+    state.freePaperOpen = true;
+    if (v === 'a4v') { delete l.canvasPaper; delete l.canvasW; delete l.canvasH; }
+    else if (v === 'a4h') { l.canvasPaper = 'a4h'; delete l.canvasW; delete l.canvasH; }
+    else { l.canvasPaper = 'custom'; l.canvasW = l.canvasW || 794; l.canvasH = l.canvasH || 1123; }
+    changed(true);
+    setTimeout(fitZoom, 60);
+    return;
+  }
   const bgBtn = ev.target.closest('[data-paper-bg]');
   if (bgBtn && !refuseReadonly()) {
     const hex = bgBtn.dataset.paperBg;
@@ -2265,17 +2385,9 @@ $('freeRightPane').addEventListener('click', (ev) => {
 $('freeRightPane').addEventListener('change', (ev) => {
   if (refuseReadonly()) { renderFreeRightPane(); return; }
   const l = R().layout;
-  if (ev.target && ev.target.id === 'frPaperSel') {
-    const v = ev.target.value;
-    if (v === 'a4v') { delete l.canvasPaper; delete l.canvasW; delete l.canvasH; }
-    else if (v === 'a4h') { l.canvasPaper = 'a4h'; delete l.canvasW; delete l.canvasH; }
-    else { l.canvasPaper = 'custom'; l.canvasW = l.canvasW || 794; l.canvasH = l.canvasH || 1123; }
-    changed(true);
-    setTimeout(fitZoom, 60);
-    return;
-  }
   if (ev.target && (ev.target.id === 'frPaperW' || ev.target.id === 'frPaperH')) {
     const cur = paperBaseSize(l);
+    state.freePaperOpen = true;
     l.canvasPaper = 'custom';
     l.canvasW = Math.max(480, Math.min(1400, Math.round(Number($('frPaperW').value) || cur.w)));
     l.canvasH = Math.max(480, Math.min(2200, Math.round(Number($('frPaperH').value) || cur.h)));
@@ -2431,6 +2543,13 @@ editorEl.addEventListener('mousedown', (ev) => {
 });
 
 editorEl.addEventListener('click', async (ev) => {
+  const icoCat = ev.target.closest('[data-icon-cat]');
+  if (icoCat) {
+    state.freeIconCat = icoCat.dataset.iconCat;
+    editorEl.querySelectorAll('[data-icon-cat]').forEach((b) => b.classList.toggle('on', b.dataset.iconCat === state.freeIconCat));
+    if ($('freeIconGrid')) $('freeIconGrid').innerHTML = freeIconsGridHtml();
+    return;
+  }
   const freeSub = ev.target.closest('[data-free-sub]');
   if (freeSub) {
     state.freeSubTab = freeSub.dataset.freeSub;
