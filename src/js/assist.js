@@ -43,15 +43,26 @@ function jdAnalysisLines(resume) {
   return out.length > 1 ? out : [];
 }
 
+/** 求职阶段与审阅语气上下文：语气只影响措辞风格，不改变事实护栏与证据门槛。 */
+function stageToneLines(resume, toneOverride) {
+  const out = [];
+  const st = resume.target && resume.target.stage && STAGES[resume.target.stage];
+  if (st && resume.target.stage) out.push(`求职阶段：${st.label}（${st.hint}）。`);
+  const tk = REVIEW_TONES[toneOverride] ? toneOverride : (resume.target && REVIEW_TONES[resume.target.tone] ? resume.target.tone : 'classic');
+  const tn = REVIEW_TONES[tk];
+  if (tn && tk !== 'classic') out.push(`表达与审阅语气：${tn.label}（${tn.hint}；语气只影响表述风格，绝不放宽事实真实性要求）。`);
+  return out;
+}
+
 /** 整份简历的改写提示词。联系方式与姓名已脱敏；隐藏的经历不发送；备注不发送。 */
-function resumePrompt(resume, taskKey) {
+function resumePrompt(resume, taskKey, toneOverride) {
   const task = AI_TASKS[taskKey] || AI_TASKS.polish;
   const rules = AI_RULES.concat([
     '保持结构不变：「## 分区」「### 经历」「- **小标题**：内容」的写法和顺序都不变；不增删分区、经历和要点，小标题可以微调。',
     `每条要点不超过 ${task.limit} 个字。`,
   ]);
   return ['你是一位严谨的中文技术简历编辑。请按要求改写下面这份简历，只输出改写后的完整 Markdown，不要解释，不要放进代码块。', '',
-    `任务：${task.text}`, ...(taskKey === 'jd' ? jdLines(resume) : []), '',
+    `任务：${task.text}`, ...stageToneLines(resume, toneOverride), ...(taskKey === 'jd' ? jdLines(resume) : []), '',
     '硬性规则：', ...rules.map((r, i) => `${i + 1}. ${r}`), '',
     // 联系方式对改写没用：打码后的 155****7501 也露了 7 位，整行不发
     // 正文里的链接照发（keepLinks）：脱敏会把它换成“链接已隐藏”，回复贴回来就把真实链接改没了
@@ -59,13 +70,13 @@ function resumePrompt(resume, taskKey) {
 }
 
 /** 单条要点的改写提示词；withMemo 时把备注作为“事实边界”一起发送。 */
-function bulletPrompt(resume, base, taskKey, withMemo) {
+function bulletPrompt(resume, base, taskKey, withMemo, toneOverride) {
   const task = AI_TASKS[taskKey] || AI_TASKS.polish;
   const m = base.match(/^sections\.(\d+)\.entries\.(\d+)\.bullets\.(\d+)$/);
   const e = resume.sections[+m[1]].entries[+m[2]];
   const b = e.bullets[+m[3]];
   const lines = ['你是一位严谨的中文技术简历编辑。请改写下面这一条简历要点，只输出改写后的一行，格式为：**小标题**：内容。不要解释，不要给多个版本。', '',
-    `任务：${task.text}`, `所在经历：${[e.org, e.role].filter(Boolean).join(' · ')}${e.subtitle ? `（${plain(e.subtitle)}）` : ''}`,
+    `任务：${task.text}`, ...stageToneLines(resume, toneOverride), `所在经历：${[e.org, e.role].filter(Boolean).join(' · ')}${e.subtitle ? `（${plain(e.subtitle)}）` : ''}`,
     ...(taskKey === 'jd' ? jdLines(resume) : []), '', `要点原文：${b.label ? `**${b.label}**：` : ''}${b.text}`];
   const facts = memoText(b.memo); // 只发真正写了的内容，不把模板提示语当事实
   if (withMemo && facts) lines.push('', '事实边界（我自己的备注，只用来约束你不要写过头，不要写进要点）：', facts);
@@ -464,6 +475,16 @@ function factGuard(before, after, ctx) {
   if (a && Array.from(b).length >= 20 && Array.from(a).length < Array.from(b).length * 0.4) w.push({ level: 'warn', msg: `改写后只剩原来的 ${Math.round(Array.from(a).length / Array.from(b).length * 100)}%，可能丢了内容` });
   const claims = STRONG_CLAIMS.filter((x) => a.includes(x) && !b.includes(x));
   if (claims.length) w.push({ level: 'warn', msg: `新增夸大用词「${claims.join('」「')}」` });
+  // 阶段/状态越界护栏：原文写明“未上线/尚未完成/计划/沙箱/仅测试”，改写后不能变成“已上线/已落地/生产环境已”
+  const unshipped = /(?:尚未|未曾|还未)?(?:未上线|未发布|未合并|未落地|未投产|待验证|计划|拟于|预计|仅在(?:本地|测试|沙箱))/;
+  const shipped = /(?:已上线|已发布|已合并|已投产|生产环境已|线上实际|全面落地|上线运行)/;
+  if (unshipped.test(b) && !unshipped.test(a) && shipped.test(a)) {
+    w.push({ level: 'danger', msg: '原文标明了未上线 / 计划 / 局部验证边界，改写后写成了“已上线 / 已落地”，交付状态失真' });
+  }
+  const otherOwner = /(?:由)?(?:团队|导师|同事|研发同学|开发同学|组长)(?:主要|独立)?(?:负责|主导|完成|修复)/;
+  if (otherOwner.test(b) && /(?:本人|我|独立|全权)(?:主导|负责|完成|修复)/.test(a)) {
+    w.push({ level: 'danger', msg: '原文明确是团队 / 他人负责的部分，改写后变成了本人主导或独立完成' });
+  }
   const al = caseFix(a).toLowerCase();
   const known = caseFix(`${b}\n${memo}\n${(ctx && ctx.resumeText) || ''}`).toLowerCase();
   const terms = TECH_TERMS.filter(([name, aliases]) => {
@@ -918,4 +939,188 @@ function findBulletIn(resume, id) {
     for (const e of s.entries) { const b = e.bullets.find((x) => x.id === id); if (b) return b; }
   }
   return null;
+}
+
+/* ---------- Markdown 双向直编同步（保留原有 id、面试备注、图标与隐藏项） ---------- */
+function mergeFromMarkdown(current, mdText) {
+  const parsed = parseResumeText(cleanPasted(mdText), current.layout);
+  if (parsed.reason) return { resume: null, stats: parsed.stats, preservedMemos: 0, reason: parsed.reason };
+  const next = clone(parsed.resume);
+  // 保留 Markdown 里不体现的元数据：照片、版式、目标岗位/JD、面试准备稿
+  next.layout = clone(current.layout);
+  next.target = clone(current.target);
+  next.prep = clone(current.prep);
+  next.profile.photo = current.profile.photo;
+  let preservedMemos = 0;
+  const usedSec = new Set();
+  const inheritItems = (curList, nextList) => {
+    const usedC = new Set();
+    const visibleCur = curList.map((it, k) => ({ it, k })).filter(({ it }) => !it.hidden);
+    nextList.forEach((ni) => {
+      let hit = null;
+      if (ni.label) hit = visibleCur.find(({ it, k }) => !usedC.has(k) && it.label === ni.label);
+      if (!hit) {
+        let best = null;
+        visibleCur.forEach((c) => {
+          if (usedC.has(c.k)) return;
+          const sc = similarity(rawItem(c.it), rawItem(ni));
+          if (sc >= 0.4 && (!best || sc > best.sc)) best = { c, sc };
+        });
+        if (best) hit = best.c;
+      }
+      if (hit) {
+        usedC.add(hit.k);
+        ni.id = hit.it.id;
+        if (hit.it.memo) { ni.memo = hit.it.memo; preservedMemos += 1; }
+      }
+    });
+    // 原本隐藏的要点 / 技能行：Markdown 导出时没印出来，同步回来时保留在末尾不丢
+    curList.filter((it) => it.hidden).forEach((it) => nextList.push(clone(it)));
+  };
+  next.sections.forEach((ns) => {
+    const hitS = bestMatch(current.sections, (cs) => (cs.kind !== ns.kind ? 0 : normTitle(cs.title) === normTitle(ns.title) ? 1 : similarity(cs.title, ns.title)), usedSec, 0.5);
+    if (!hitS) return;
+    ns.id = hitS.x.id;
+    if (ns.kind === 'lines') { inheritItems(hitS.x.lines, ns.lines); return; }
+    const usedE = new Set();
+    const visibleEntriesCur = hitS.x.entries.filter((e) => !e.hidden);
+    ns.entries.forEach((ne) => {
+      const hitE = bestMatch(visibleEntriesCur, (ce) => similarity(`${ce.org}${ce.role}`, `${ne.org}${ne.role}`), usedE, 0.45);
+      if (!hitE) return;
+      ne.id = hitE.x.id;
+      ne.logo = hitE.x.logo;
+      ne.logoData = hitE.x.logoData;
+      if (hitE.x.memo) { ne.memo = hitE.x.memo; preservedMemos += 1; }
+      inheritItems(hitE.x.bullets, ne.bullets);
+    });
+    // 原本隐藏的整段经历保留在分区末尾
+    hitS.x.entries.filter((e) => e.hidden).forEach((e) => ns.entries.push(clone(e)));
+  });
+  return { resume: normalize(next).value, stats: parsed.stats, preservedMemos, reason: '' };
+}
+
+/* ---------- 离线 HTML 体检诊断报告（编辑部杂志风，可独立打开或脱敏分享） ---------- */
+function diagnosticReportHtml(resume, opts) {
+  const o = opts || {};
+  const r = o.mask ? maskedResume(resume) : resume;
+  const issues = o.issues || lintResume(resume, { fill: o.fill, mask: false, geom: o.geom });
+  const health = resumeHealth(resume, issues, { fill: o.fill, geom: o.geom, avail: o.avail });
+  const badges = typeof resumeBadges === 'function' ? resumeBadges(resume, issues, health, o) : [];
+  const skim = skimStats(r);
+  const hasJd = !!(resume.target && str(resume.target.jd).trim());
+  const jdM = hasJd ? matchJd(resume, resume.target.jd) : null;
+  const conds = hasJd ? jdConditions(resume, resume.target.jd, o.avail) : [];
+  const stageLabel = resume.target && resume.target.stage && STAGES[resume.target.stage] ? STAGES[resume.target.stage].label : '通用阶段';
+  const nameTitle = o.mask ? maskedFileName(resume) : exportFileName(resume);
+  const lvLabel = { error: '必改', warn: '建议', info: '提醒' };
+  const toneCls = (sc) => (sc == null ? '' : sc >= 80 ? 'ok' : sc >= 60 ? 'warn' : 'bad');
+  const circ = 213.63; // 2 * pi * 34
+  const dashOffset = (circ * (1 - Math.max(0, Math.min(100, health.total)) / 100)).toFixed(2);
+  const verdict = health.capped
+    ? `存在 ${health.blockers} 处必改项（封顶 65）`
+    : health.total >= 85 ? '可直接投递水准' : health.total >= 70 ? '建议精修后投递' : '建议先逐项修复';
+  const earnedCount = badges.filter((b) => b.earned).length;
+  const badgesHtml = badges.length
+    ? `<div class="badges-wrap"><div class="badges-cap">客观里程碑徽章 <span>${earnedCount}/${badges.length} 已达成</span></div><div class="badges">${badges.map((b) => `<span class="ach${b.earned ? ' earned' : ''}" title="${esc(b.desc)}"><i>${b.earned ? '✓' : '○'}</i><b>${esc(b.title)}</b><small>${esc(b.desc)}</small></span>`).join('')}</div></div>`
+    : '';
+  const dimsHtml = health.dims.map((d) => `<div class="dim"><div class="dim-top"><span class="k">${esc(d.label)}</span><b class="${toneCls(d.score)}">${d.score == null ? '—' : `${d.score} 分`}</b></div><div class="bar"><i class="${toneCls(d.score)}" style="width:${d.score == null ? 0 : d.score}%"></i></div><div class="hint">${esc(d.hint)}</div></div>`).join('');
+  const errN = issues.filter((i) => i.level === 'error').length;
+  const warnN = issues.filter((i) => i.level === 'warn').length;
+  const infoN = issues.filter((i) => i.level === 'info').length;
+  const issuesHtml = issues.length
+    ? issues.map((i, idx) => `<div class="iss lv-${i.level}"><span class="no">${String(idx + 1).padStart(2, '0')}</span><span class="tag">${lvLabel[i.level]}</span><span class="msg">${esc(i.msg)}</span></div>`).join('')
+    : '<p class="ok-box">✓ 未检出格式或明显内容问题，可结合「面试准备」逐条演练追问口径。</p>';
+  let jdHtml = '';
+  if (jdM) {
+    const core = jdM.terms.filter((t) => !t.bonus && !t.basic && !t.noise);
+    const depthTag = { strong: '强证据·带结果', used: '经历应用', skill_only: '仅技能栏' };
+    const chip = (t) => `<span class="chip ${t.status === 'covered' ? (t.depth === 'strong' ? 'ev-strong' : t.depth === 'skill_only' ? 'ev-skill' : 'ev-used') : t.status}">${esc(t.name)}${t.depth && depthTag[t.depth] ? ` <small>${depthTag[t.depth]}</small>` : t.via ? ` <small>写:${esc(t.via)}</small>` : ''}</span>`;
+    jdHtml = `<section class="sec"><div class="sec-head"><h2>岗位匹配与证据深度</h2><span class="sec-meta">表面覆盖 ${jdM.covered}/${jdM.total} · 经历印证度 ${jdM.evidenceScore}%</span></div>
+      ${conds.length ? `<div class="conds">${conds.map((c) => `<div class="cond c-${c.status}"><b>${esc(c.kind)}</b><span class="c-need">${esc(c.need)}</span><small>${esc(c.why)}</small></div>`).join('')}</div>` : ''}
+      <div class="chips">${core.map(chip).join('') || '<span class="muted">未识别到核心技能词</span>'}</div></section>`;
+  }
+  const skimHtml = skim.entries.length
+    ? `<section class="sec"><div class="sec-head"><h2>HR 6 秒扫读视角</h2><span class="sec-meta">${skim.entries.filter((e) => e.result).length}/${skim.entries.length} 段经历含加粗量化结果 · 加粗占比 ${skim.boldPct}%</span></div>
+      <div class="sk-grid">${skim.entries.map((e) => `<div class="sk"><b>${esc(e.name)}${e.role ? ` <small>· ${esc(e.role)}</small>` : ''}</b><div class="sk-body">${e.result ? `<span class="ok">✓ ${esc(e.result)}</span>` : e.unboldResult ? `<span class="warn">! 有结果但未加粗：${esc(e.unboldResult)}</span>` : '<span class="warn">! 暂无一眼可见的量化结果</span>'}</div></div>`).join('')}</div></section>`
+    : '';
+  const targetMeta = resume.target.company ? `${resume.target.company}${resume.target.role ? ` · ${resume.target.role}` : ''}` : '';
+  const css = `*{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
+body{margin:0;padding:28px 20px;background:#f4f2ec;color:#1b2230;font:13px/1.65 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+.wrap{max-width:900px;margin:0 auto;background:#fffdf9;border:1px solid #e4dfd4;border-radius:16px;overflow:hidden;box-shadow:0 16px 42px rgba(20,28,44,.08)}
+.cover{display:flex;align-items:center;justify-content:space-between;gap:22px;padding:28px 32px 24px;background:linear-gradient(135deg,#1d2b48 0%,#263c67 100%);color:#f7f5ef}
+.kicker{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#c9d6ee;font-weight:700;margin-bottom:6px}
+.cover h1{margin:0 0 8px;font-size:24px;line-height:1.25;letter-spacing:-.01em;color:#fff}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pill{display:inline-flex;align-items:center;padding:2px 10px;border-radius:999px;font-size:11.5px;background:rgba(255,255,255,.13);color:#edf1f9;border:1px solid rgba(255,255,255,.18)}
+.pill.safe{background:rgba(46,164,90,.24);border-color:rgba(126,227,160,.45);color:#dff8e7}
+.pill.raw{background:rgba(240,176,58,.24);border-color:rgba(245,208,125,.45);color:#fff1cc}
+.gauge-card{flex:none;display:flex;flex-direction:column;align-items:center;padding:12px 16px;border-radius:14px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);min-width:146px}
+.gauge{position:relative;width:82px;height:82px}.gauge svg{width:82px;height:82px;transform:rotate(-90deg)}
+.gauge circle{fill:none;stroke-width:6.5}.g-bg{stroke:rgba(255,255,255,.2)}.g-fg{stroke:#6ee7a8;stroke-linecap:round}
+.g-fg.warn{stroke:#f6c25b}.g-fg.bad{stroke:#f7857c}
+.g-num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:24px;line-height:1;color:#fff;font-variant-numeric:tabular-nums}
+.g-num small{font-size:10px;font-weight:500;color:#cbd6ea;margin-top:2px}
+.g-verdict{margin-top:6px;font-size:11.5px;color:#e5ebf7;text-align:center;font-weight:600}
+.body{padding:24px 32px 28px}
+.badges-wrap{margin-bottom:22px;padding:14px 16px;border:1px solid #eae4d8;border-radius:12px;background:#faf7f0}
+.badges-cap{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:#3d4a63;margin-bottom:10px}.badges-cap span{font-weight:600;color:#6b768a}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.ach{display:grid;grid-template-columns:18px 1fr;gap:1px 6px;padding:7px 10px;border-radius:9px;border:1px solid #e6e1d6;background:#fff;color:#6c7585}
+.ach i{grid-row:span 2;font-style:normal;font-weight:800;font-size:13px;line-height:1.4;text-align:center;color:#9aa3b2}
+.ach b{font-size:12px;color:#4a5568}.ach small{font-size:11px;line-height:1.4;color:#7a8496}
+.ach.earned{border-color:#b7ddc3;background:#effaf2}.ach.earned i,.ach.earned b{color:#166534}.ach.earned small{color:#356648}
+.sec{margin-top:22px;padding-top:18px;border-top:1px solid #ece7dd}.sec:first-child{margin-top:0;padding-top:0;border-top:0}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.sec h2{margin:0;font-size:16px;color:#1d2b48;padding-left:10px;border-left:3.5px solid #2458b8}
+.sec-meta{font-size:12px;color:#616c7f}
+.dims{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.dim{padding:11px 13px;border:1px solid #eae6dd;border-radius:10px;background:#fff}
+.dim-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px}.dim-top .k{font-weight:700;color:#1f2a44}
+.dim-top b.ok{color:#167940}.dim-top b.warn{color:#b36200}.dim-top b.bad{color:#c9362b}
+.bar{height:7px;border-radius:999px;background:#ebeef4;overflow:hidden;margin-bottom:5px}.bar i{display:block;height:100%;border-radius:999px;background:#2458b8}.bar i.ok{background:#1d8546}.bar i.warn{background:#d98400}.bar i.bad{background:#cc352b}
+.hint,.muted{color:#616c7f;font-size:12px}.ok{color:#167940;font-weight:600}.warn{color:#a35a00}
+.ok-box{padding:12px 14px;border-radius:10px;background:#effaf2;border:1px solid #b7ddc3;color:#166534;font-weight:600;margin:0}
+.iss-sum{display:inline-flex;gap:10px;font-size:12px;color:#616c7f}.iss-sum b{color:#1b2230}
+.iss{display:flex;align-items:flex-start;gap:10px;padding:9px 10px;border-bottom:1px solid #f0ece3;break-inside:avoid}
+.iss:last-child{border-bottom:0}.iss .no{color:#919baa;font-family:Consolas,monospace;font-weight:700;font-size:12px;min-width:22px;padding-top:1px}
+.iss .tag{padding:1px 7px;border-radius:5px;font-size:11px;font-weight:700;white-space:nowrap}
+.iss .msg{flex:1;min-width:0}
+.lv-error .tag{background:#fdecea;color:#c9362b}.lv-warn .tag{background:#fff4e0;color:#a35a00}.lv-info .tag{background:#eef1f6;color:#5a6475}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chip{padding:3px 10px;border-radius:999px;font-size:12px;border:1px solid transparent}
+.chip.ev-strong{background:#dff3e5;color:#156231;border-color:#a9dcb9;font-weight:700}.chip.ev-used{background:#e6f4ea;color:#1d7a3e}.chip.ev-skill{background:#eef3fc;color:#2458b8;border-style:dashed;border-color:#b7ccf1}.chip.missing{background:#fdecea;color:#c9362b}.chip.similar,.chip.hidden{background:#fff4e0;color:#a35a00}.chip.alt{background:#eef7f0;color:#1d7a3e}
+.conds{display:flex;flex-direction:column;gap:5px;margin-bottom:8px}
+.cond{display:flex;flex-wrap:wrap;gap:6px 10px;padding:6px 10px;border-radius:8px;font-size:12px}.cond .c-need{font-weight:600}.cond.c-no{background:#fdecea;color:#8c1d18}.cond.c-ok{background:#eef7f0;color:#166534}.cond.c-ask{background:#f4f6fa;color:#3d4a63}
+.sk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.sk{padding:10px 12px;border:1px solid #eae6dd;border-radius:10px;background:#fff;break-inside:avoid}.sk b{display:block;color:#1f2a44;margin-bottom:4px}.sk b small{font-weight:400;color:#6b768a}.sk-body{font-size:12.5px}
+.foot{margin-top:24px;padding-top:12px;border-top:1px solid #ece7dd;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;color:#7a8496;font-size:11.5px}
+@media print{body{background:#fff;padding:0}.wrap{box-shadow:none;border:0;border-radius:0}}`;
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${esc(`简历体检报告-${nameTitle}`)}</title><style>${css}</style></head><body><div class="wrap">
+    <header class="cover">
+      <div>
+        <div class="kicker">Resume Workbench · 简历体检与岗位诊断报告</div>
+        <h1>${esc(nameTitle)}</h1>
+        <div class="pills">
+          <span class="pill">${esc(stageLabel)}</span>
+          ${targetMeta ? `<span class="pill">目标：${esc(targetMeta)}</span>` : ''}
+          <span class="pill ${o.mask ? 'safe' : 'raw'}">${o.mask ? '已脱敏（可安全分享）' : '未脱敏（分享前请检查隐私）'}</span>
+          <span class="pill">${esc(new Date().toLocaleString('zh-CN', { hour12: false }))}</span>
+        </div>
+      </div>
+      <div class="gauge-card">
+        <div class="gauge">
+          <svg viewBox="0 0 82 82"><circle class="g-bg" cx="41" cy="41" r="34"/><circle class="g-fg ${toneCls(health.total)}" cx="41" cy="41" r="34" stroke-dasharray="${circ}" stroke-dashoffset="${dashOffset}"/></svg>
+          <div class="g-num">${health.total}<small>/ 100</small></div>
+        </div>
+        <div class="g-verdict">${esc(verdict)}</div>
+      </div>
+    </header>
+    <main class="body">
+      ${badgesHtml}
+      <section class="sec"><div class="sec-head"><h2>五维健康度诊断</h2><span class="sec-meta">本机规则评分 · 仅供参考</span></div><div class="dims">${dimsHtml}</div></section>
+      ${jdHtml}
+      <section class="sec"><div class="sec-head"><h2>体检问题明细</h2><span class="iss-sum"><span>必改 <b>${errN}</b></span><span>建议 <b>${warnN}</b></span><span>提醒 <b>${infoN}</b></span></span></div>${issuesHtml}</section>
+      ${skimHtml}
+      <footer class="foot"><span>由「简历工作台」在浏览器本机 100% 离线生成</span><span>规则评分不代表招聘方最终筛选结果</span></footer>
+    </main>
+  </div></body></html>`;
 }

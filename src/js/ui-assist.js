@@ -2,15 +2,27 @@
 
 /* =================== AI 改写 =================== */
 const WARN_TONE = { danger: 'red', warn: 'amber', info: 'gray' };
+const API_KEY_SESSION = 'resume-studio.apiKey.session';
 let aiTimer = 0;
+let apiAbort = null;
 
 function openAi(mode, base) {
   state.ai = { mode, base: base || '', checked: new Map(), props: [] };
   const hasJd = !!R().target.jd.trim();
   $('aiTask').innerHTML = Object.entries(AI_TASKS).map(([k, t]) => `<option value="${k}" ${k === 'jd' && !hasJd ? 'disabled' : ''}>${t.label}${k === 'jd' && !hasJd ? '（先在「JD 匹配」粘贴 JD）' : ''}</option>`).join('');
   $('aiTask').value = 'polish';
+  $('aiTone').innerHTML = Object.entries(REVIEW_TONES).map(([k, t]) => `<option value="${k}" title="${attr(t.hint)}">${t.label}</option>`).join('');
+  $('aiTone').value = (R().target && REVIEW_TONES[R().target.tone]) ? R().target.tone : 'classic';
   $('aiMemo').checked = false;
   $('aiMemoWrap').hidden = mode !== 'bullet';
+  // 还原非敏感的 API 地址与模型名；API Key 仅保留在当前会话 sessionStorage
+  const api = state.prefs.api || {};
+  $('apiUrl').value = api.url || 'https://api.deepseek.com/v1';
+  $('apiModel').value = api.model || 'deepseek-chat';
+  try { $('apiKey').value = sessionStorage.getItem(API_KEY_SESSION) || ''; } catch (e) { $('apiKey').value = ''; }
+  $('apiStatus').textContent = '发送前请确认上方提示词已隐去真实姓名与联系方式；返回结果仍走下方「逐条审阅 + 事实护栏」。';
+  $('apiAbortBtn').hidden = true;
+  $('apiRunBtn').disabled = false;
   if (mode === 'bullet') {
     const it = getPath(R(), base);
     const m = base.match(/^sections\.(\d+)\.entries\.(\d+)/);
@@ -31,7 +43,8 @@ function openAi(mode, base) {
 function refreshAiPrompt() {
   const ai = state.ai;
   const task = $('aiTask').value;
-  $('aiPrompt').value = ai.mode === 'bullet' ? bulletPrompt(R(), ai.base, task, $('aiMemo').checked) : resumePrompt(R(), task);
+  const tone = $('aiTone').value;
+  $('aiPrompt').value = ai.mode === 'bullet' ? bulletPrompt(R(), ai.base, task, $('aiMemo').checked, tone) : resumePrompt(R(), task, tone);
   $('aiSendHint').textContent = ai.mode === 'bullet'
     ? `发出去的是这一条和所在经历的名称${$('aiMemo').checked ? '，以及这条的面试备注' : '；备注不发送'}${task === 'jd' ? '，以及 JD' : ''}。`
     : `发出去的内容不含姓名（只留姓）、电话、邮箱、城市和照片；隐藏的经历、面试备注不发送${task === 'jd' ? '；会附上 JD' : ''}。`;
@@ -78,7 +91,70 @@ function renderAiReview() {
 }
 
 $('aiTask').addEventListener('change', () => { refreshAiPrompt(); });
+$('aiTone').addEventListener('change', () => {
+  if (!state.readonly) { R().target.tone = $('aiTone').value; changed(false); }
+  refreshAiPrompt();
+});
 $('aiMemo').addEventListener('change', () => { refreshAiPrompt(); });
+
+/* 可选直连 OpenAI / DeepSeek 兼容接口：用户显式触发，发上方已脱敏提示词，返回后仍走事实护栏逐条审阅 */
+$('aiDlg').addEventListener('close', () => { if (apiAbort) { apiAbort.abort(); apiAbort = null; } });
+$('apiAbortBtn').addEventListener('click', () => {
+  if (apiAbort) { apiAbort.abort(); apiAbort = null; }
+  $('apiAbortBtn').hidden = true;
+  $('apiRunBtn').disabled = false;
+  $('apiStatus').textContent = '已中止本次请求。';
+});
+$('apiRunBtn').addEventListener('click', async () => {
+  const rawUrl = $('apiUrl').value.trim().replace(/\/+$/, '');
+  const model = $('apiModel').value.trim();
+  const key = $('apiKey').value.trim();
+  const prompt = $('aiPrompt').value.trim();
+  if (!rawUrl || !model || !key) { $('apiStatus').textContent = '请先填好接口地址、模型名和个人 API Key。'; return; }
+  let urlObj;
+  try { urlObj = new URL(rawUrl); } catch (e) { $('apiStatus').textContent = '接口地址格式不对（需要 https://... 或本机 http://127.0.0.1:...）。'; return; }
+  const isLocal = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(urlObj.hostname);
+  if (urlObj.protocol !== 'https:' && !(urlObj.protocol === 'http:' && isLocal)) {
+    $('apiStatus').textContent = '为保护密钥安全，外部接口必须使用 https://（仅本机代理允许 http://）。';
+    return;
+  }
+  state.prefs.api = { url: rawUrl, model };
+  savePrefs();
+  try { sessionStorage.setItem(API_KEY_SESSION, key); } catch (e) { /* 隐私模式忽略 */ }
+  const endpoint = /\/chat\/completions$/i.test(rawUrl) ? rawUrl : `${rawUrl}/chat/completions`;
+  if (apiAbort) apiAbort.abort();
+  apiAbort = new AbortController();
+  $('apiRunBtn').disabled = true;
+  $('apiAbortBtn').hidden = false;
+  $('apiStatus').textContent = `正在发送到 ${urlObj.host}（${model}）…`;
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.3 }),
+      signal: apiAbort.signal,
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`HTTP ${res.status}${errText ? `：${errText.slice(0, 120)}` : ''}`);
+    }
+    const data = await res.json();
+    const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+    if (!content || !String(content).trim()) throw new Error('接口返回内容为空');
+    $('aiReply').value = String(content).trim();
+    computeAi();
+    renderAiReview();
+    const usage = data.usage && data.usage.total_tokens ? ` · 消耗 ${data.usage.total_tokens} tokens` : '';
+    $('apiStatus').textContent = `已收到 ${urlObj.host} 的回复${usage}，请在下方逐条核对并勾选后采用。`;
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    $('apiStatus').textContent = `调用失败（${(err && err.message) || '网络或跨域被拦截'}）：若服务商不支持浏览器直连，可点上方「复制提示词」改用手工粘贴。`;
+  } finally {
+    apiAbort = null;
+    $('apiRunBtn').disabled = false;
+    $('apiAbortBtn').hidden = true;
+  }
+});
 $('aiReply').addEventListener('input', () => {
   clearTimeout(aiTimer);
   aiTimer = setTimeout(() => { computeAi(); renderAiReview(); }, 200);
