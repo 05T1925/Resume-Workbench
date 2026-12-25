@@ -1024,6 +1024,23 @@
   html[data-theme="dark"] .mx-cell.shown { background: #193625; color: #6ed892; border-color: #2b5d40; }
   html[data-theme="dark"] .mx-cell.hidden { background: #382a13; color: #f4be67; border-color: #6a5321; }
   .diff-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+  .fit-plan-box { margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--gold-border); border-radius: 10px; background: var(--gold-bg); }
+  .fit-plan-h { font-size: 12.5px; color: var(--gold-ink); margin-bottom: 6px; }
+  .fit-plan-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--line-strong); font-size: 12px; }
+  .fit-plan-row:first-of-type { border-top: 0; padding-top: 2px; }
+  .fit-plan-row .grow b { color: var(--ink); }
+  /* STAR 强动词与成果句式速插浮层 */
+  .star-pop { position: fixed; width: min(390px, calc(100vw - 20px)); max-height: 62vh; overflow: auto; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-lg); z-index: 95; display: none; }
+  .star-pop.open { display: block; }
+  .star-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+  .star-group { margin-top: 8px; }
+  .star-group b { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+  .star-verbs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .star-verbs button { height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--sidebar); color: var(--ink); font-size: 12px; cursor: pointer; }
+  .star-verbs button:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+  .star-tpl-btn { display: block; width: 100%; margin-top: 6px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--sidebar); color: var(--ink); font-size: 12px; line-height: 1.5; text-align: left; cursor: pointer; }
+  .star-tpl-btn:hover { border-color: var(--blue); background: var(--blue-soft); }
+  .star-tpl-btn small { display: block; color: var(--blue); font-weight: 650; margin-bottom: 2px; }
   html[data-ui-compact="1"] .topbar { min-height: 44px; padding: 4px 12px; }
   html[data-ui-compact="1"] .card { padding: 10px 11px; margin-bottom: 9px; }
   html[data-ui-compact="1"] .item { padding: 7px; margin-top: 6px; }

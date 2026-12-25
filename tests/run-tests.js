@@ -5,12 +5,12 @@ const vm = require('vm');
 const assert = require('assert');
 
 const src = path.join(__dirname, '..', 'src');
-const code = ['core', 'render', 'checks', 'journey', 'assist', 'pdf', 'storage']
+const code = ['core', 'render', 'checks', 'journey', 'prep', 'assist', 'pdf', 'storage']
   .map((m) => fs.readFileSync(path.join(src, 'js', `${m}.js`), 'utf8')).join('\n');
 const seed = JSON.parse(fs.readFileSync(path.join(src, 'seed.json'), 'utf8'));
 const ctx = vm.createContext({ console, TextDecoder, DecompressionStream });
 vm.runInContext(`${code}\nthis.api = {
-  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, resolveHeaderStyle, buildFileNamePreset, FILE_NAME_PRESETS, polishTextLine, polishResumeText, syncProfileToDocs, buildVersionMatrix, toggleMatrixCell, packLibrary, unpackLibrary, auditLibraryIntegrity, pruneOrphanSnaps, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
+  normalize, maskedResume, parseRich, richHtml, plain, dateText, replaceInResume, extractResumeKpis, extractResumeSkills, auditFreeCanvas, resolveHeaderStyle, buildFileNamePreset, FILE_NAME_PRESETS, polishTextLine, polishResumeText, syncProfileToDocs, buildVersionMatrix, toggleMatrixCell, planOnePageStrategies, packLibrary, unpackLibrary, auditLibraryIntegrity, pruneOrphanSnaps, sheetHtml, extraCss, resumeMarkdown, resumePlainText, applicationFields, wordDocHtml, resumeSvgMarkup,
   resolveAccent, TEMPLATES, ACCENTS, DENSITIES, HEADER_STYLES, INLINE_ICONS, TYPO_SPEC, TEXT_COLORS, UI_THEMES, resolveUiTheme,
   sanitizeCustomCss, matchJd, jdConditions, jdDemand, lintResume, resumeHealth, resumeBadges, resumeMetrics, atsSimulate, pitchDrafts, cnNumText,
   fillerStats, pauseStats, rehearseReport, normRehearsals, lastRehearsal,
@@ -634,6 +634,33 @@ test('多版本经历矩阵可准确汇总跨版本状态、一键切换显隐�
   assert.strictEqual(t2.action, 'copied');
   assert.strictEqual(r2.sections[2].entries.length, 2);
   assert.ok(r2.sections[2].entries[1].org.includes('资料检索助手'));
+});
+
+test('一页毫米级达标建议引擎能计算精准省出毫米数并标出一步达标方案', () => {
+  const r = fresh();
+  const geom = {
+    ratio: 1.07,
+    widows: [{ loc: 'sections.2.entries.0.bullets.1.text', chars: 4, mm: 4.5, text: '至65ms。' }],
+    budget: {
+      totalMm: 282,
+      usedMm: 301.7,
+      overMm: 19.7,
+      headerMm: 34,
+      headerPct: 12.1,
+      sections: [
+        { si: 1, title: '教育经历', mm: 20, pct: 7.1, entries: [{ ei: 0, mm: 12, pct: 4.3 }] },
+        { si: 2, title: '项目经历', mm: 65, pct: 23.1, entries: [{ ei: 0, mm: 30, pct: 10.6 }, { ei: 1, mm: 32, pct: 11.3 }] },
+      ],
+    },
+  };
+  const plans = A.planOnePageStrategies(r, geom);
+  assert.ok(plans.length >= 5);
+  const inlinePlan = plans.find((p) => p.id === 'header-inline');
+  assert.ok(inlinePlan && inlinePlan.saveMm >= 20 && inlinePlan.canSolve === true);
+  const hidePlan = plans.find((p) => p.id === 'hide-entry');
+  assert.ok(hidePlan && hidePlan.ei === 1 && hidePlan.saveMm === 32 && hidePlan.canSolve === true);
+  const widowPlan = plans.find((p) => p.id === 'widow-first');
+  assert.ok(widowPlan && widowPlan.saveMm === 4.5);
 });
 
 console.log(`${passed} passed, ${failed.length} failed`);

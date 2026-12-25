@@ -1031,6 +1031,23 @@
   html[data-theme="dark"] .mx-cell.shown { background: #193625; color: #6ed892; border-color: #2b5d40; }
   html[data-theme="dark"] .mx-cell.hidden { background: #382a13; color: #f4be67; border-color: #6a5321; }
   .diff-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+  .fit-plan-box { margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--gold-border); border-radius: 10px; background: var(--gold-bg); }
+  .fit-plan-h { font-size: 12.5px; color: var(--gold-ink); margin-bottom: 6px; }
+  .fit-plan-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--line-strong); font-size: 12px; }
+  .fit-plan-row:first-of-type { border-top: 0; padding-top: 2px; }
+  .fit-plan-row .grow b { color: var(--ink); }
+  /* STAR 强动词与成果句式速插浮层 */
+  .star-pop { position: fixed; width: min(390px, calc(100vw - 20px)); max-height: 62vh; overflow: auto; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-lg); z-index: 95; display: none; }
+  .star-pop.open { display: block; }
+  .star-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+  .star-group { margin-top: 8px; }
+  .star-group b { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+  .star-verbs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .star-verbs button { height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--sidebar); color: var(--ink); font-size: 12px; cursor: pointer; }
+  .star-verbs button:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+  .star-tpl-btn { display: block; width: 100%; margin-top: 6px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--sidebar); color: var(--ink); font-size: 12px; line-height: 1.5; text-align: left; cursor: pointer; }
+  .star-tpl-btn:hover { border-color: var(--blue); background: var(--blue-soft); }
+  .star-tpl-btn small { display: block; color: var(--blue); font-weight: 650; margin-bottom: 2px; }
   html[data-ui-compact="1"] .topbar { min-height: 44px; padding: 4px 12px; }
   html[data-ui-compact="1"] .card { padding: 10px 11px; margin-bottom: 9px; }
   html[data-ui-compact="1"] .item { padding: 7px; margin-top: 6px; }
@@ -1341,6 +1358,7 @@
       <button class="btn mini" type="button" id="accentHexApply">应用</button>
     </div>
   </div>
+  <div class="star-pop" id="starPopover" role="dialog" aria-label="STAR 强动词与成果句式速查"></div>
 
   <dialog id="tplDlg" class="tpl-dlg">
     <div class="dlg-head"><span class="grow">模板画廊（13 套零位移纯 CSS 皮肤 · 含 3 套极省空间排版）</span><span class="badge ok" id="tplFillBadge" title="切换模板时实时更新 A4 占用">—</span><button class="btn mini primary" type="button" data-cmd="saveStylePreset" title="把当前皮肤、配色、字体与精细间距存为个人预设">＋ 存为我的样式</button><button class="btn mini" data-cmd="closeTop">关闭</button></div>
@@ -2809,6 +2827,59 @@ function toggleMatrixCell(library, row, targetDocId) {
   return { action: 'copied', docName: doc.name, secTitle: dstSec.title };
 }
 
+/**
+ * 一页毫米级达标建议引擎（Smart Fit Planner）：
+ * 基于当前真实渲染几何（budget + widows）计算可执行的不删内容/微调/隐藏备选策略及预计省出毫米数。
+ */
+function planOnePageStrategies(resume, geom) {
+  const b = geom && geom.budget;
+  if (!resume || !b) return [];
+  const l = resume.layout || {};
+  const overMm = Number(b.overMm) || 0;
+  const hStyle = resolveHeaderStyle(l);
+  const pg = pageBox(l);
+  const out = [];
+  if (hStyle === 'standard' && b.headerMm >= 20) {
+    const saveMm = Math.max(8, Math.round((b.headerMm - 15) * 10) / 10);
+    out.push({ id: 'header-compact', title: '切换「页头·整合」（居中两行去冗余图标）', saveMm, cost: '不删字、不缩字号', canSolve: overMm > 0 && saveMm >= overMm });
+  }
+  if (hStyle !== 'inline' && b.headerMm >= 14) {
+    const saveMm = Math.max(6, Math.round((b.headerMm - 9) * 10) / 10);
+    out.push({ id: 'header-inline', title: '切换「页头·单行」（姓名与联系信息同行）', saveMm, cost: '不删字、顶部极限压缩', canSolve: overMm > 0 && saveMm >= overMm });
+  }
+  const widows = Array.isArray(geom.widows) ? geom.widows.slice().sort((a, c) => a.chars - c.chars) : [];
+  if (widows.length) {
+    const topW = widows.slice(0, 3);
+    const totalChars = topW.reduce((n, w) => n + (w.chars || 0), 0);
+    const saveMm = Math.round(topW.reduce((n, w) => n + (w.mm || 4), 0) * 10) / 10;
+    out.push({ id: 'widow-first', loc: topW[0].loc, tail: topW[0].chars, title: `精简 ${topW.length} 条孤行末尾（共删 ${totalChars} 字）`, saveMm, cost: '不改字号、版面最自然', canSolve: overMm > 0 && saveMm >= overMm });
+  }
+  if (l.density !== 'ultra') {
+    const rate = l.density === 'relaxed' ? 0.14 : l.density === 'compact' ? 0.06 : 0.10;
+    const saveMm = Math.max(6, Math.round(b.usedMm * rate * 10) / 10);
+    out.push({ id: 'density-ultra', title: '开启「极密」行距与段间距档', saveMm, cost: '保留全部文字，整体微紧', canSolve: overMm > 0 && saveMm >= overMm });
+  }
+  if (pg.t > 5 || pg.b > 5.5 || pg.x > 8) {
+    const saveMm = Math.max(4, Math.round((Math.max(0, pg.t - 5) + Math.max(0, pg.b - 5.5) + Math.max(0, pg.x - 8) * 1.4) * 10) / 10);
+    out.push({ id: 'tight-margin', title: '收窄页边距至安全下限（上 5 / 下 5.5 / 左右 8 mm）', saveMm, cost: '不改字号，可打印安全', canSolve: overMm > 0 && saveMm >= overMm });
+  }
+  // 找出当前占高最大的非教育经历
+  let tallest = null;
+  (b.sections || []).forEach((sb) => {
+    const sec = resume.sections && resume.sections[sb.si];
+    if (!sec || /教育/.test(sec.title)) return;
+    (sb.entries || []).forEach((eb) => {
+      const e = sec.entries && sec.entries[eb.ei];
+      if (!e || e.hidden) return;
+      if (!tallest || eb.mm > tallest.mm) tallest = { si: sb.si, ei: eb.ei, org: e.org || '该段经历', mm: eb.mm };
+    });
+  });
+  if (tallest && tallest.mm >= 12) {
+    out.push({ id: 'hide-entry', si: tallest.si, ei: tallest.ei, title: `本版隐藏最占高经历「${tallest.org}」`, saveMm: tallest.mm, cost: '内容与备注仍完整保留', canSolve: overMm > 0 && tallest.mm >= overMm });
+  }
+  return out;
+}
+
 function templateResume(key, profile, layout) {
   const t = RESUME_TEMPLATES[key];
   return normalize({
@@ -3245,36 +3316,36 @@ ${typoCss}
   body.dragging-order, body.dragging-order * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
   /* 手机上长按要点是拖动排序：别弹选字 / 复制菜单 */
   li[data-loc], .skills-line[data-loc], .company[data-loc], .section-title[data-loc] { -webkit-touch-callout: none; }
-  .drop-line { position: absolute; height: 0; border-top: 3px solid #1f6b5c; border-radius: 2px; pointer-events: none; z-index: 5; box-shadow: 0 0 0 2px rgba(31, 107, 92, .18); }
+  .drop-line { position: absolute; height: 0; border-top: 3px solid var(--studio-accent, #1f6b5c); border-radius: 2px; pointer-events: none; z-index: 5; box-shadow: 0 0 0 2px var(--studio-accent-soft, rgba(31, 107, 92, .18)); }
   /* 预览里照片可以拖：停上去显示虚线框和左下角的大小手柄 */
   .profile-photo-slot[data-loc] { cursor: move; overflow: visible; touch-action: none; }
-  .profile-photo-slot[data-loc]:hover, .profile-photo-slot.dragging { outline: 1.5px dashed rgba(31, 107, 92, .82); outline-offset: 2px; box-shadow: none !important; }
-  .photo-grip { display: none; position: absolute; left: -6px; bottom: -6px; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 3px; background: #1f6b5c; box-shadow: 0 0 0 1px rgba(31, 107, 92, .5); cursor: nesw-resize; }
+  .profile-photo-slot[data-loc]:hover, .profile-photo-slot.dragging { outline: 1.5px dashed var(--studio-accent, #1f6b5c); outline-offset: 2px; box-shadow: none !important; }
+  .photo-grip { display: none; position: absolute; left: -6px; bottom: -6px; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 3px; background: var(--studio-accent, #1f6b5c); box-shadow: 0 0 0 1px var(--studio-accent-soft, rgba(31, 107, 92, .5)); cursor: nesw-resize; }
   .profile-photo-slot[data-loc]:hover .photo-grip, .profile-photo-slot.dragging .photo-grip { display: block; }
-  .photo-tip { position: absolute; left: 50%; top: 100%; margin-top: 6px; transform: translateX(-50%); padding: 2px 6px; border-radius: 4px; background: rgba(22, 56, 50, .92); color: #fff; font: 11px/1.4 "Microsoft YaHei", sans-serif; white-space: nowrap; pointer-events: none; }
+  .photo-tip { position: absolute; left: 50%; top: 100%; margin-top: 6px; transform: translateX(-50%); padding: 2px 6px; border-radius: 4px; background: rgba(20, 28, 34, .9); color: #fff; font: 11px/1.4 "Microsoft YaHei", sans-serif; white-space: nowrap; pointer-events: none; }
   /* 版面微调模式：辅助网格、原稿块选中拖动与 8 点缩放 + 旋转 */
-  body.free-mode .sheet.free-grid { background-image: linear-gradient(to right, rgba(31, 107, 92, .085) 1px, transparent 1px), linear-gradient(to bottom, rgba(31, 107, 92, .085) 1px, transparent 1px); background-size: 16px 16px; }
-  body.free-mode [data-loc]:not(.profile-photo-slot):hover { outline: 1px dashed rgba(31, 107, 92, .62); outline-offset: 2px; cursor: grab; }
-  body.free-mode [data-loc].fl-orig-sel { outline: 1.5px solid #1f6b5c !important; outline-offset: 2px; position: relative !important; z-index: 9 !important; box-shadow: none !important; }
-  .fl-orig-rail { position: absolute; left: -11px; top: -2px; bottom: -2px; width: 6px; border-radius: 3px; background: #1f6b5c; cursor: grab; z-index: 26; opacity: .88; box-shadow: 0 1px 4px rgba(31, 107, 92, .32); }
+  body.free-mode .sheet.free-grid { background-image: linear-gradient(to right, var(--studio-accent-grid, rgba(31, 107, 92, .085)) 1px, transparent 1px), linear-gradient(to bottom, var(--studio-accent-grid, rgba(31, 107, 92, .085)) 1px, transparent 1px); background-size: 16px 16px; }
+  body.free-mode [data-loc]:not(.profile-photo-slot):hover { outline: 1px dashed var(--studio-accent, #1f6b5c); outline-offset: 2px; cursor: grab; }
+  body.free-mode [data-loc].fl-orig-sel { outline: 1.5px solid var(--studio-accent, #1f6b5c) !important; outline-offset: 2px; position: relative !important; z-index: 9 !important; box-shadow: none !important; }
+  .fl-orig-rail { position: absolute; left: -11px; top: -2px; bottom: -2px; width: 6px; border-radius: 3px; background: var(--studio-accent, #1f6b5c); cursor: grab; z-index: 26; opacity: .88; box-shadow: 0 1px 4px var(--studio-accent-soft, rgba(31, 107, 92, .32)); }
   .fl-orig-rail:hover { opacity: 1; width: 7px; }
   .fl-orig-rail:active { cursor: grabbing; }
-  .fl-orig-tip { position: absolute; left: 0; bottom: -22px; padding: 1px 6px; border-radius: 4px; background: rgba(22, 56, 50, .92); color: #fff; font: 600 10.5px/16px Consolas, monospace; white-space: nowrap; pointer-events: none; z-index: 28; }
-  .fl-orig-rw { position: absolute; right: -6px; top: 50%; transform: translateY(-50%); width: 8px; height: 22px; border: 2px solid #fff; border-radius: 4px; background: #1f6b5c; box-shadow: 0 0 0 1px rgba(31, 107, 92, .55); cursor: ew-resize; z-index: 26; }
+  .fl-orig-tip { position: absolute; left: 0; bottom: -22px; padding: 1px 6px; border-radius: 4px; background: rgba(20, 28, 34, .92); color: #fff; font: 600 10.5px/16px Consolas, monospace; white-space: nowrap; pointer-events: none; z-index: 28; }
+  .fl-orig-rw { position: absolute; right: -6px; top: 50%; transform: translateY(-50%); width: 8px; height: 22px; border: 2px solid #fff; border-radius: 4px; background: var(--studio-accent, #1f6b5c); box-shadow: 0 0 0 1px var(--studio-accent-soft, rgba(31, 107, 92, .55)); cursor: ew-resize; z-index: 26; }
   body.free-mode .fl-item { pointer-events: auto; cursor: move; user-select: none; }
-  body.free-mode .fl-item:hover { outline: 1.5px dashed rgba(31, 107, 92, .75); outline-offset: 2px; }
-  body.free-mode .fl-item.fl-sel { outline: 2px solid #1f6b5c; outline-offset: 2px; z-index: 10; }
+  body.free-mode .fl-item:hover { outline: 1.5px dashed var(--studio-accent, #1f6b5c); outline-offset: 2px; }
+  body.free-mode .fl-item.fl-sel { outline: 2px solid var(--studio-accent, #1f6b5c); outline-offset: 2px; z-index: 10; }
   body.free-mode .fl-item.fl-grouped { outline-style: dashed; }
   body.free-mode .fl-item.fl-locked { cursor: default; }
   body.free-mode.tool-pen, body.free-mode.tool-pen * { cursor: crosshair !important; }
   body.free-mode.tool-pan, body.free-mode.tool-pan * { cursor: grab !important; }
   body.free-mode.tool-pan:active, body.free-mode.tool-pan:active * { cursor: grabbing !important; }
-  .fl-marquee { position: absolute; border: 1.5px solid #1f6b5c; background: rgba(31, 107, 92, .12); pointer-events: none; z-index: 20; }
+  .fl-marquee { position: absolute; border: 1.5px solid var(--studio-accent, #1f6b5c); background: var(--studio-accent-soft, rgba(31, 107, 92, .12)); pointer-events: none; z-index: 20; }
   .fl-guide { position: absolute; pointer-events: none; z-index: 21; background: #d9483b; }
   .fl-guide.v { width: 1px; top: 0; bottom: 0; }
   .fl-guide.h { height: 1px; left: 0; right: 0; }
   .fl-pen-preview { position: absolute; inset: 0; pointer-events: none; z-index: 22; }
-  .fl-h { display: none; position: absolute; width: 8px; height: 8px; border: 1.5px solid #1f6b5c; border-radius: 2px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .25); z-index: 24; }
+  .fl-h { display: none; position: absolute; width: 8px; height: 8px; border: 1.5px solid var(--studio-accent, #1f6b5c); border-radius: 2px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .25); z-index: 24; }
   .fl-h.nw { left: -5px; top: -5px; cursor: nwse-resize; }
   .fl-h.n { left: 50%; top: -5px; transform: translateX(-50%); cursor: ns-resize; }
   .fl-h.ne { right: -5px; top: -5px; cursor: nesw-resize; }
@@ -3283,12 +3354,12 @@ ${typoCss}
   .fl-h.s { left: 50%; bottom: -5px; transform: translateX(-50%); cursor: ns-resize; }
   .fl-h.sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
   .fl-h.w { left: -5px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
-  .fl-rot { display: none; position: absolute; left: 50%; top: -22px; transform: translateX(-50%); width: 11px; height: 11px; border: 2px solid #1f6b5c; border-radius: 50%; background: #fff; cursor: grab; z-index: 24; box-shadow: 0 1px 3px rgba(15, 23, 42, .25); }
-  .fl-rot::after { content: ""; position: absolute; left: 50%; top: 9px; width: 1.5px; height: 11px; background: #1f6b5c; transform: translateX(-50%); pointer-events: none; }
+  .fl-rot { display: none; position: absolute; left: 50%; top: -22px; transform: translateX(-50%); width: 11px; height: 11px; border: 2px solid var(--studio-accent, #1f6b5c); border-radius: 50%; background: #fff; cursor: grab; z-index: 24; box-shadow: 0 1px 3px rgba(15, 23, 42, .25); }
+  .fl-rot::after { content: ""; position: absolute; left: 50%; top: 9px; width: 1.5px; height: 11px; background: var(--studio-accent, #1f6b5c); transform: translateX(-50%); pointer-events: none; }
   body.free-mode .fl-item.fl-sel > .fl-h, body.free-mode .fl-item.fl-sel > .fl-rot { display: block; }
   /* 纸面双击就地编辑状态 + 页边距安全线（仅屏幕） */
-  .pf-inline-edit { outline: 2px solid #1f6b5c !important; background: #fff !important; border-radius: 3px; cursor: text !important; box-shadow: 0 0 0 4px rgba(31, 107, 92, .18) !important; }
-  body.pf-safe-guide .sheet::after { content: ""; position: absolute; top: ${pg.t}mm; right: ${pg.x}mm; bottom: ${pg.b}mm; left: ${pg.x}mm; border: 1px dashed rgba(31, 107, 92, .42); pointer-events: none; z-index: 7; }
+  .pf-inline-edit { outline: 2px solid var(--studio-accent, #1f6b5c) !important; background: #fff !important; border-radius: 3px; cursor: text !important; box-shadow: 0 0 0 4px var(--studio-accent-soft, rgba(31, 107, 92, .18)) !important; }
+  body.pf-safe-guide .sheet::after { content: ""; position: absolute; top: ${pg.t}mm; right: ${pg.x}mm; bottom: ${pg.b}mm; left: ${pg.x}mm; border: 1px dashed var(--studio-accent, #1f6b5c); opacity: .55; pointer-events: none; z-index: 7; }
 }
 @media print { .page-guide, .photo-grip, .photo-tip, .drop-line, .pf-ann-pin, .fl-h, .fl-rot, .fl-orig-rail, .fl-orig-tip, .fl-orig-rw, .fl-lock-dot, .fl-marquee, .fl-guide, .fl-pen-preview { display: none !important; } body.free-mode .sheet.free-grid { background-image: none !important; } body.pf-safe-guide .sheet::after { display: none !important; } .fl-orig-sel, .fl-sel, .pf-inline-edit, [data-loc]:hover { outline: none !important; box-shadow: none !important; } .pf-ann-mark { background: transparent !important; box-shadow: none !important; } .sheet { position: static; } }${custom ? `\n/* customCss */\n${custom}` : ''}`;
 }
@@ -6400,6 +6471,1047 @@ function diffResumes(a, b) {
   return out;
 }
 
+
+/* ---------- 投递漏斗与跟进 ---------- */
+const FOLLOW_DAYS = 7;   // 投出去一周没动静：该问了
+const RESULT_DAYS = 3;   // 面完一轮几天没结果：该问 HR 了
+
+function dayDiff(day, today) {
+  // 只算真实存在的日期：2026-02-30 不能被悄悄当成 3 月 2 日（入口 normApp 已清掉，这里再兜一层）
+  const a = isDay(day) ? Date.parse(`${day}T00:00:00`) : NaN;
+  const b = isDay(today) ? Date.parse(`${today}T00:00:00`) : NaN;
+  if (Number.isNaN(a) || Number.isNaN(b)) return null;
+  return Math.round((b - a) / 86400000);
+}
+
+/**
+ * 投递漏斗 + 该跟进的。
+ * 跟进规则：已投递/笔试超 7 天没进展；面试中超 3 天没结果。已放弃、未通过、Offer 不再提醒。
+ */
+function appFunnel(apps, today) {
+  const now = /^\d{4}-\d{2}-\d{2}$/.test(today || '') ? today : localDay(Date.now());
+  const by = {};
+  Object.keys(APP_STATUS).forEach((k) => { by[k] = 0; });
+  apps.forEach((a) => { by[a.status] = (by[a.status] || 0) + 1; });
+  // “进过面试”：有一轮日子已经到了（今天及以前），或者记过问题。只约了、还没面的不算
+  const happened = (rd) => (rd.date && rd.date <= now) || rd.questions.some((q) => q.text.trim());
+  const interviewed = apps.filter((a) => a.rounds.some(happened)).length;
+  // 一面 → 二面：第一轮已经面过的里面，有几家约到了下一轮
+  const firstDone = apps.filter((a) => a.rounds.length && happened(a.rounds[0]));
+  const advanced = firstDone.filter((a) => a.rounds.length >= 2).length;
+  const live = apps.filter((a) => a.status !== 'closed' && a.status !== 'rejected');
+  const due = [];
+  apps.forEach((a) => {
+    if (a.status === 'closed' || a.status === 'rejected' || a.status === 'offer') return;
+    // 还约着以后的一轮：在等面试，不算“没动静”。按已经面过的最近一轮算（轮次的顺序不一定按日期）
+    const dated = a.rounds.map((rd) => rd.date).filter(Boolean);
+    if (dated.some((d) => d > now)) return;
+    const held = a.rounds.filter(happened).length;
+    const last = dated.sort().pop() || '';
+    const base = last || a.appliedAt;
+    const days = dayDiff(base, now);
+    if (days === null || days < 0) return;
+    // 最后一轮没填日期：只能按投递日算，文案也按投递说，不说成“面完 N 天”
+    const limit = last ? RESULT_DAYS : FOLLOW_DAYS;
+    // 问过了（记了 followedAt）：从问的那天再等一轮（投递后 7 天、面完后 5 天），别天天催
+    const asked = a.followedAt && a.followedAt >= base ? dayDiff(a.followedAt, now) : null;
+    if (asked !== null && asked < (last ? RESULT_DAYS + 2 : FOLLOW_DAYS)) return;
+    if (days >= limit) {
+      due.push({
+        app: a, days, since: base, stage: last ? 'result' : 'applied',
+        why: `${last ? `${held || a.rounds.length} 轮面完 ${days} 天没结果` : `投出去 ${days} 天没动静`}${asked !== null ? `，${asked} 天前问过一次` : ''}`,
+      });
+    }
+  });
+  due.sort((x, y) => y.days - x.days);
+
+  // 截止日期：只提醒还没走完、且 10 天内（含今天）的
+  const closing = [];
+  apps.forEach((a) => {
+    // 已经进了笔试 / 面试：网申截止和你没关系了
+    if (!a.deadline || a.status !== 'applied' || a.rounds.length) return;
+    const left = dayDiff(now, a.deadline); // deadline - today
+    if (left === null || left > 10 || left < 0) return;
+    closing.push({ app: a, days: left });
+  });
+  closing.sort((x, y) => x.days - y.days);
+
+  return {
+    total: apps.length, by, interviewed, live: live.length, due, closing, firstDone: firstDone.length, advanced,
+    interviewRate: apps.length ? interviewed / apps.length : 0,
+  };
+}
+
+/* ---------- 复盘 → 待改清单 ---------- */
+/** 一段文字里提到的词典技术名。 */
+const techNamesMemo = memoByText((text) => {
+  const t = caseFix(plain(text)).toLowerCase();
+  const names = TECH_TERMS.filter(([n, a]) => termKeys(n, a).some((k) => hasTerm(t, k))).map(([n]) => n);
+  return names.includes('Spring Boot') || names.includes('Spring Cloud') ? names.filter((n) => n !== 'Spring') : names;
+});
+function techNamesIn(text) { return techNamesMemo(text).slice(); } // 返回副本：调用方改了也不污染缓存
+
+/**
+ * 没挂到要点、答得不好的题，按题型给下一步：
+ * 算法题隔天重写；场景题搭框架；行为题回故事库；八股题——JD / 简历写了同类的讲异同，简历写了的讲原理并落到经历，没写的写答法要点。
+ * 认不出题型、也没提到技术的返回 null（沿用“简历里没有支撑”）。mine：简历里写到的技术名。
+ */
+function questionAdvice(text, mine) {
+  const kind = questionKind(text);
+  if (kind === 'algo') return { kind, where: '算法题', why: '记下题号和卡在哪一步，隔 1 天、3 天、7 天各重写一遍；写不出来先看思路，再合上自己写' };
+  if (kind === 'scene') return { kind, where: '场景题', why: '按「量级估算 → 核心难点 → 方案 → 兜底与降级 → 怎么验证」搭一遍，写进这题的笔记，能接上自己做过的就接上' };
+  if (kind === 'behavior') return { kind, where: '行为题', why: '回「面试准备」的行为面故事库，用 STAR 补一版，讲清你本人的动作和结果' };
+  if (kind === 'hr') return { kind, where: 'HR 题', why: '想好一句话口径写进这题的笔记：期望薪资给区间并说依据，到岗时间、每周天数和实习时长说确定的，手上其他进度如实说' };
+  const techs = techNamesIn(text);
+  const missing = techs.filter((n) => !mine.has(n));
+  const sim = missing.map((n) => {
+    const fam = TERM_FAMILIES.find((f) => f.includes(n));
+    const y = fam && fam.find((m) => m !== n && mine.has(m));
+    return y ? [n, y] : null;
+  }).find(Boolean);
+  if (sim) return { kind: 'basic', where: `八股 · ${sim[0]}`, why: `你写的是同类的 ${sim[1]}：讲清 ${sim[0]} 和 ${sim[1]} 的异同、各自适合什么场景，再落到你用 ${sim[1]} 的那段经历` };
+  const own = techs.filter((n) => mine.has(n));
+  if (own.length) return { kind: 'basic', where: `八股 · ${own[0]}`, why: `简历写了 ${own[0]}，原理一定会被顺着问：在这题的笔记里写一段「应该：」开头的答法要点，最后落到你用 ${own[0]} 的地方` };
+  if (techs.length || kind === 'basic') return { kind: 'basic', where: techs.length ? `八股 · ${techs[0]}` : '八股', why: '在这题的笔记里写一段「应该：」开头的答法要点（面完速记里“应该：…”会记到这题下面），下次照着出声练' };
+  return null;
+}
+
+/**
+ * 这几次面试暴露出来、值得回头改简历或补准备的：
+ * ① 当时自评 ≤3 的问答题（挂在某条要点上的，去补口径；没挂的，按题型给下一步）
+ * ② 被问过、平均自评 ≤3、但还没写口径的要点
+ * 同一目标只出一条，原因合并。问题标了「已处理」的不再出现。
+ * 已经未通过 / 放弃的那家的散题标 closed（界面默认折叠，今天先做不数它们）。
+ */
+function reworkItems(resume, apps) {
+  const idx = bulletIndex(resume);
+  const byId = new Map(idx.map((b) => [b.id, b]));
+  const mine = new Set(resumeTechNames(resume));
+  const ended = appEnded; // 未通过 / 放弃 / 拿了 Offer：那家的题不再算“待改”
+  // 标了「已处理」的问题不再计入统计，否则要点那条会一直留着
+  const open = apps.map((a) => Object.assign({}, a, { rounds: a.rounds.map((rd) => Object.assign({}, rd, { questions: rd.questions.filter((q) => !q.fixed) })) }));
+  const stats = questionStats(open);
+  const map = new Map();
+  const push = (item) => {
+    const cur = map.get(item.key);
+    if (!cur) { map.set(item.key, item); return; }
+    if (cur.why !== item.why) cur.why += `；${item.why}`;
+    cur.count += 1;
+    cur.fix = cur.fix.concat(item.fix || []);
+    cur.apps = [...new Set(cur.apps.concat(item.apps))];
+    cur.closed = cur.closed && item.closed; // 还在走流程的那家也问过：不折叠
+    cur.occ = (cur.occ || []).concat(item.occ || []);
+    if (cur.key.startsWith('t:') && !cur.text.includes(item.text)) cur.text += ` / ${item.text}`;
+  };
+  apps.forEach((app) => app.rounds.forEach((round) => round.questions.forEach((q) => {
+    if (q.fixed || !q.text.trim() || !q.score || q.score > 3) return;
+    const b = q.bulletId ? byId.get(q.bulletId) : null;
+    // 挂过要点、但那条在这份简历里看不到了（隐藏 / 删掉 / 换了一份）：不能说成“简历里没有支撑”
+    const gone = q.bulletId && !b;
+    const adv = !b && !gone ? questionAdvice(q.text, mine) : null;
+    // 同一个技术点的八股，一面、二面（或两家）都没答好：合成一条，说清“又没答好”——这是最该补的
+    const techs = adv && adv.kind === 'basic' ? techNamesIn(q.text) : [];
+    const tech = techs.find((n) => !GENERIC_TECH.has(n)) || '';
+    push({
+      key: b ? `b:${b.id}` : tech ? `t:${tech}` : `q:${q.id}`,
+      occ: [{ company: app.company || '某公司', round: round.name, score: q.score }],
+      source: b ? 'bullet' : 'question',
+      kind: b || gone ? 'project' : adv ? adv.kind : 'other',
+      where: b ? `${b.org} · ${b.label || '要点'}` : gone ? '挂的要点在这份简历里看不到了' : adv ? adv.where : '简历里没有对应要点',
+      text: b ? plain(b.text) : q.text,
+      path: b ? `${b.base}.memo` : '',
+      why: b ? (b.memo.trim() ? '当时自评低，再练一遍' : '当时自评低，这条还没写口径')
+        : gone ? '当时自评低；它挂的那条要点在这份简历里被隐藏或改掉了，确认要不要恢复，或者准备好口头怎么讲'
+        : adv ? adv.why : '这个问题简历里没有支撑，要么补一条经历，要么准备好怎么说',
+      bullet: b || null, appId: app.id, company: app.company, apps: [app.id], closed: ended(app), count: 1, fix: [{ appId: app.id, qid: q.id }],
+      hasMemo: !!(b && b.memo.trim()),
+    });
+  })));
+  idx.forEach((b) => {
+    const st = stats[b.id];
+    if (!st || b.memo.trim()) return;
+    if (st.avg && st.avg > 3) return;
+    const from = [...new Set(st.items.map((x) => x.app.id))];
+    push({
+      key: `b:${b.id}`, source: 'bullet', kind: 'project', where: `${b.org} · ${b.label || '要点'}`, text: plain(b.text),
+      path: `${b.base}.memo`, why: `被问 ${st.asked} 次${st.avg ? `，平均自评 ${st.avg.toFixed(1)}` : ''}，还没写口径`,
+      bullet: b, apps: from, closed: st.items.every((x) => ended(x.app)), count: 1, fix: [],
+    });
+  });
+  const out = [...map.values()];
+  out.forEach((it) => {
+    if (!it.key.startsWith('t:') || !it.occ || it.occ.length < 2) return;
+    it.repeat = it.occ.length;
+    it.why = `${it.occ.length} 次没答好（${it.occ.map((o) => `${o.company}${o.round} ${o.score}/5`).join('、')}）：${it.why}`;
+  });
+  // 反复答不好的排最前
+  return out.sort((x, y) => (y.repeat || 0) - (x.repeat || 0));
+}
+
+/* ---------- 全文搜索 ---------- */
+const SEARCH_FIELDS = [
+  ['name', '姓名'], ['phone', '电话'], ['email', '邮箱'], ['city', '城市'], ['identity', '身份'], ['focus', '技术定位'], ['homepage', '主页'],
+];
+/**
+ * 在简历里找一段文字（不区分大小写）。返回 [{ path, where, kind, snippet }]。
+ * kind: profile / entry / bullet / line / memo —— 备注也算，面试前找“我哪里写过 epoch”很有用。
+ */
+function searchResume(resume, query) {
+  const q = str(query).trim().toLowerCase();
+  if (q.length < 1) return [];
+  const hits = [];
+  const add = (raw, path, where, kind) => {
+    const text = plain(raw);
+    const at = text.toLowerCase().indexOf(q);
+    if (at < 0) return;
+    const from = Math.max(0, at - 16);
+    const to = Math.min(text.length, at + q.length + 26);
+    hits.push({ path, where, kind, snippet: `${from ? '…' : ''}${text.slice(from, to)}${to < text.length ? '…' : ''}` });
+  };
+  SEARCH_FIELDS.forEach(([k, label]) => add(resume.profile[k], `profile.${k}`, label, 'profile'));
+  resume.sections.forEach((sec, si) => {
+    const sp = `sections.${si}`;
+    add(sec.title, `${sp}.title`, '分区标题', 'section');
+    if (sec.kind === 'lines') {
+      sec.lines.forEach((l, li) => add(`${l.label}${l.label ? '：' : ''}${l.text}`, `${sp}.lines.${li}.text`, `${sec.title} · ${l.label || '一行'}`, 'line'));
+      return;
+    }
+    sec.entries.forEach((e, ei) => {
+      const ep = `${sp}.entries.${ei}`;
+      add(`${e.org}${e.role ? ` · ${e.role}` : ''}`, `${ep}.org`, `${sec.title} · ${e.org || '经历'}`, 'entry');
+      add(e.subtitle, `${ep}.subtitle`, `${e.org || '经历'} · 副标题`, 'entry');
+      add(e.note, `${ep}.note`, `${e.org || '经历'} · 说明`, 'entry');
+      e.bullets.forEach((b, bi) => {
+        add(`${b.label}${b.label ? '：' : ''}${b.text}`, `${ep}.bullets.${bi}.text`, `${e.org || '经历'} · ${b.label || `第 ${bi + 1} 条`}`, 'bullet');
+        add(b.memo, `${ep}.bullets.${bi}.memo`, `${e.org || '经历'} · ${b.label || `第 ${bi + 1} 条`}`, 'memo');
+      });
+    });
+  });
+  return hits.slice(0, 50);
+}
+
+/* ---------- 要点备注的四个问题 ---------- */
+/**
+ * 面试官追问基本就四类：这事有证据吗、数字怎么来的、哪部分是你做的、为什么不那样做。
+ * 备注按这四段写，写的人知道自己缺什么，看的人（未来的你）也能直接拿去讲。
+ * 识别同时兼容模板（【证据】）和随手写（证据：），不改变备注就是一段文本这件事。
+ */
+// [key, 显示名, 可识别的抬头写法, 模板里的提示语]
+const MEMO_PARTS = [
+  ['evidence', '证据', ['证据'], '代码提交、运行日志、评测报告或文件在哪'],
+  ['number', '口径', ['口径'], '数字是怎么算的：样本、工具、条件'],
+  ['boundary', '边界', ['边界'], '哪些不是你做的、没验证到什么程度'],
+  ['tradeoff', '取舍', ['取舍'], '为什么选这个方案，放弃了什么'],
+];
+
+/**
+ * 按抬头把文字切成段。抬头写法：行首的【证据】或“证据：”（句子中间出现不算）。
+ * present：出现过这个抬头；filled：抬头后面有真实内容（不是空的、也不是原样的提示语）。
+ * body：去掉“只有抬头 / 只有提示语”的段落后的正文——统计都用它，
+ * 免得点一下「补模板」就被当成已经准备好了。
+ */
+// 每条备注的每一行都要拿十几个小标题去试：正则编一次存起来（以前每行每个别名都 new 一个）
+const PART_RE_CACHE = new Map();
+const partRe = (al) => {
+  let re = PART_RE_CACHE.get(al);
+  if (!re) { re = new RegExp(`^\\s*(?:【${al}】|${al}\\s*[:：])\\s*(.*)$`); PART_RE_CACHE.set(al, re); }
+  return re;
+};
+function splitParts(text, defs) {
+  const segs = [{ key: null, lines: [], content: [] }];
+  str(text).split('\n').forEach((line) => {
+    let hit = null;
+    defs.some(([key, , aliases]) => aliases.some((al) => {
+      const m = line.match(partRe(al));
+      if (m) hit = { key, rest: m[1] };
+      return !!m;
+    }));
+    if (hit) segs.push({ key: hit.key, lines: [line], content: [hit.rest] });
+    else { const cur = segs[segs.length - 1]; cur.lines.push(line); cur.content.push(line); }
+  });
+  const hints = new Map(defs.map(([key, , , hint]) => [key, hint]));
+  const present = {};
+  const filled = {};
+  const keep = [];
+  segs.forEach((sg) => {
+    if (!sg.key) { keep.push(...sg.lines); return; }
+    present[sg.key] = true;
+    const body = sg.content.join('\n').trim();
+    if (body && body !== hints.get(sg.key)) { filled[sg.key] = true; keep.push(...sg.lines); }
+  });
+  return { present, filled, body: keep.join('\n').replace(/\n{3,}/g, '\n\n').trim() };
+}
+
+function memoParts(memo) {
+  const sp = splitParts(memo, MEMO_PARTS);
+  const out = {};
+  let filled = 0;
+  let missing = 0;
+  MEMO_PARTS.forEach(([key]) => {
+    out[key] = !!sp.filled[key];
+    if (out[key]) filled += 1;
+    if (!sp.present[key]) missing += 1;
+  });
+  out.filled = filled;
+  out.missing = missing; // 连抬头都没有的段数：「补模板」只补这些
+  out.empty = !sp.body;
+  return out;
+}
+
+/** 备注里真正写了的内容（去掉没填的模板段）。 */
+function memoText(memo) {
+  return splitParts(memo, MEMO_PARTS).body;
+}
+
+/** 缺哪几段的抬头就补哪几段（已有的段落不动，哪怕还没填）。 */
+function memoTemplate(memo) {
+  const sp = splitParts(memo, MEMO_PARTS);
+  const add = MEMO_PARTS.filter(([key]) => !sp.present[key]).map(([, label, , hint]) => `【${label}】${hint}`);
+  return [str(memo).trim(), ...add].filter(Boolean).join('\n');
+}
+
+/** 整份简历的备注覆盖情况：有多少条写了、多少条四段齐全。 */
+function prepCoverage(resume) {
+  const bullets = bulletIndex(resume);
+  let written = 0;
+  let full = 0;
+  let numbers = 0;
+  bullets.forEach((b) => {
+    const p = memoParts(b.memo);
+    if (!p.empty) written += 1;
+    if (p.filled === MEMO_PARTS.length) full += 1;
+    if (p.number) numbers += 1;
+  });
+  return { total: bullets.length, written, full, numbers };
+}
+
+/* ---------- 行为面故事（STAR） ---------- */
+const STAR_PARTS = [
+  ['s', '情境', ['情境', '背景'], '一句话：什么时候、在哪、什么背景'],
+  ['t', '任务', ['任务'], '你要解决什么、目标或约束是什么'],
+  ['a', '行动', ['行动'], '你本人做了什么（讲细，这是重点）'],
+  ['r', '结果', ['结果'], '结果怎样，最好有数字；学到了什么'],
+];
+const STORY_SECONDS = [45, 120]; // 行为题一题讲 1–2 分钟，太短像敷衍，太长会被打断
+
+function starParts(text) {
+  const sp = splitParts(text, STAR_PARTS);
+  const out = { filled: 0 };
+  STAR_PARTS.forEach(([k]) => { out[k] = !!sp.filled[k]; if (out[k]) out.filled += 1; });
+  return out;
+}
+
+/** 补上还缺的 STAR 抬头，已有的段落不动。 */
+function starTemplate(text) {
+  const sp = splitParts(text, STAR_PARTS);
+  const add = STAR_PARTS.filter(([k]) => !sp.present[k]).map(([, label, , hint]) => `【${label}】${hint}`);
+  return [str(text).trim(), ...add].filter(Boolean).join('\n');
+}
+
+/** 可以拿来讲故事的经历：所有分区里的条目（含教育、学生工作），隐藏的也算。 */
+function storyEntries(resume) {
+  const out = [];
+  resume.sections.forEach((sec) => {
+    if (sec.kind !== 'entries') return;
+    sec.entries.forEach((e) => out.push({ id: e.id, org: e.org || '未命名经历', section: sec.title }));
+  });
+  return out;
+}
+
+/** stories：共用故事库（lib.stories）；不传时退回简历自带的那份（冻结的投递版、旧数据）。 */
+function storyItems(resume, shared) {
+  const stories = shared || (resume.prep && resume.prep.stories) || {};
+  const names = new Map(storyEntries(resume).map((e) => [e.id, e.org]));
+  return BEHAVIOR_QS.map(([key, short, q]) => {
+    const st = stories[key] || { entryId: '', text: '' };
+    const raw = str(st.text);
+    const text = splitParts(raw, STAR_PARTS).body; // 没填的模板行不算
+    return {
+      key, short, q, entryId: st.entryId,
+      org: st.entryId === '__other' ? '简历外的经历' : (names.get(st.entryId) || str(st.org)),
+      elsewhere: !!st.entryId && st.entryId !== '__other' && !names.has(st.entryId), // 经历在另一份简历里
+      raw, text, written: !!text, parts: starParts(raw),
+      seconds: text ? speechStats(text).seconds : 0,
+    };
+  });
+}
+
+/**
+ * 故事库总览：写了几题、用到几段经历、有没有“全靠一段经历撑”的情况、哪几题没讲结果。
+ * “为什么是这个方向”“自己的短板”本来就不需要挂经历，不算进重复统计。
+ */
+function storyStats(resume, shared) {
+  const items = storyItems(resume, shared);
+  const written = items.filter((i) => i.written);
+  const uses = new Map();
+  written.forEach((i) => {
+    if (!i.entryId || i.entryId === '__other' || i.key === 'why' || i.key === 'weakness') return;
+    uses.set(i.entryId, (uses.get(i.entryId) || 0) + 1);
+  });
+  const overused = [...uses.entries()].filter(([, n]) => n >= 4).map(([id, n]) => ({ id, n, org: (items.find((i) => i.entryId === id) || {}).org || '' }));
+  return {
+    total: items.length,
+    written: written.length,
+    entries: uses.size,
+    overused,
+    noResult: written.filter((i) => !i.parts.r && i.key !== 'why' && i.key !== 'weakness').map((i) => i.short),
+    tooLong: written.filter((i) => i.seconds > STORY_SECONDS[1]).map((i) => i.short),
+    items,
+  };
+}
+
+/* ---------- 今天先做什么 ---------- */
+/**
+ * 把散在各处的提醒排成一张短清单（最多 4 条），按“错过就没了”的程度排序：
+ * 近期面试 > 两天内截止 > 该跟进 > 复盘待改 > 数字没口径 > 很久没备份 > 10 天内截止。
+ * 简历本身的格式问题不在这里——它们就列在清单下面的体检里。
+ * 返回 [{ key, level: 'red'|'amber'|'blue', text, sub, act: { kind, ... }, score }]。
+ */
+function nextActions(opts) {
+  const { resume, apps, today: t0, lastBackupAt, now, stories: shared } = opts;
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(t0 || '') ? t0 : localDay(Date.now());
+  const out = [];
+  // 每家投递用的那份简历（按公司各复制一份时，准备要落在那一份上）；找不到就用当前这份
+  const docs = opts.docs || [];
+  const docOf = (a) => docs.find((d) => d.id === a.docId) || null;
+  // 备注按要点 id 在所有副本里找：同一条经历在后端版写了口径，Agent 版也算写了
+  const memoById = new Map();
+  [resume, ...docs.map((d) => d.resume)].forEach((r) => bulletIndex(r).forEach((b) => { if (b.memo.trim() && !memoById.has(b.id)) memoById.set(b.id, b.memo); }));
+  const hasMemo = (b) => !!b.memo.trim() || memoById.has(b.id);
+  const stories = storyStats(resume, shared);
+  const finished = (a) => a.status === 'closed' || a.status === 'rejected' || a.status === 'offer';
+  const when = (d) => (d === 0 ? '今天' : d === 1 ? '明天' : `${d} 天后`);
+  const nowDate = new Date(now || Date.now());
+  const nowMin = localDay(nowDate.getTime()) === today ? nowDate.getHours() * 60 + nowDate.getMinutes() : -1;
+  const minOf = (t) => (isTime(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : null);
+
+  // 1. 约好的面试：日期在今天及以后、还没记问题（记了说明已经面完）
+  //    面过了（日期在 1–3 天前）却一题没记：趁还记得赶紧记下来
+  apps.forEach((a) => {
+    if (finished(a)) return;
+    a.rounds.forEach((rd) => {
+      if (rd.questions.some((q) => q.text.trim())) return;
+      const d = dayDiff(today, rd.date);
+      if (d !== null && d < 0 && d >= -3) {
+        out.push({
+          key: `note:${a.id}:${rd.id}`, level: 'amber', score: 70 + d * 3,
+          text: `${a.company || '未填公司'} ${rd.name} 还没记问题`,
+          sub: `${-d === 1 ? '昨天' : `${-d} 天前`}面的，越晚越记不清；整段粘贴就行`,
+          act: { kind: 'note', appId: a.id, roundId: rd.id },
+        });
+        return;
+      }
+      if (d === null || d < 0 || d > 7) return;
+      // 今天这一场开始已经过了 1 小时还没记：多半面完了，趁热记下来比“准备”更要紧
+      if (d === 0 && minOf(rd.time) !== null && nowMin >= minOf(rd.time) + 60) {
+        out.push({
+          key: `note:${a.id}:${rd.id}`, level: 'amber', score: 96, // 比任何准备提醒都靠前：过了今天就记不全了
+          text: `${a.company || '未填公司'} ${rd.name} 面完了吗？`,
+          sub: `${rd.time} 开始的，趁还记得把问题记下来；整段粘贴就行`,
+          act: { kind: 'note', appId: a.id, roundId: rd.id },
+        });
+        return;
+      }
+      const type = roundType(rd.name);
+      const gaps = [];
+      const doc = docOf(a);
+      const own = doc ? doc.resume : resume;
+      if (!own.prep.intro1.trim()) gaps.push(doc && doc.id !== opts.activeId ? `「${doc.name}」那份的自我介绍还没写` : '自我介绍还没写');
+      else {
+        // 开场白里说了简历上已标问题的写法、或备注里写着别这么说的：面试官第一句就可能顺着问
+        const sa = speechAudit(own.prep.intro1, own);
+        const bad = sa.risky.length + sa.redlines.length;
+        if (bad) gaps.push(`自我介绍里有 ${bad} 处和备注口径对不上（如「${(sa.risky[0] || {}).what || sa.redlines[0].phrase}」）`);
+      }
+      if (stories.written < 3) gaps.push(`行为面只备了 ${stories.written} 题`);
+      // HR 面 / 主管面准备的不是八股：口径和故事
+      if (type === 'hr') gaps.push('想好期望薪资区间、到岗时间、每周天数和实习时长、手上其他进度');
+      if (type === 'manager' && !gaps.some((g) => /行为面/.test(g))) gaps.push('主管面看全局、取舍和协作：过一遍故事库');
+      const lowPrev = a.rounds.filter((x) => x !== rd).reduce((n, x) => n + x.questions.filter((q) => q.text.trim() && q.score && q.score <= 3 && !q.fixed).length, 0);
+      if (lowPrev && type === 'tech') gaps.push(`上一轮有 ${lowPrev} 题没答好，这一轮多半追问`);
+      out.push({
+        key: `iv:${a.id}:${rd.id}`, level: d <= 1 ? 'red' : 'amber', score: 100 - d * 5,
+        text: `${when(d)}${rd.time ? ` ${rd.time}` : ''} ${a.company || '未填公司'} ${rd.name}`,
+        sub: gaps.length ? `${gaps.join('，')}；先打开面试速览过一遍` : '打开面试速览，把追问和反问过一遍',
+        act: { kind: 'brief', appId: a.id },
+      });
+    });
+  });
+
+  // 2. 截止日期
+  const f = appFunnel(apps, today);
+  f.closing.forEach((c) => {
+    const urgent = c.days <= 2;
+    out.push({
+      key: `dl:${c.app.id}`, level: urgent ? 'red' : 'blue', score: urgent ? 90 - c.days : 20 - c.days,
+      text: `${c.app.company || '未填公司'} ${c.days <= 0 ? '今天截止' : `${c.days} 天后截止`}`,
+      sub: c.app.status === 'applied' ? '还没走完流程，确认材料都交齐了' : '确认这一步的材料和时间',
+      act: { kind: 'app', appId: c.app.id },
+    });
+  });
+
+  // 3. 该跟进的（合成一条）
+  if (f.due.length) {
+    out.push({
+      key: 'follow', level: 'amber', score: 60,
+      text: `${f.due.length} 家该跟进了`,
+      sub: f.due.slice(0, 3).map((d) => `${d.app.company || '未填公司'}（${d.why}）`).join('、'),
+      act: { kind: 'tab', tab: 'apps' },
+    });
+  }
+
+  // 3 天内有面试：复盘和口径只数和那家相关的，文案点名那一场（“明天字节二面相关 3 处”），按那家 JD 排先后
+  // HR 面不需要按 JD 补技术口径：只有技术面 / 主管面才把复盘和口径收窄到那一家
+  const soon = upcomingRounds(apps, today, 3).find((u) => roundType(u.round.name) !== 'hr') || null;
+  const soonDoc = soon ? docOf(soon.app) : null;
+  const soonRes = soonDoc ? soonDoc.resume : resume;
+  const focus = soon ? jdFocus(soonRes, soon.app.jd) : [];
+  const soonName = soon ? `${aheadLabel(soon.days)}${soon.app.company || '那家'}${soon.round.name}` : '';
+
+  // 4. 复盘待改（合成一条）。已经未通过 / 放弃的那家的散题不数（「面试准备」里折叠着）
+  const rw = reworkItems(resume, apps).filter((r) => !r.closed);
+  const rel = soon ? rw.filter((r) => r.apps.includes(soon.app.id) || (r.bullet && focus.length && jdHits(r.bullet, focus).length)) : [];
+  if (rel.length) {
+    out.push({
+      key: 'rework', level: 'amber', score: 62,
+      text: `${soonName}相关 ${rel.length} 处复盘待改`,
+      sub: rel.slice(0, 2).map((r) => r.where).join('、'),
+      act: { kind: 'tab', tab: 'prep' },
+    });
+  } else if (rw.length) {
+    out.push({
+      key: 'rework', level: 'amber', score: 55,
+      text: `${rw.length} 处复盘待改`,
+      sub: rw.slice(0, 2).map((r) => r.where).join('、'),
+      act: { kind: 'tab', tab: 'prep' },
+    });
+  }
+
+  // 5. 带数字却没写口径
+  // 与「面试准备」汇总里的“数字缺口径”同一口径：有数字、备注还是空的（别的副本里同一条写了也算写了）
+  // 快面试了：数那家投递用的那份，JD 要的技术写在里面的排前面
+  const base = bulletIndex(soonRes).filter((b) => hasFigure(b.text) && !hasMemo(b));
+  const bare = focus.length ? base.map((b, k) => ({ b, k, n: jdHits(b, focus).length })).sort((x, y) => y.n - x.n || x.k - y.k).map((x) => x.b) : base;
+  if (bare.length) {
+    const first = bare[0];
+    const hit = focus.length ? jdHits(first, focus) : [];
+    const other = soonDoc && soonDoc.id !== opts.activeId;
+    out.push({
+      key: 'number', level: 'blue', score: soon ? 45 : 30,
+      text: soon ? `${soonName}：${bare.length} 条带数字的要点没写口径` : `${bare.length} 条带数字的要点没写口径`,
+      sub: `从「${first.org} · ${first.label || '要点'}」开始${hit.length ? `（JD 要 ${hit.slice(0, 2).join('、')}）` : ''}：数字怎么算的、样本多大${other ? `；在「${soonDoc.name}」那份里` : ''}`,
+      act: { kind: 'loc', path: `${first.base}.memo`, docId: other ? soonDoc.id : '' },
+    });
+  }
+
+  // 6. 到了复习时间的卡：上次答得差、或隔了几天该温习的（3 天内有面试时更要紧）
+  const pr = opts.practice || {};
+  if (Object.keys(pr).length) {
+    const plan = topicPlan(soonRes, soon ? soon.app.jd : '', pr, apps);
+    const deck = buildDeck(soonRes, apps, pr, shared, topicCards(plan, 8, 1, undefined, now).concat(deckDrills(opts.drills, pr, now)), focus, now, soon ? soon.app.id : '');
+    const due = deck.filter((c) => c.risk.reasons.some((x) => /^该复习了/.test(x)));
+    if (due.length) {
+      out.push({
+        key: 'review', level: soon ? 'amber' : 'blue', score: soon ? 50 : 24,
+        text: `${due.length} 张卡到复习时间了`,
+        sub: `上次答得不好、或隔了几天该温习的；练一轮约 ${Math.max(5, Math.min(30, due.length * 2))} 分钟${soon ? `，${soonName}前过一遍` : ''}`,
+        act: { kind: 'cmd', cmd: 'practice' },
+      });
+    }
+  }
+
+  // 6b. 复习题（定时复习里的模拟题）还有没练过的：读过不等于会说，出声答一遍才知道卡在哪
+  const dst = drillStats(opts.drills, pr, now);
+  // 3 天内有面试、复习题里有和那家 JD 沾边的：提醒练“面试前一组”（按 JD 挑的 9 道），比泛泛的“还有几道没练”更要紧
+  const jdSet = soon && soon.app.jd.trim() ? drillsForJd(opts.drills, pr, focus, now).filter((c) => c.risk.reasons.some((x) => /^JD 要/.test(x))) : [];
+  if (jdSet.length >= 3) {
+    out.push({
+      key: 'drills', level: 'amber', score: 47,
+      text: `${soonName}前：复习题里有 ${jdSet.length} 道和这家 JD 相关`,
+      sub: `按 JD 挑一组（Agent / 大模型 / 后端 / 项目深挖 / 面试真题，有题的方向各至少一道），出声答一遍，先给 30 秒结论`,
+      act: { kind: 'cmd', cmd: 'practiceDrillsJd' },
+    });
+  } else if (dst.fresh >= 3) {
+    out.push({
+      key: 'drills', level: soon ? 'amber' : 'blue', score: soon ? 45 : 22,
+      text: `复习题还有 ${dst.fresh} 道没练过`,
+      sub: `定时复习里的模拟面试题和问答速记：先出声答，再看 30 秒讲法，打分后按间隔复习再见${soon ? `；${soonName}前先练一轮` : ''}`,
+      act: { kind: 'cmd', cmd: 'practiceDrills' },
+    });
+  }
+
+  // 7. 备份：有投递记录、或写过备注的人，丢了才心疼
+  const days = lastBackupAt ? Math.floor(((now || Date.now()) - lastBackupAt) / 86400000) : null;
+  const worth = apps.length > 0 || memoById.size > 0;
+  if (worth && (days === null || days >= 7)) {
+    out.push({
+      key: 'backup', level: 'blue', score: 25,
+      text: days === null ? '还没下载过备份' : `${days} 天没备份了`,
+      sub: '数据只在这个浏览器里，清缓存或换电脑就没了',
+      act: { kind: 'cmd', cmd: 'backup' },
+    });
+  }
+
+  return out.sort((x, y) => y.score - x.score).slice(0, 4);
+}
+
+/* ---------- 接下来的面试 ---------- */
+const WEEKDAYS = '日一二三四五六';
+/** 'YYYY-MM-DD' → '周五'；坏日期返回空串。 */
+function weekdayOf(day) {
+  return isDay(day) ? `周${WEEKDAYS[new Date(Date.parse(`${day}T00:00:00`)).getDay()]}` : '';
+}
+/** 距今天数 → 今天 / 明天 / 后天 / N 天后。 */
+const aheadLabel = (d) => (d === 0 ? '今天' : d === 1 ? '明天' : d === 2 ? '后天' : `${d} 天后`);
+
+/**
+ * 约好、还没面的轮次：日期在今天到 horizon 天内，这一轮还没记问题（记了就当面完了），
+ * 这家也还没走完（未通过 / 已放弃 / Offer 不算）。按日期排，同一天按公司名。
+ * 返回 [{ app, round, days }]。「投递」顶部的日程和面试速览的“下一轮”都用它，口径一致。
+ */
+function upcomingRounds(apps, today, horizon = 14) {
+  const now = isDay(today) ? today : localDay(Date.now());
+  const out = [];
+  apps.forEach((a) => {
+    if (a.status === 'closed' || a.status === 'rejected' || a.status === 'offer') return;
+    a.rounds.forEach((rd) => {
+      if (rd.questions.some((q) => q.text.trim())) return;
+      const d = dayDiff(now, rd.date);
+      if (d === null || d < 0 || d > horizon) return;
+      out.push({ app: a, round: rd, days: d });
+    });
+  });
+  // 同一天按几点排（没填时间的排在当天最后），再按公司名
+  const t = (u) => u.round.time || '99:99';
+  return out.sort((x, y) => x.days - y.days || t(x).localeCompare(t(y)) || zhCmp(x.app.company || '', y.app.company || ''));
+}
+
+/* ---------- 导出到日历（.ics）：工作台不联网、不能提醒，交给手机 / 电脑的日历 ---------- */
+const icsText = (t) => str(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+/** RFC 5545 要求每行不超过 75 个字节：按 UTF-8 字节折行，续行以空格开头。 */
+function icsFold(line) {
+  const out = [];
+  let cur = '';
+  let bytes = 0;
+  for (const ch of line) {
+    const c = ch.codePointAt(0);
+    const b = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; // UTF-8 字节数
+    if (bytes + b > 73) { out.push(cur); cur = ' '; bytes = 1; }
+    cur += ch;
+    bytes += b;
+  }
+  out.push(cur);
+  return out.join('\r\n');
+}
+/**
+ * 把约好的面试导出成日历文件：填了时间的是 1 小时的日程、提前 30 分钟提醒；
+ * 没填时间的是全天日程、前一天 9 点提醒。时间按本地时间（不带时区，日历按手机所在地解释）。
+ */
+function roundsIcs(items, stamp) {
+  const ts = new Date(stamp || Date.now()).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const ymd = (d) => d.replace(/-/g, '');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//resume-studio//interviews//ZH', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  items.forEach(({ app, round }) => {
+    if (!isDay(round.date)) return;
+    lines.push('BEGIN:VEVENT', `UID:${round.id}@resume-studio`, `DTSTAMP:${ts}`);
+    if (isTime(round.time)) {
+      const start = new Date(`${round.date}T${round.time}:00`);
+      const end = new Date(start.getTime() + 3600000);
+      const fmt = (d) => `${localDay(d.getTime()).replace(/-/g, '')}T${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}00`;
+      lines.push(`DTSTART:${fmt(start)}`, `DTEND:${fmt(end)}`);
+    } else {
+      const next = localDay(Date.parse(`${round.date}T12:00:00`) + 86400000);
+      lines.push(`DTSTART;VALUE=DATE:${ymd(round.date)}`, `DTEND;VALUE=DATE:${ymd(next)}`);
+    }
+    lines.push(icsFold(`SUMMARY:${icsText(`${app.company || '面试'} ${round.name}`)}`));
+    if (round.place) lines.push(icsFold(`LOCATION:${icsText(round.place)}`));
+    lines.push(icsFold(`DESCRIPTION:${icsText([app.role && `岗位：${app.role}`, round.place && `地点 / 会议：${round.place}`, '面试前打开简历工作台，看这家的面试速览'].filter(Boolean).join('\n'))}`));
+    lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', icsFold(`DESCRIPTION:${icsText(`${app.company || ''} ${round.name}`)}`), `TRIGGER:${isTime(round.time) ? '-PT30M' : '-PT15H'}`, 'END:VALARM', 'END:VEVENT');
+  });
+  lines.push('END:VCALENDAR');
+  return `${lines.join('\r\n')}\r\n`;
+}
+
+/* ---------- 面完速记：一段随手记 → 一轮结构化问题 ---------- */
+/*
+ * 面完那十分钟记性最好，但那时候没心情一格一格填表。所以允许整段粘贴：
+ *   一面 11.20 技术面
+ *   1. 租约 epoch 怎么防旧 Worker 覆盖？ 2分
+ *   - 答：讲了行锁，没讲 claim token
+ *   2、HashMap 扩容为什么是 2 的幂 4
+ *   整体：项目问得很细，八股一般
+ * 规则（都是“像就认，不像就当原文”）：
+ *   - 首行若像轮次（一面/二面/HR 面/终面…）就当轮次名；里面的日期当面试日期
+ *   - 带编号或项目符号的行 = 一个问题；行末的「2分 / 2/5 / ★★ / (3)」= 当场自评
+ *   - 以「答 / 我答 / 回答 / 复盘 / 应该」开头的行 = 上一题的笔记
+ *   - 以「整体 / 感受 / 总结 / 反问」开头的行，或问题之后的散段 = 本轮小结
+ *   - 没有任何编号时，每个非空行都当一个问题（最常见的手机速记写法）
+ */
+// 轮次：常见写法 + 自定义的“××面”（业务面、Leader 面），后者要紧跟空白 / 日期 / 标点，免得把“全面介绍…”当轮次
+// 常见轮次（后面可带“试”：技术面试 = 技术面）；“1面”“第二轮”统一成一面、二面
+const ROUND_CORE = '(?:[一二三四五1-5]面|终面|加面|交叉面|HR\\s*面|主管面|总监面|技术面|业务面|群面|笔试|第[一二三四五1-5]轮)';
+// 轮次词后面要是空白 / 日期 / 标点 / 行尾：“笔试题回顾”“全面介绍…”“页面白屏”都不是轮次
+const ROUND_BOUND = '(?=[\\s\\d.,，:：·|｜()（）-]|今天|昨天|明天|前天|$)';
+const ROUND_CORE_RE = new RegExp(`(${ROUND_CORE})(试)?${ROUND_BOUND}`, 'i');
+// 自定义的“××面”（业务面、Leader 面）：只有一并写了日期、或者整行就是它，才当轮次
+const ROUND_CUSTOM_RE = new RegExp(`^\\s*([\\u4e00-\\u9fa5]{1,3}面|[A-Za-z]{2,12}\\s?面)(试)?${ROUND_BOUND}`, 'i');
+const CN_ORD = { 1: '一', 2: '二', 3: '三', 4: '四', 5: '五' };
+/** 轮次名统一写法：1面 → 一面、第二轮 → 二面、hr面 → HR 面。 */
+function normRoundName(raw) {
+  const n = str(raw).replace(/\s+/g, ' ').trim();
+  let m = n.match(/^第([一二三四五1-5])轮$/);
+  if (m) return `${CN_ORD[m[1]] || m[1]}面`;
+  m = n.match(/^([1-5])面$/);
+  if (m) return `${CN_ORD[m[1]]}面`;
+  return /^hr\s*面$/i.test(n) ? 'HR 面' : n;
+}
+/** 比较两个轮次名是不是同一轮：去掉括号里的补充（“二面（总监）”就是二面）、统一写法。 */
+const roundKey = (n) => normRoundName(str(n).replace(/[（(].*$/, '')).replace(/\s+/g, '').toLowerCase();
+/** 轮次类型：HR 面 / 主管面（总监、leader、交叉面、终面）/ 技术面。准备的东西完全不同。 */
+function roundType(name) {
+  const t = str(name);
+  if (/hr|人事|人力|薪资|谈薪|offer/i.test(t)) return 'hr';
+  if (/主管|总监|leader|经理|交叉|终面|boss|老板|部门负责人|vp|director/i.test(t)) return 'manager';
+  return 'tech';
+}
+
+// 题号后面不能紧跟数字：“32.7 降到 24”“1.8 的 HashMap”“11.18 字节一面”行首是小数 / 日期，不是编号
+const Q_MARK_RE = /^\s*(?:\d{1,2}\s*[.、．:：)）](?!\d)|[-*•·▪◦]\s+|[（(]\d{1,2}[)）]|Q\d{1,2}\s*[.:：、]?)\s*/i;
+// 笔记：关键词后面跟冒号或空格（“答：…”“应该 …”），或者是“答得 / 答了 / 答错…”这种整句（整句保留）。
+// “应该怎么设计分布式锁”“答案是什么”是题目
+const NOTE_RE = /^\s*(?:[-*•·]\s*)?(答|我答|回答|我的回答|复盘|应该|正确答案|参考)(?:\s*[:：]|\s+)\s*/;
+const NOTE_SOFT_RE = /^\s*(?:[-*•·]\s*)?(?:我?答|回答)(?=得|了|的|出|错|偏|不上|上了|对了)/;
+// 小结：关键词后跟冒号或空格，或者是“整体感觉一般”“感觉还行”这种评价句。“总结一下难点”“面试官让我手写 LRU”是题目
+const SUMMARY_RE = /^\s*(?:[-*•·]\s*)?(整体感受|整体感觉|整体|总体|感受|感觉|总结|评价|反问|面试官)(?:\s*[:：]|\s+|(?=感觉|感受|还行|一般|不错|很好|较好|挺|比较|偏|问得|面得|节奏|氛围|体验|下来))\s*/;
+// 行末自评：「2分」「2/5」「2/5 分」「★★★☆☆」「自评3」「自评:2」「打4分」「(2)」「（2分）」「(2/5)」
+// 括号里的分：“（3分）”“(2/5)”“（自评 4）”任何地方都认；光秃秃的“(1)”只在前面不是字母时认——“O(1)”“log(2)”是复杂度
+const SCORE_TAIL_RE = /\s*(?:[（(]\s*(?:自评\s*[:：]?\s*([1-5])\s*(?:分|\/\s*5\s*分?)?|([1-5])\s*(?:分|\/\s*5\s*分?))\s*[)）]|(?<![A-Za-z]\s*)[（(]\s*([1-5])\s*[)）]|(?:自评\s*[:：]?\s*|打\s*)?([1-5])\s*(?:\/\s*5\s*分?|分)|自评\s*[:：]?\s*([1-5])|([★☆]{1,5}))\s*$/;
+const BARE_SCORE_RE = /\s+([1-5])\s*$/;
+const DASH_MARK_RE = /^\s*[-*•·▪◦]\s+/; // 只认“- ”这类记号
+const NUM_MARK_RE = /^\s*(?:\d{1,2}\s*[.、．:：)）](?!\d)|[（(]\d{1,2}[)）]|Q\d{1,2}\s*[.:：、]?)\s*/i; // 只认数字编号 // “HashMap 扩容 4”：问题后空格再跟一个数字
+
+/**
+ * 在一段文字里找日期，返回 { day, text }（text 是认出来的那一截，用来从标题里去掉）。
+ * 先认完整日期，再认月日（“下午 3.15”“3.15 点”是时间，跳过），最后认今天 / 昨天 / 前天 / 明天。
+ * 没写年份：速记记的是已经面过的（最多一个月内约好的），取“不晚于 30 天后”的最近一个日子。
+ */
+function findDate(text, today) {
+  const t = str(text);
+  const base = isDay(today) ? today : localDay(Date.now());
+  const pad = (n) => String(n).padStart(2, '0');
+  let m = t.match(/(20\d{2})[-./年](\d{1,2})[-./月](\d{1,2})日?/);
+  if (m) { const full = `${m[1]}-${pad(m[2])}-${pad(m[3])}`; return { day: isDay(full) ? full : '', text: m[0] }; }
+  const md = /(?:^|[^\d.])(\d{1,2})[./月-](\d{1,2})(日?)(?=[^\d]|$)/g;
+  while ((m = md.exec(t)) !== null) {
+    const at = m.index + m[0].indexOf(m[1]);
+    if (/(上午|下午|晚上|中午|早上|凌晨|傍晚)\s*$/.test(t.slice(Math.max(0, at - 3), at)) || /^\s*点/.test(t.slice(md.lastIndex))) continue;
+    const mo = Number(m[1]);
+    const d = Number(m[2]);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) continue;
+    const y = Number(base.slice(0, 4));
+    const cands = [y - 1, y, y + 1].map((yy) => `${yy}-${pad(mo)}-${pad(d)}`).filter(isDay); // 2.30 这种不存在
+    const ok = cands.filter((c) => dayDiff(base, c) <= 30);
+    const day = ok.sort((a, b) => Math.abs(dayDiff(base, a)) - Math.abs(dayDiff(base, b)))[0] || '';
+    return { day, text: `${m[1]}${m[0].slice(m[0].indexOf(m[1]) + m[1].length, m[0].length)}` };
+  }
+  const rel = t.match(/今天|昨天|前天|明天/);
+  if (rel) {
+    const off = { 今天: 0, 昨天: -1, 前天: -2, 明天: 1 }[rel[0]];
+    return { day: localDay(Date.parse(`${base}T12:00:00`) + off * 86400000), text: rel[0] };
+  }
+  return { day: '', text: '' };
+}
+const parseDayLoose = (text, today) => findDate(text, today).day;
+
+/**
+ * 行末分数。明确的写法（2分、2/5、★★、(2)、自评3、打4分）总是认；
+ * 裸数字（“HashMap 扩容 4”）有歧义——“TCP 三次握手 3”“HTTP 2”都是题目本身——
+ * 所以只有调用方确认“这一段里大多数题都用裸数字打分”时才认（bare = true）。
+ */
+function pullScore(line, bare, scoring) {
+  const m = line.match(SCORE_TAIL_RE);
+  if (m) {
+    const n = m[1] || m[2] || m[3] || m[4] || m[5];
+    const score = n ? Number(n) : (m[6].match(/★/g) || []).length;
+    return { text: line.slice(0, m.index).trim(), score: Math.min(5, Math.max(0, score)) };
+  }
+  // 这段里多数题都打了分（“3分”“2/5”“★★”混着写）：中文结尾后面空一格的 1–5 也是分（“MVCC 讲一下 3”）。
+  // 英文结尾的不认：“HTTP 2”“Java 8”“Redis 6”是题目本身
+  if (scoring && !bare && /[\u4e00-\u9fa5?？]\s+[1-5]\s*$/.test(line)) {
+    const s = line.match(BARE_SCORE_RE);
+    return { text: line.slice(0, s.index).trim(), score: Number(s[1]) };
+  }
+  const b = bare ? line.match(BARE_SCORE_RE) : null;
+  if (b && !/[\d.]$/.test(line.slice(0, b.index).trim())) return { text: line.slice(0, b.index).trim(), score: Number(b[1]) };
+  return { text: line.trim(), score: 0 };
+}
+
+/** 这段速记是不是在用“题目 + 空格 + 1–5”的方式打分：至少 2 题，且过半的题都这样结尾。 */
+function usesBareScores(qLines) {
+  const n = qLines.filter((l) => !SCORE_TAIL_RE.test(l) && BARE_SCORE_RE.test(l)).length;
+  return n >= 2 && n * 2 > qLines.length;
+}
+
+/**
+ * 首行是不是“轮次 + 日期”：一面 11.20 / 腾讯二面 11.19 / 11.18 字节一面 / 技术面试 11.18 / 第二轮 / 业务面 11-18 / HR面 2026/1/5。
+ * 是就返回 { name, date, rest }（rest 是剩下的说明，进这一轮的小结）。
+ */
+function roundHead(line, today) {
+  const t = str(line).trim();
+  if (!t || Q_MARK_RE.test(t) || /[?？]/.test(t) || Array.from(t).length > 30) return null;
+  const date = findDate(t, today);
+  const short = Array.from(t).length <= 12;
+  let token = '';
+  let name = '';
+  const core = ROUND_CORE_RE.exec(t);
+  if (core && (core.index === 0 || date.text || short)) { token = core[0]; name = normRoundName(core[1]); }
+  else {
+    const custom = ROUND_CUSTOM_RE.exec(t);
+    if (custom && (date.text || Array.from(t).length <= 8)) { token = custom[0].trim(); name = normRoundName(custom[1]); }
+  }
+  if (!name) return null;
+  const rest = t.replace(token, '').replace(date.text, '').replace(/\d{1,2}[:：]\d{2}/, '')
+    .replace(/^[\s·|｜,，:：-]+|[\s·|｜,，:：-]+$/g, '');
+  const before = t.slice(0, t.indexOf(token)).replace(date.text, '').trim();
+  // 紧贴在轮次前面的短词是公司名（“字节二面”、“美团技术一面”里的美团）：记在那家名下了，不进小结；“技术”这类说明留着。
+  // 只认前面的：轮次后面的短词也可能是随手写的感受（“一面 很紧张”），宁可小结里多个公司名，也不丢用户写的话。
+  // 形式（电话 / 视频 / 现场）、会议（腾讯会议 / 飞书）不是公司名
+  const KEEP = /面|轮|hr|电话|视频|现场|线上|线下|远程|笔试|会议|飞书|钉钉|zoom|teams|meeting|链接|号|室|楼|路/i;
+  const word = rest.replace(/(?:技术|业务|主管|总监|交叉)$/, '');
+  const company = !!rest && rest === before && Array.from(word).length >= 2 && Array.from(word).length <= 6 && !/[\s\d，,。；;：:]/.test(word) && !KEEP.test(word);
+  return { name, date: date.day, rest: company && word !== rest ? rest.slice(word.length) : rest, company: company && word === rest };
+}
+
+/**
+ * 解析速记。返回 { name, date, summary, questions: [{ text, score, note }] }。
+ * 只做格式识别，不做语义判断；认不出来的行原样当问题或小结，不丢内容。
+ */
+function parseRoundNotes(raw, today) {
+  const lines = str(raw).replace(/\r/g, '').split('\n').map((l) => l.replace(/\s+$/, ''));
+  const out = { name: '', date: '', summary: '', questions: [] };
+  const summary = [];
+  let i = 0;
+  while (i < lines.length && !lines[i].trim()) i += 1;
+  const head = i < lines.length ? roundHead(lines[i], today) : null;
+  if (head) {
+    Object.assign(out, { name: head.name, date: head.date });
+    // 紧贴在轮次前面的短词是公司名（“字节二面 11.30”的“字节”）：记在那家名下了，不进小结；时间、会议、“技术”这类说明留着
+    if (head.rest && !head.company) summary.push(head.rest);
+    i += 1;
+  }
+  const body = lines.slice(i).filter((l) => l.trim());
+  const isSummary = (l) => SUMMARY_RE.test(l.replace(Q_MARK_RE, ''));
+  const isNote = (l) => NOTE_RE.test(l) || NOTE_SOFT_RE.test(l);
+  // 题怎么列，看第一道带记号的题：用数字编号（1. 2、 Q3）的，“- ”开头的行是这题下面的追问 / 补充；
+  // 用“- ”列题的，题下面“答：”后的“1. 纯内存 2. 单线程”是答案的分点，不是新题
+  const firstMarked = body.find((l) => Q_MARK_RE.test(l) && !isSummary(l) && !NOTE_RE.test(l));
+  const digitMode = !!firstMarked && NUM_MARK_RE.test(firstMarked);
+  const MARK = !firstMarked ? Q_MARK_RE : digitMode ? NUM_MARK_RE : DASH_MARK_RE;
+  const numbered = body.some((l) => MARK.test(l) && !isSummary(l));
+  const qLines = body.filter((l) => (numbered ? MARK.test(l) : !isSummary(l) && !isNote(l))).map((l) => l.replace(Q_MARK_RE, ''));
+  const bare = usesBareScores(qLines);
+  const scored = qLines.filter((l) => SCORE_TAIL_RE.test(l)).length;
+  const scoring = scored >= 2 && scored * 2 >= qLines.length; // 多数题都写了分
+  let last = null;
+  let inSummary = false;
+  let askList = false; // “反问：”单独一行，下面列的都是反问
+  body.forEach((line) => {
+    // “反问：”下面列的都是反问（常常也编号），直到出现别的小结（“整体：”）
+    if (askList && isSummary(line) && line.replace(Q_MARK_RE, '').match(SUMMARY_RE)[1] !== '反问') askList = false;
+    if (askList) { summary.push(`反问：${line.replace(Q_MARK_RE, '').trim()}`); return; }
+    const bareLine = line.replace(Q_MARK_RE, '');
+    if (isSummary(line)) {
+      inSummary = true;
+      const m = bareLine.match(SUMMARY_RE);
+      if (m[1] === '反问' && !bareLine.slice(m[0].length).trim()) { askList = true; return; }
+      summary.push(bareLine.trim());
+      return;
+    }
+    if (last && !inSummary && NOTE_RE.test(line)) {
+      const note = line.replace(NOTE_RE, '').trim();
+      last.note = last.note ? `${last.note}\n${note}` : note;
+      return;
+    }
+    if (last && !inSummary && NOTE_SOFT_RE.test(line)) {
+      const note = line.replace(/^\s*[-*•·]\s*/, '').trim();
+      last.note = last.note ? `${last.note}\n${note}` : note;
+      return;
+    }
+    // 无编号写法里，小结后面又出现带自评分或问号的行：那是漏在后面的题，不吞进小结
+    const isQ = numbered ? MARK.test(line) : (!inSummary || SCORE_TAIL_RE.test(line) || /[?？]\s*$/.test(line));
+    if (isQ) {
+      inSummary = false;
+      const { text, score } = pullScore(bareLine, bare, scoring);
+      if (!text) return;
+      last = { text, score, note: '' };
+      out.questions.push(last);
+      return;
+    }
+    // 有编号的写法里，紧跟在题目后面、没有编号的行：当这一题的笔记（追问、补充）
+    if (numbered && last && !inSummary) { const t = line.replace(/^\s*[-*•·▪◦]\s+/, '').trim(); last.note = last.note ? `${last.note}\n${t}` : t; return; }
+    summary.push(line.trim());
+  });
+  out.summary = summary.join('\n');
+  return out;
+}
+
+/* ---------- 问题 → 简历要点 ---------- */
+// 文字相似度之外再看“技术词重合”：面试官的问法和简历写法往往字面差很多，但会落在同一个技术点上
+const QUESTION_TERMS = ['epoch', 'outbox', '租约', '幂等', '重复', '事务', '一致', '缓存', '击穿', '穿透', '布隆', '逻辑过期', '压测', 'qps', '延迟',
+  'ttft', 'token', '上下文', '压缩', '摘要', '工具', 'tool', 'mcp', 'skill', 'agent', '评测', '通过率', '检索', '召回', '白名单', '只读',
+  'asr', '转写', 'rocketmq', 'kafka', 'redis', 'mysql', '锁', '租', 'worker', '子进程', '沙箱', '校验', '判定', '版本', '过期', 'answer_items', '投影'];
+
+function keyTerms(text) {
+  const t = plain(text).toLowerCase();
+  const set = new Set();
+  QUESTION_TERMS.forEach((k) => { if (t.includes(k)) set.add(k); });
+  TECH_TERMS.forEach(([name, aliases]) => { if (aliases.some((a) => hasTerm(t, a))) set.add(name.toLowerCase()); });
+  return set;
+}
+
+/* ---------- 问题的题型 ----------
+ * 复盘时不同题型该做的事完全不同：算法题隔天重写，八股写出答法要点，场景题搭方案框架，
+ * 项目题回到简历那条补口径，行为题回到故事库。只按字面认，认不准的归“其他”，不硬猜。 */
+const Q_KIND_LABEL = { algo: '算法题', scene: '场景题', hr: 'HR 题', behavior: '行为题', project: '项目题', basic: '八股', other: '' };
+const ALGO_RE = /手撕|手写|leetcode|力扣|\blc\s*\d|算法题|编程题|写(?:个|一个)?(?:函数|代码)|反转链表|有序链表|(?:手撕|手写|写|实现|遍历|翻转|反转|层序|前序|中序|后序|最大深度|最近公共祖先)[^，,。？?]{0,8}二叉树|二叉树[^，,。？?]{0,8}(?:遍历|翻转|深度|路径|直径|序列化|最近公共祖先)|动态规划|回溯|top\s*k|排序算法|最长[^，,。？?]{0,8}子|\bimplement\b[^,.?]{0,30}\b(?:lru|lfu|trie|heap|stack|queue|cache)\b|\breverse (?:a )?linked list|\bbinary tree\b|\btwo sum\b|\bdynamic programming\b/i;
+// 场景题。“怎么设计 / 如何设计”太泛：问的是“你项目里的表怎么设计的”就是项目题，只有下面这些强信号才不看项目语境
+const SCENE_STRONG_RE = /场景题|设计一个|系统设计|秒杀|超卖|抢购|短链|排行榜|海量|千万级|亿级|如果让你|假如让你|\bdesign (?:a|an)\b|\bsystem design\b|\burl shortener\b|\brate limiter\b/i;
+const SCENE_RE = /如何设计|怎么设计/;
+// 题里有这些技术名词时，“冲突 / 分歧 / 压力 / 缺点 / 几天”多半是技术语境（哈希冲突、日志分歧、数据库压力、Redis 的缺点）
+const TECH_NOUN_RE = /哈希|链表|数组|红黑树|二叉|B\+\s*树|索引|数据库|数据|表结构|sql|服务器|服务端|集群|节点|主从|副本|日志|线程|进程|协程|内存|磁盘|锁|缓存|事务|接口|请求|并发|分布式|代码|合并|git|分支|队列|消息|网络|连接|端口|协议|内核|算法|架构|压测|qps|tps|延迟|过期|token|jwt|session|cookie/i;
+// HR 题：问的是条件和意向，不是故事，也不是技术。强词直接认；弱词只在没有技术语境时才认（“BlockingQueue 的 offer”“JWT 几天过期”是技术题）
+const HR_RE = /期望薪资|薪资|薪酬|待遇|到岗|实习多久|实习时长|多久能来|什么时候能入职|入职时间|\bsalary\b|notice period|expected (?:salary|compensation)/i;
+const HR_WEAK_RE = /(?:拿到|手上|其他|别的|有没有|几个)[^，,。]{0,4}offer|(?:每周|一周)(?:能)?(?:来|实习)?几天|实习(?:几天|多长)|能实习|(?:什么时候|最快|多久)[^，,。？?]{0,4}(?:能来|到岗|入职)|加班|(?:面|投)了?(?:哪些|其他)公司/i;
+// 行为题。问动机的（为什么做后端 / 为什么想做 Agent 方向 / 为什么来 / 为什么离开 / 为什么从 A 转 B）不管题里有没有技术词都是行为题；
+// “为什么选 Kafka”“链表为什么转红黑树”“为什么要做分库分表”不在其中
+const BEHAVIOR_RE = /自我介绍|介绍一下(?:你)?自己|为什么(?:选择?|想|要)?(?:做|当|投|来|转|从事|加入|选)[^，,。？?]{0,10}?(?:后端|前端|全栈|开发|方向|岗位|职位|实习|工程师|行业|公司|团队|这家|我们|贵司|算法岗|测试|客户端|agent|ai|大模型)|为什么(?:要)?(?:来(?!不及|自)|投(?!递|放)|加入|离开)|为什么从[^，,。？?]{1,16}转|职业规划|意见不一致|(?:和|与)[^，,。？?]{0,8}(?:同事|领导|leader|组员|队友|产品|别人|上级|导师|mentor)[^，,。？?]{0,10}(?:冲突|分歧|意见|矛盾|相处)|团队合作|失败的经历|最有成就|最大的挑战|有什么(?:想|要)?问(?:我|我们)?的|还有什么(?:问题|想问)|tell me about yourself|introduce yourself|self[- ]?introduction|why (?:do you want|us\b|this company)/i;
+const BEHAVIOR_WEAK_RE = /(?:你|自己)[^，,。？?]{0,4}(?:优点|缺点|优缺点|优势|劣势|短板|长处|不足)|优缺点是什么|冲突(?:怎么|如何)(?:处理|解决)|分歧|人际|团队冲突|(?:你|自己)[^，,。？?]{0,6}压力|压力(?:大的时候|很大的时候|大怎么办|怎么调节|怎么排解|来源)|抗压|\bweakness|\bstrength/i;
+const PROJECT_RE = /你(?:们)?的?(?:项目|实习)|你(?:们)?(?:当时|那边|是怎么|怎么做的|为什么|为啥)|简历(?:上|里)|介绍一下[^，,。？?]{0,12}项目|讲(?:一下|讲)?[^，,。？?]{0,12}项目|\byour (?:most \w+ )?project|\bin your (?:project|internship)/i;
+const BASIC_RE = /区别|原理|机制|底层|为什么|为啥|是什么|怎么实现|如何实现|作用|对比|有哪些|讲一下|介绍一下|了解吗|过程|流程|怎么保证|如何保证|优缺点|缺点|优势|怎么定位|如何定位|怎么排查|如何排查|怎么优化|如何优化|看哪几列|\bdifference\b|\bhow does\b|\bexplain\b/i;
+// 题目文字 → 题型 / 技术名：每次渲染都对全部面试题算一遍，按文字记住（题目文字不变结果就不变）
+function memoByText(fn, cap = 4000) { const m = new Map(); return (text) => { const k = str(text); if (m.has(k)) return m.get(k); if (m.size >= cap) m.clear(); const v = fn(k); m.set(k, v); return v; }; }
+const questionKind = memoByText(questionKindRaw);
+function questionKindRaw(text) {
+  const t = plain(text);
+  if (ALGO_RE.test(t)) return 'algo';
+  if (SCENE_STRONG_RE.test(t) || (SCENE_RE.test(t) && !PROJECT_RE.test(t))) return 'scene';
+  const tech = techNamesIn(t).length > 0 || TECH_NOUN_RE.test(t);
+  if (HR_RE.test(t) || (!tech && HR_WEAK_RE.test(t))) return 'hr';
+  if (BEHAVIOR_RE.test(t) || (!tech && BEHAVIOR_WEAK_RE.test(t))) return 'behavior';
+  if (PROJECT_RE.test(t)) return 'project';
+  if (BASIC_RE.test(t)) return 'basic';
+  return 'other';
+}
+
+/* 经历的专有名词：公司 / 项目 / 产品名（某公司、某项目、某项目、MyProject、另一项目）。
+ * 面试官点了这个名字，问的就是这段经历——比任何技术词都准。技术栈那一串（“Python · FastAPI · Redis”）不算。 */
+const ORG_NOISE_RE = /北京|上海|深圳|广州|杭州|成都|武汉|南京|西安|苏州|天津|重庆|有限责任公司|有限公司|股份|集团|网络|科技|信息|技术|软件|智能|电子商务|公司|工作室/g;
+const NAME_SKIP = new Set(['agent', 'ai', 'app', 'web', 'api', 'sdk', 'demo', 'team', 'lab']);
+function entryNames(resume) {
+  const techWords = new Set(TECH_TERMS.flatMap(([n, a]) => termKeys(n, a)));
+  const out = [];
+  resume.sections.forEach((s) => {
+    if (s.kind !== 'entries' || /教育/.test(s.title)) return;
+    s.entries.forEach((e) => {
+      if (e.hidden) return;
+      const sub = plain(e.subtitle);
+      // 副标题写成“项目名 | 技术栈”取前半；整行是“A · B · C”技术栈就不取
+      const subHead = /[|｜]/.test(sub) ? sub.split(/\s*[|｜]\s*/)[0] : (/·/.test(sub) ? '' : sub);
+      const names = new Set();
+      const show = {};
+      [e.org, e.role, subHead].join(' ').replace(/[A-Za-z][A-Za-z0-9]{2,}/g, (w) => {
+        const k = w.toLowerCase();
+        if (!techWords.has(k) && !ASCII_STOP.has(k) && !NAME_SKIP.has(k)) { names.add(k); show[k] = w; }
+        return ' ';
+      });
+      str(e.org).replace(/[A-Za-z0-9\s·|｜()（）\-]+/g, ' ').replace(ORG_NOISE_RE, ' ').split(/\s+/).forEach((w) => { if (Array.from(w).length >= 2) names.add(w); });
+      out.push({ id: e.id, names: [...names], show, ids: e.bullets.map((b) => b.id) });
+    });
+  });
+  // 几段经历都有的词（同一家公司的两段）不算专有
+  const count = new Map();
+  out.forEach((e) => e.names.forEach((n) => count.set(n, (count.get(n) || 0) + 1)));
+  out.forEach((e) => { e.names = e.names.filter((n) => count.get(n) === 1); });
+  return out;
+}
+const nameIn = (lowerQ, name) => (/^[a-z0-9]+$/.test(name) ? new RegExp(`(^|[^a-z0-9])${name}(?=$|[^a-z0-9])`).test(lowerQ) : lowerQ.includes(name));
+
+/**
+ * 问题里的数字有没有出现在要点里：“32.7 降到 24 怎么算的”几乎就是在点名那一条。
+ * 但两位整数太常见（“10 万人抢”和“10 个市场”毫无关系）：小数、三位以上、百分比直接算；两位整数要连单位一起对上。
+ */
+function numberHits(question, text) {
+  const t = plain(text);
+  const hits = [];
+  const re = /(\d+(?:\.\d+)?)\s*(%|[^\s\d.,，。、；;:：)）?？]?)/g;
+  let m;
+  while ((m = re.exec(plain(question))) !== null) {
+    const n = m[1];
+    const unit = m[2] || '';
+    const at = (tail) => new RegExp(`(^|[^\\d.])${n.replace('.', '\\.')}${tail}`).test(t);
+    if (n.includes('.') || n.length >= 3 || unit === '%') { if (at('(?![\\d])')) hits.push(n); continue; }
+    if (n.length === 2 && unit && at(`\\s*${unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)) hits.push(`${n}${unit}`);
+  }
+  return hits;
+}
+
+/**
+ * 给一个问题找最可能对应的要点。分数 = 字面相似度 + 共同技术词（每个 0.18，最多 3 个）+ 简历原数字（每个 0.3）+ 点名经历（0.3）。
+ * 宁可不挂，也不挂错——挂错会让“被问次数”、复盘、练习、下一轮速览一路错下去：
+ *   · 算法题、行为题不挂；场景题只有点名了某段经历才挂；
+ *   · 点名了某段经历（某项目、某项目）只在那段里找；
+ *   · 必须有实打实的依据：共同技术词、简历里的原数字、点名，或字面很像；八股题只沾一个技术词（问 Redis 持久化、简历写了 Redis）不算。
+ * 返回 { bulletId, score, why, kind } 或 null。
+ */
+/** 一份简历里挂靠要用的东西：经历专有名、要点和它们的技术词。速记十几题共用一份，不每题重算。 */
+function bulletCtx(resume) {
+  return { names: entryNames(resume), bullets: bulletIndex(resume).map((b) => { const text = `${b.label}${b.text}`; return { b, text, terms: keyTerms(text) }; }) };
+}
+function suggestBullet(resume, question, ctx) {
+  const q = str(question).trim();
+  if (Array.from(q).length < 4) return null;
+  const kind = questionKind(q);
+  if (kind === 'algo' || kind === 'behavior' || kind === 'hr') return null;
+  const c = ctx || bulletCtx(resume);
+  const ql = caseFix(plain(q)).toLowerCase();
+  const named = c.names.map((e) => ({ ...e, hit: e.names.filter((n) => nameIn(ql, n)) })).filter((e) => e.hit.length);
+  const nounOf = new Map();
+  named.forEach((e) => e.ids.forEach((id) => nounOf.set(id, e.hit.map((n) => e.show[n] || n))));
+  if (kind === 'scene' && !named.length) return null;
+  const qTerms = keyTerms(q);
+  let best = null;
+  c.bullets.forEach(({ b, text, terms: bt }) => {
+    if (named.length && !nounOf.has(b.id)) return;
+    const terms = [...qTerms].filter((x) => bt.has(x));
+    const nums = numberHits(q, text);
+    const nouns = nounOf.get(b.id) || [];
+    const sim = similarity(q, text);
+    const enough = nouns.length || nums.length || sim >= 0.3 || terms.length >= (kind === 'basic' ? 2 : 1);
+    if (!enough) return;
+    const score = sim + Math.min(3, terms.length) * 0.18 + Math.min(2, nums.length) * 0.3 + (nouns.length ? 0.3 : 0);
+    if (!best || score > best.score) best = { bulletId: b.id, score, why: [...nouns, ...terms, ...nums].slice(0, 3), org: b.org, label: b.label, kind };
+  });
+  return best && best.score >= 0.3 ? best : null;
+}
+
+/** 把解析结果变成一轮：每题带上建议挂的要点（用户可以在预览里改）。 */
+function roundFromNotes(resume, parsed, today) {
+  const ctx = bulletCtx(resume);
+  const hits = parsed.questions.map((q) => suggestBullet(resume, q.text, ctx));
+  const round = normRound({
+    name: parsed.name || '面试',
+    date: parsed.date || (/^\d{4}-\d{2}-\d{2}$/.test(today || '') ? today : localDay(Date.now())),
+    summary: parsed.summary,
+    questions: parsed.questions.map((q, i) => ({ text: q.text, score: q.score, note: q.note, bulletId: hits[i] ? hits[i].bulletId : '' })),
+  });
+  // 界面用：挂靠依据和题型（记下时 normRound 会去掉，不进数据）
+  round.questions.forEach((q, i) => { q.why = hits[i] ? hits[i].why : []; q.kind = questionKind(q.text); });
+  return round;
+}
+
+/* ===== prep.js ===== */
+/* prep.js — 证据账本与复习口径挂接、复习题/面经解析、口述稿核对与录音口述演练分析。纯函数，无 DOM 依赖。依赖 core / checks / journey。 */
+
 /* ---------- 证据账本（ASu career-claim-ledger.json）→ 要点备注 ---------- */
 function bigrams(text) {
   const chars = Array.from(plain(text).toLowerCase().replace(/[\s，。；：、！？“”‘’（）()《》「」【】,.;:!?·|/\-—→]/g, ''));
@@ -7582,1042 +8694,6 @@ function lastRehearsal(list, key, exceptAt) {
   return (list || []).filter((x) => x.key === key && x.at !== exceptAt).sort((a, b) => b.at - a.at)[0] || null;
 }
 
-/* ---------- 投递漏斗与跟进 ---------- */
-const FOLLOW_DAYS = 7;   // 投出去一周没动静：该问了
-const RESULT_DAYS = 3;   // 面完一轮几天没结果：该问 HR 了
-
-function dayDiff(day, today) {
-  // 只算真实存在的日期：2026-02-30 不能被悄悄当成 3 月 2 日（入口 normApp 已清掉，这里再兜一层）
-  const a = isDay(day) ? Date.parse(`${day}T00:00:00`) : NaN;
-  const b = isDay(today) ? Date.parse(`${today}T00:00:00`) : NaN;
-  if (Number.isNaN(a) || Number.isNaN(b)) return null;
-  return Math.round((b - a) / 86400000);
-}
-
-/**
- * 投递漏斗 + 该跟进的。
- * 跟进规则：已投递/笔试超 7 天没进展；面试中超 3 天没结果。已放弃、未通过、Offer 不再提醒。
- */
-function appFunnel(apps, today) {
-  const now = /^\d{4}-\d{2}-\d{2}$/.test(today || '') ? today : localDay(Date.now());
-  const by = {};
-  Object.keys(APP_STATUS).forEach((k) => { by[k] = 0; });
-  apps.forEach((a) => { by[a.status] = (by[a.status] || 0) + 1; });
-  // “进过面试”：有一轮日子已经到了（今天及以前），或者记过问题。只约了、还没面的不算
-  const happened = (rd) => (rd.date && rd.date <= now) || rd.questions.some((q) => q.text.trim());
-  const interviewed = apps.filter((a) => a.rounds.some(happened)).length;
-  // 一面 → 二面：第一轮已经面过的里面，有几家约到了下一轮
-  const firstDone = apps.filter((a) => a.rounds.length && happened(a.rounds[0]));
-  const advanced = firstDone.filter((a) => a.rounds.length >= 2).length;
-  const live = apps.filter((a) => a.status !== 'closed' && a.status !== 'rejected');
-  const due = [];
-  apps.forEach((a) => {
-    if (a.status === 'closed' || a.status === 'rejected' || a.status === 'offer') return;
-    // 还约着以后的一轮：在等面试，不算“没动静”。按已经面过的最近一轮算（轮次的顺序不一定按日期）
-    const dated = a.rounds.map((rd) => rd.date).filter(Boolean);
-    if (dated.some((d) => d > now)) return;
-    const held = a.rounds.filter(happened).length;
-    const last = dated.sort().pop() || '';
-    const base = last || a.appliedAt;
-    const days = dayDiff(base, now);
-    if (days === null || days < 0) return;
-    // 最后一轮没填日期：只能按投递日算，文案也按投递说，不说成“面完 N 天”
-    const limit = last ? RESULT_DAYS : FOLLOW_DAYS;
-    // 问过了（记了 followedAt）：从问的那天再等一轮（投递后 7 天、面完后 5 天），别天天催
-    const asked = a.followedAt && a.followedAt >= base ? dayDiff(a.followedAt, now) : null;
-    if (asked !== null && asked < (last ? RESULT_DAYS + 2 : FOLLOW_DAYS)) return;
-    if (days >= limit) {
-      due.push({
-        app: a, days, since: base, stage: last ? 'result' : 'applied',
-        why: `${last ? `${held || a.rounds.length} 轮面完 ${days} 天没结果` : `投出去 ${days} 天没动静`}${asked !== null ? `，${asked} 天前问过一次` : ''}`,
-      });
-    }
-  });
-  due.sort((x, y) => y.days - x.days);
-
-  // 截止日期：只提醒还没走完、且 10 天内（含今天）的
-  const closing = [];
-  apps.forEach((a) => {
-    // 已经进了笔试 / 面试：网申截止和你没关系了
-    if (!a.deadline || a.status !== 'applied' || a.rounds.length) return;
-    const left = dayDiff(now, a.deadline); // deadline - today
-    if (left === null || left > 10 || left < 0) return;
-    closing.push({ app: a, days: left });
-  });
-  closing.sort((x, y) => x.days - y.days);
-
-  return {
-    total: apps.length, by, interviewed, live: live.length, due, closing, firstDone: firstDone.length, advanced,
-    interviewRate: apps.length ? interviewed / apps.length : 0,
-  };
-}
-
-/* ---------- 复盘 → 待改清单 ---------- */
-/** 一段文字里提到的词典技术名。 */
-const techNamesMemo = memoByText((text) => {
-  const t = caseFix(plain(text)).toLowerCase();
-  const names = TECH_TERMS.filter(([n, a]) => termKeys(n, a).some((k) => hasTerm(t, k))).map(([n]) => n);
-  return names.includes('Spring Boot') || names.includes('Spring Cloud') ? names.filter((n) => n !== 'Spring') : names;
-});
-function techNamesIn(text) { return techNamesMemo(text).slice(); } // 返回副本：调用方改了也不污染缓存
-
-/**
- * 没挂到要点、答得不好的题，按题型给下一步：
- * 算法题隔天重写；场景题搭框架；行为题回故事库；八股题——JD / 简历写了同类的讲异同，简历写了的讲原理并落到经历，没写的写答法要点。
- * 认不出题型、也没提到技术的返回 null（沿用“简历里没有支撑”）。mine：简历里写到的技术名。
- */
-function questionAdvice(text, mine) {
-  const kind = questionKind(text);
-  if (kind === 'algo') return { kind, where: '算法题', why: '记下题号和卡在哪一步，隔 1 天、3 天、7 天各重写一遍；写不出来先看思路，再合上自己写' };
-  if (kind === 'scene') return { kind, where: '场景题', why: '按「量级估算 → 核心难点 → 方案 → 兜底与降级 → 怎么验证」搭一遍，写进这题的笔记，能接上自己做过的就接上' };
-  if (kind === 'behavior') return { kind, where: '行为题', why: '回「面试准备」的行为面故事库，用 STAR 补一版，讲清你本人的动作和结果' };
-  if (kind === 'hr') return { kind, where: 'HR 题', why: '想好一句话口径写进这题的笔记：期望薪资给区间并说依据，到岗时间、每周天数和实习时长说确定的，手上其他进度如实说' };
-  const techs = techNamesIn(text);
-  const missing = techs.filter((n) => !mine.has(n));
-  const sim = missing.map((n) => {
-    const fam = TERM_FAMILIES.find((f) => f.includes(n));
-    const y = fam && fam.find((m) => m !== n && mine.has(m));
-    return y ? [n, y] : null;
-  }).find(Boolean);
-  if (sim) return { kind: 'basic', where: `八股 · ${sim[0]}`, why: `你写的是同类的 ${sim[1]}：讲清 ${sim[0]} 和 ${sim[1]} 的异同、各自适合什么场景，再落到你用 ${sim[1]} 的那段经历` };
-  const own = techs.filter((n) => mine.has(n));
-  if (own.length) return { kind: 'basic', where: `八股 · ${own[0]}`, why: `简历写了 ${own[0]}，原理一定会被顺着问：在这题的笔记里写一段「应该：」开头的答法要点，最后落到你用 ${own[0]} 的地方` };
-  if (techs.length || kind === 'basic') return { kind: 'basic', where: techs.length ? `八股 · ${techs[0]}` : '八股', why: '在这题的笔记里写一段「应该：」开头的答法要点（面完速记里“应该：…”会记到这题下面），下次照着出声练' };
-  return null;
-}
-
-/**
- * 这几次面试暴露出来、值得回头改简历或补准备的：
- * ① 当时自评 ≤3 的问答题（挂在某条要点上的，去补口径；没挂的，按题型给下一步）
- * ② 被问过、平均自评 ≤3、但还没写口径的要点
- * 同一目标只出一条，原因合并。问题标了「已处理」的不再出现。
- * 已经未通过 / 放弃的那家的散题标 closed（界面默认折叠，今天先做不数它们）。
- */
-function reworkItems(resume, apps) {
-  const idx = bulletIndex(resume);
-  const byId = new Map(idx.map((b) => [b.id, b]));
-  const mine = new Set(resumeTechNames(resume));
-  const ended = appEnded; // 未通过 / 放弃 / 拿了 Offer：那家的题不再算“待改”
-  // 标了「已处理」的问题不再计入统计，否则要点那条会一直留着
-  const open = apps.map((a) => Object.assign({}, a, { rounds: a.rounds.map((rd) => Object.assign({}, rd, { questions: rd.questions.filter((q) => !q.fixed) })) }));
-  const stats = questionStats(open);
-  const map = new Map();
-  const push = (item) => {
-    const cur = map.get(item.key);
-    if (!cur) { map.set(item.key, item); return; }
-    if (cur.why !== item.why) cur.why += `；${item.why}`;
-    cur.count += 1;
-    cur.fix = cur.fix.concat(item.fix || []);
-    cur.apps = [...new Set(cur.apps.concat(item.apps))];
-    cur.closed = cur.closed && item.closed; // 还在走流程的那家也问过：不折叠
-    cur.occ = (cur.occ || []).concat(item.occ || []);
-    if (cur.key.startsWith('t:') && !cur.text.includes(item.text)) cur.text += ` / ${item.text}`;
-  };
-  apps.forEach((app) => app.rounds.forEach((round) => round.questions.forEach((q) => {
-    if (q.fixed || !q.text.trim() || !q.score || q.score > 3) return;
-    const b = q.bulletId ? byId.get(q.bulletId) : null;
-    // 挂过要点、但那条在这份简历里看不到了（隐藏 / 删掉 / 换了一份）：不能说成“简历里没有支撑”
-    const gone = q.bulletId && !b;
-    const adv = !b && !gone ? questionAdvice(q.text, mine) : null;
-    // 同一个技术点的八股，一面、二面（或两家）都没答好：合成一条，说清“又没答好”——这是最该补的
-    const techs = adv && adv.kind === 'basic' ? techNamesIn(q.text) : [];
-    const tech = techs.find((n) => !GENERIC_TECH.has(n)) || '';
-    push({
-      key: b ? `b:${b.id}` : tech ? `t:${tech}` : `q:${q.id}`,
-      occ: [{ company: app.company || '某公司', round: round.name, score: q.score }],
-      source: b ? 'bullet' : 'question',
-      kind: b || gone ? 'project' : adv ? adv.kind : 'other',
-      where: b ? `${b.org} · ${b.label || '要点'}` : gone ? '挂的要点在这份简历里看不到了' : adv ? adv.where : '简历里没有对应要点',
-      text: b ? plain(b.text) : q.text,
-      path: b ? `${b.base}.memo` : '',
-      why: b ? (b.memo.trim() ? '当时自评低，再练一遍' : '当时自评低，这条还没写口径')
-        : gone ? '当时自评低；它挂的那条要点在这份简历里被隐藏或改掉了，确认要不要恢复，或者准备好口头怎么讲'
-        : adv ? adv.why : '这个问题简历里没有支撑，要么补一条经历，要么准备好怎么说',
-      bullet: b || null, appId: app.id, company: app.company, apps: [app.id], closed: ended(app), count: 1, fix: [{ appId: app.id, qid: q.id }],
-      hasMemo: !!(b && b.memo.trim()),
-    });
-  })));
-  idx.forEach((b) => {
-    const st = stats[b.id];
-    if (!st || b.memo.trim()) return;
-    if (st.avg && st.avg > 3) return;
-    const from = [...new Set(st.items.map((x) => x.app.id))];
-    push({
-      key: `b:${b.id}`, source: 'bullet', kind: 'project', where: `${b.org} · ${b.label || '要点'}`, text: plain(b.text),
-      path: `${b.base}.memo`, why: `被问 ${st.asked} 次${st.avg ? `，平均自评 ${st.avg.toFixed(1)}` : ''}，还没写口径`,
-      bullet: b, apps: from, closed: st.items.every((x) => ended(x.app)), count: 1, fix: [],
-    });
-  });
-  const out = [...map.values()];
-  out.forEach((it) => {
-    if (!it.key.startsWith('t:') || !it.occ || it.occ.length < 2) return;
-    it.repeat = it.occ.length;
-    it.why = `${it.occ.length} 次没答好（${it.occ.map((o) => `${o.company}${o.round} ${o.score}/5`).join('、')}）：${it.why}`;
-  });
-  // 反复答不好的排最前
-  return out.sort((x, y) => (y.repeat || 0) - (x.repeat || 0));
-}
-
-/* ---------- 全文搜索 ---------- */
-const SEARCH_FIELDS = [
-  ['name', '姓名'], ['phone', '电话'], ['email', '邮箱'], ['city', '城市'], ['identity', '身份'], ['focus', '技术定位'], ['homepage', '主页'],
-];
-/**
- * 在简历里找一段文字（不区分大小写）。返回 [{ path, where, kind, snippet }]。
- * kind: profile / entry / bullet / line / memo —— 备注也算，面试前找“我哪里写过 epoch”很有用。
- */
-function searchResume(resume, query) {
-  const q = str(query).trim().toLowerCase();
-  if (q.length < 1) return [];
-  const hits = [];
-  const add = (raw, path, where, kind) => {
-    const text = plain(raw);
-    const at = text.toLowerCase().indexOf(q);
-    if (at < 0) return;
-    const from = Math.max(0, at - 16);
-    const to = Math.min(text.length, at + q.length + 26);
-    hits.push({ path, where, kind, snippet: `${from ? '…' : ''}${text.slice(from, to)}${to < text.length ? '…' : ''}` });
-  };
-  SEARCH_FIELDS.forEach(([k, label]) => add(resume.profile[k], `profile.${k}`, label, 'profile'));
-  resume.sections.forEach((sec, si) => {
-    const sp = `sections.${si}`;
-    add(sec.title, `${sp}.title`, '分区标题', 'section');
-    if (sec.kind === 'lines') {
-      sec.lines.forEach((l, li) => add(`${l.label}${l.label ? '：' : ''}${l.text}`, `${sp}.lines.${li}.text`, `${sec.title} · ${l.label || '一行'}`, 'line'));
-      return;
-    }
-    sec.entries.forEach((e, ei) => {
-      const ep = `${sp}.entries.${ei}`;
-      add(`${e.org}${e.role ? ` · ${e.role}` : ''}`, `${ep}.org`, `${sec.title} · ${e.org || '经历'}`, 'entry');
-      add(e.subtitle, `${ep}.subtitle`, `${e.org || '经历'} · 副标题`, 'entry');
-      add(e.note, `${ep}.note`, `${e.org || '经历'} · 说明`, 'entry');
-      e.bullets.forEach((b, bi) => {
-        add(`${b.label}${b.label ? '：' : ''}${b.text}`, `${ep}.bullets.${bi}.text`, `${e.org || '经历'} · ${b.label || `第 ${bi + 1} 条`}`, 'bullet');
-        add(b.memo, `${ep}.bullets.${bi}.memo`, `${e.org || '经历'} · ${b.label || `第 ${bi + 1} 条`}`, 'memo');
-      });
-    });
-  });
-  return hits.slice(0, 50);
-}
-
-/* ---------- 要点备注的四个问题 ---------- */
-/**
- * 面试官追问基本就四类：这事有证据吗、数字怎么来的、哪部分是你做的、为什么不那样做。
- * 备注按这四段写，写的人知道自己缺什么，看的人（未来的你）也能直接拿去讲。
- * 识别同时兼容模板（【证据】）和随手写（证据：），不改变备注就是一段文本这件事。
- */
-// [key, 显示名, 可识别的抬头写法, 模板里的提示语]
-const MEMO_PARTS = [
-  ['evidence', '证据', ['证据'], '代码提交、运行日志、评测报告或文件在哪'],
-  ['number', '口径', ['口径'], '数字是怎么算的：样本、工具、条件'],
-  ['boundary', '边界', ['边界'], '哪些不是你做的、没验证到什么程度'],
-  ['tradeoff', '取舍', ['取舍'], '为什么选这个方案，放弃了什么'],
-];
-
-/**
- * 按抬头把文字切成段。抬头写法：行首的【证据】或“证据：”（句子中间出现不算）。
- * present：出现过这个抬头；filled：抬头后面有真实内容（不是空的、也不是原样的提示语）。
- * body：去掉“只有抬头 / 只有提示语”的段落后的正文——统计都用它，
- * 免得点一下「补模板」就被当成已经准备好了。
- */
-// 每条备注的每一行都要拿十几个小标题去试：正则编一次存起来（以前每行每个别名都 new 一个）
-const PART_RE_CACHE = new Map();
-const partRe = (al) => {
-  let re = PART_RE_CACHE.get(al);
-  if (!re) { re = new RegExp(`^\\s*(?:【${al}】|${al}\\s*[:：])\\s*(.*)$`); PART_RE_CACHE.set(al, re); }
-  return re;
-};
-function splitParts(text, defs) {
-  const segs = [{ key: null, lines: [], content: [] }];
-  str(text).split('\n').forEach((line) => {
-    let hit = null;
-    defs.some(([key, , aliases]) => aliases.some((al) => {
-      const m = line.match(partRe(al));
-      if (m) hit = { key, rest: m[1] };
-      return !!m;
-    }));
-    if (hit) segs.push({ key: hit.key, lines: [line], content: [hit.rest] });
-    else { const cur = segs[segs.length - 1]; cur.lines.push(line); cur.content.push(line); }
-  });
-  const hints = new Map(defs.map(([key, , , hint]) => [key, hint]));
-  const present = {};
-  const filled = {};
-  const keep = [];
-  segs.forEach((sg) => {
-    if (!sg.key) { keep.push(...sg.lines); return; }
-    present[sg.key] = true;
-    const body = sg.content.join('\n').trim();
-    if (body && body !== hints.get(sg.key)) { filled[sg.key] = true; keep.push(...sg.lines); }
-  });
-  return { present, filled, body: keep.join('\n').replace(/\n{3,}/g, '\n\n').trim() };
-}
-
-function memoParts(memo) {
-  const sp = splitParts(memo, MEMO_PARTS);
-  const out = {};
-  let filled = 0;
-  let missing = 0;
-  MEMO_PARTS.forEach(([key]) => {
-    out[key] = !!sp.filled[key];
-    if (out[key]) filled += 1;
-    if (!sp.present[key]) missing += 1;
-  });
-  out.filled = filled;
-  out.missing = missing; // 连抬头都没有的段数：「补模板」只补这些
-  out.empty = !sp.body;
-  return out;
-}
-
-/** 备注里真正写了的内容（去掉没填的模板段）。 */
-function memoText(memo) {
-  return splitParts(memo, MEMO_PARTS).body;
-}
-
-/** 缺哪几段的抬头就补哪几段（已有的段落不动，哪怕还没填）。 */
-function memoTemplate(memo) {
-  const sp = splitParts(memo, MEMO_PARTS);
-  const add = MEMO_PARTS.filter(([key]) => !sp.present[key]).map(([, label, , hint]) => `【${label}】${hint}`);
-  return [str(memo).trim(), ...add].filter(Boolean).join('\n');
-}
-
-/** 整份简历的备注覆盖情况：有多少条写了、多少条四段齐全。 */
-function prepCoverage(resume) {
-  const bullets = bulletIndex(resume);
-  let written = 0;
-  let full = 0;
-  let numbers = 0;
-  bullets.forEach((b) => {
-    const p = memoParts(b.memo);
-    if (!p.empty) written += 1;
-    if (p.filled === MEMO_PARTS.length) full += 1;
-    if (p.number) numbers += 1;
-  });
-  return { total: bullets.length, written, full, numbers };
-}
-
-/* ---------- 行为面故事（STAR） ---------- */
-const STAR_PARTS = [
-  ['s', '情境', ['情境', '背景'], '一句话：什么时候、在哪、什么背景'],
-  ['t', '任务', ['任务'], '你要解决什么、目标或约束是什么'],
-  ['a', '行动', ['行动'], '你本人做了什么（讲细，这是重点）'],
-  ['r', '结果', ['结果'], '结果怎样，最好有数字；学到了什么'],
-];
-const STORY_SECONDS = [45, 120]; // 行为题一题讲 1–2 分钟，太短像敷衍，太长会被打断
-
-function starParts(text) {
-  const sp = splitParts(text, STAR_PARTS);
-  const out = { filled: 0 };
-  STAR_PARTS.forEach(([k]) => { out[k] = !!sp.filled[k]; if (out[k]) out.filled += 1; });
-  return out;
-}
-
-/** 补上还缺的 STAR 抬头，已有的段落不动。 */
-function starTemplate(text) {
-  const sp = splitParts(text, STAR_PARTS);
-  const add = STAR_PARTS.filter(([k]) => !sp.present[k]).map(([, label, , hint]) => `【${label}】${hint}`);
-  return [str(text).trim(), ...add].filter(Boolean).join('\n');
-}
-
-/** 可以拿来讲故事的经历：所有分区里的条目（含教育、学生工作），隐藏的也算。 */
-function storyEntries(resume) {
-  const out = [];
-  resume.sections.forEach((sec) => {
-    if (sec.kind !== 'entries') return;
-    sec.entries.forEach((e) => out.push({ id: e.id, org: e.org || '未命名经历', section: sec.title }));
-  });
-  return out;
-}
-
-/** stories：共用故事库（lib.stories）；不传时退回简历自带的那份（冻结的投递版、旧数据）。 */
-function storyItems(resume, shared) {
-  const stories = shared || (resume.prep && resume.prep.stories) || {};
-  const names = new Map(storyEntries(resume).map((e) => [e.id, e.org]));
-  return BEHAVIOR_QS.map(([key, short, q]) => {
-    const st = stories[key] || { entryId: '', text: '' };
-    const raw = str(st.text);
-    const text = splitParts(raw, STAR_PARTS).body; // 没填的模板行不算
-    return {
-      key, short, q, entryId: st.entryId,
-      org: st.entryId === '__other' ? '简历外的经历' : (names.get(st.entryId) || str(st.org)),
-      elsewhere: !!st.entryId && st.entryId !== '__other' && !names.has(st.entryId), // 经历在另一份简历里
-      raw, text, written: !!text, parts: starParts(raw),
-      seconds: text ? speechStats(text).seconds : 0,
-    };
-  });
-}
-
-/**
- * 故事库总览：写了几题、用到几段经历、有没有“全靠一段经历撑”的情况、哪几题没讲结果。
- * “为什么是这个方向”“自己的短板”本来就不需要挂经历，不算进重复统计。
- */
-function storyStats(resume, shared) {
-  const items = storyItems(resume, shared);
-  const written = items.filter((i) => i.written);
-  const uses = new Map();
-  written.forEach((i) => {
-    if (!i.entryId || i.entryId === '__other' || i.key === 'why' || i.key === 'weakness') return;
-    uses.set(i.entryId, (uses.get(i.entryId) || 0) + 1);
-  });
-  const overused = [...uses.entries()].filter(([, n]) => n >= 4).map(([id, n]) => ({ id, n, org: (items.find((i) => i.entryId === id) || {}).org || '' }));
-  return {
-    total: items.length,
-    written: written.length,
-    entries: uses.size,
-    overused,
-    noResult: written.filter((i) => !i.parts.r && i.key !== 'why' && i.key !== 'weakness').map((i) => i.short),
-    tooLong: written.filter((i) => i.seconds > STORY_SECONDS[1]).map((i) => i.short),
-    items,
-  };
-}
-
-/* ---------- 今天先做什么 ---------- */
-/**
- * 把散在各处的提醒排成一张短清单（最多 4 条），按“错过就没了”的程度排序：
- * 近期面试 > 两天内截止 > 该跟进 > 复盘待改 > 数字没口径 > 很久没备份 > 10 天内截止。
- * 简历本身的格式问题不在这里——它们就列在清单下面的体检里。
- * 返回 [{ key, level: 'red'|'amber'|'blue', text, sub, act: { kind, ... }, score }]。
- */
-function nextActions(opts) {
-  const { resume, apps, today: t0, lastBackupAt, now, stories: shared } = opts;
-  const today = /^\d{4}-\d{2}-\d{2}$/.test(t0 || '') ? t0 : localDay(Date.now());
-  const out = [];
-  // 每家投递用的那份简历（按公司各复制一份时，准备要落在那一份上）；找不到就用当前这份
-  const docs = opts.docs || [];
-  const docOf = (a) => docs.find((d) => d.id === a.docId) || null;
-  // 备注按要点 id 在所有副本里找：同一条经历在后端版写了口径，Agent 版也算写了
-  const memoById = new Map();
-  [resume, ...docs.map((d) => d.resume)].forEach((r) => bulletIndex(r).forEach((b) => { if (b.memo.trim() && !memoById.has(b.id)) memoById.set(b.id, b.memo); }));
-  const hasMemo = (b) => !!b.memo.trim() || memoById.has(b.id);
-  const stories = storyStats(resume, shared);
-  const finished = (a) => a.status === 'closed' || a.status === 'rejected' || a.status === 'offer';
-  const when = (d) => (d === 0 ? '今天' : d === 1 ? '明天' : `${d} 天后`);
-  const nowDate = new Date(now || Date.now());
-  const nowMin = localDay(nowDate.getTime()) === today ? nowDate.getHours() * 60 + nowDate.getMinutes() : -1;
-  const minOf = (t) => (isTime(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : null);
-
-  // 1. 约好的面试：日期在今天及以后、还没记问题（记了说明已经面完）
-  //    面过了（日期在 1–3 天前）却一题没记：趁还记得赶紧记下来
-  apps.forEach((a) => {
-    if (finished(a)) return;
-    a.rounds.forEach((rd) => {
-      if (rd.questions.some((q) => q.text.trim())) return;
-      const d = dayDiff(today, rd.date);
-      if (d !== null && d < 0 && d >= -3) {
-        out.push({
-          key: `note:${a.id}:${rd.id}`, level: 'amber', score: 70 + d * 3,
-          text: `${a.company || '未填公司'} ${rd.name} 还没记问题`,
-          sub: `${-d === 1 ? '昨天' : `${-d} 天前`}面的，越晚越记不清；整段粘贴就行`,
-          act: { kind: 'note', appId: a.id, roundId: rd.id },
-        });
-        return;
-      }
-      if (d === null || d < 0 || d > 7) return;
-      // 今天这一场开始已经过了 1 小时还没记：多半面完了，趁热记下来比“准备”更要紧
-      if (d === 0 && minOf(rd.time) !== null && nowMin >= minOf(rd.time) + 60) {
-        out.push({
-          key: `note:${a.id}:${rd.id}`, level: 'amber', score: 96, // 比任何准备提醒都靠前：过了今天就记不全了
-          text: `${a.company || '未填公司'} ${rd.name} 面完了吗？`,
-          sub: `${rd.time} 开始的，趁还记得把问题记下来；整段粘贴就行`,
-          act: { kind: 'note', appId: a.id, roundId: rd.id },
-        });
-        return;
-      }
-      const type = roundType(rd.name);
-      const gaps = [];
-      const doc = docOf(a);
-      const own = doc ? doc.resume : resume;
-      if (!own.prep.intro1.trim()) gaps.push(doc && doc.id !== opts.activeId ? `「${doc.name}」那份的自我介绍还没写` : '自我介绍还没写');
-      else {
-        // 开场白里说了简历上已标问题的写法、或备注里写着别这么说的：面试官第一句就可能顺着问
-        const sa = speechAudit(own.prep.intro1, own);
-        const bad = sa.risky.length + sa.redlines.length;
-        if (bad) gaps.push(`自我介绍里有 ${bad} 处和备注口径对不上（如「${(sa.risky[0] || {}).what || sa.redlines[0].phrase}」）`);
-      }
-      if (stories.written < 3) gaps.push(`行为面只备了 ${stories.written} 题`);
-      // HR 面 / 主管面准备的不是八股：口径和故事
-      if (type === 'hr') gaps.push('想好期望薪资区间、到岗时间、每周天数和实习时长、手上其他进度');
-      if (type === 'manager' && !gaps.some((g) => /行为面/.test(g))) gaps.push('主管面看全局、取舍和协作：过一遍故事库');
-      const lowPrev = a.rounds.filter((x) => x !== rd).reduce((n, x) => n + x.questions.filter((q) => q.text.trim() && q.score && q.score <= 3 && !q.fixed).length, 0);
-      if (lowPrev && type === 'tech') gaps.push(`上一轮有 ${lowPrev} 题没答好，这一轮多半追问`);
-      out.push({
-        key: `iv:${a.id}:${rd.id}`, level: d <= 1 ? 'red' : 'amber', score: 100 - d * 5,
-        text: `${when(d)}${rd.time ? ` ${rd.time}` : ''} ${a.company || '未填公司'} ${rd.name}`,
-        sub: gaps.length ? `${gaps.join('，')}；先打开面试速览过一遍` : '打开面试速览，把追问和反问过一遍',
-        act: { kind: 'brief', appId: a.id },
-      });
-    });
-  });
-
-  // 2. 截止日期
-  const f = appFunnel(apps, today);
-  f.closing.forEach((c) => {
-    const urgent = c.days <= 2;
-    out.push({
-      key: `dl:${c.app.id}`, level: urgent ? 'red' : 'blue', score: urgent ? 90 - c.days : 20 - c.days,
-      text: `${c.app.company || '未填公司'} ${c.days <= 0 ? '今天截止' : `${c.days} 天后截止`}`,
-      sub: c.app.status === 'applied' ? '还没走完流程，确认材料都交齐了' : '确认这一步的材料和时间',
-      act: { kind: 'app', appId: c.app.id },
-    });
-  });
-
-  // 3. 该跟进的（合成一条）
-  if (f.due.length) {
-    out.push({
-      key: 'follow', level: 'amber', score: 60,
-      text: `${f.due.length} 家该跟进了`,
-      sub: f.due.slice(0, 3).map((d) => `${d.app.company || '未填公司'}（${d.why}）`).join('、'),
-      act: { kind: 'tab', tab: 'apps' },
-    });
-  }
-
-  // 3 天内有面试：复盘和口径只数和那家相关的，文案点名那一场（“明天字节二面相关 3 处”），按那家 JD 排先后
-  // HR 面不需要按 JD 补技术口径：只有技术面 / 主管面才把复盘和口径收窄到那一家
-  const soon = upcomingRounds(apps, today, 3).find((u) => roundType(u.round.name) !== 'hr') || null;
-  const soonDoc = soon ? docOf(soon.app) : null;
-  const soonRes = soonDoc ? soonDoc.resume : resume;
-  const focus = soon ? jdFocus(soonRes, soon.app.jd) : [];
-  const soonName = soon ? `${aheadLabel(soon.days)}${soon.app.company || '那家'}${soon.round.name}` : '';
-
-  // 4. 复盘待改（合成一条）。已经未通过 / 放弃的那家的散题不数（「面试准备」里折叠着）
-  const rw = reworkItems(resume, apps).filter((r) => !r.closed);
-  const rel = soon ? rw.filter((r) => r.apps.includes(soon.app.id) || (r.bullet && focus.length && jdHits(r.bullet, focus).length)) : [];
-  if (rel.length) {
-    out.push({
-      key: 'rework', level: 'amber', score: 62,
-      text: `${soonName}相关 ${rel.length} 处复盘待改`,
-      sub: rel.slice(0, 2).map((r) => r.where).join('、'),
-      act: { kind: 'tab', tab: 'prep' },
-    });
-  } else if (rw.length) {
-    out.push({
-      key: 'rework', level: 'amber', score: 55,
-      text: `${rw.length} 处复盘待改`,
-      sub: rw.slice(0, 2).map((r) => r.where).join('、'),
-      act: { kind: 'tab', tab: 'prep' },
-    });
-  }
-
-  // 5. 带数字却没写口径
-  // 与「面试准备」汇总里的“数字缺口径”同一口径：有数字、备注还是空的（别的副本里同一条写了也算写了）
-  // 快面试了：数那家投递用的那份，JD 要的技术写在里面的排前面
-  const base = bulletIndex(soonRes).filter((b) => hasFigure(b.text) && !hasMemo(b));
-  const bare = focus.length ? base.map((b, k) => ({ b, k, n: jdHits(b, focus).length })).sort((x, y) => y.n - x.n || x.k - y.k).map((x) => x.b) : base;
-  if (bare.length) {
-    const first = bare[0];
-    const hit = focus.length ? jdHits(first, focus) : [];
-    const other = soonDoc && soonDoc.id !== opts.activeId;
-    out.push({
-      key: 'number', level: 'blue', score: soon ? 45 : 30,
-      text: soon ? `${soonName}：${bare.length} 条带数字的要点没写口径` : `${bare.length} 条带数字的要点没写口径`,
-      sub: `从「${first.org} · ${first.label || '要点'}」开始${hit.length ? `（JD 要 ${hit.slice(0, 2).join('、')}）` : ''}：数字怎么算的、样本多大${other ? `；在「${soonDoc.name}」那份里` : ''}`,
-      act: { kind: 'loc', path: `${first.base}.memo`, docId: other ? soonDoc.id : '' },
-    });
-  }
-
-  // 6. 到了复习时间的卡：上次答得差、或隔了几天该温习的（3 天内有面试时更要紧）
-  const pr = opts.practice || {};
-  if (Object.keys(pr).length) {
-    const plan = topicPlan(soonRes, soon ? soon.app.jd : '', pr, apps);
-    const deck = buildDeck(soonRes, apps, pr, shared, topicCards(plan, 8, 1, undefined, now).concat(deckDrills(opts.drills, pr, now)), focus, now, soon ? soon.app.id : '');
-    const due = deck.filter((c) => c.risk.reasons.some((x) => /^该复习了/.test(x)));
-    if (due.length) {
-      out.push({
-        key: 'review', level: soon ? 'amber' : 'blue', score: soon ? 50 : 24,
-        text: `${due.length} 张卡到复习时间了`,
-        sub: `上次答得不好、或隔了几天该温习的；练一轮约 ${Math.max(5, Math.min(30, due.length * 2))} 分钟${soon ? `，${soonName}前过一遍` : ''}`,
-        act: { kind: 'cmd', cmd: 'practice' },
-      });
-    }
-  }
-
-  // 6b. 复习题（定时复习里的模拟题）还有没练过的：读过不等于会说，出声答一遍才知道卡在哪
-  const dst = drillStats(opts.drills, pr, now);
-  // 3 天内有面试、复习题里有和那家 JD 沾边的：提醒练“面试前一组”（按 JD 挑的 9 道），比泛泛的“还有几道没练”更要紧
-  const jdSet = soon && soon.app.jd.trim() ? drillsForJd(opts.drills, pr, focus, now).filter((c) => c.risk.reasons.some((x) => /^JD 要/.test(x))) : [];
-  if (jdSet.length >= 3) {
-    out.push({
-      key: 'drills', level: 'amber', score: 47,
-      text: `${soonName}前：复习题里有 ${jdSet.length} 道和这家 JD 相关`,
-      sub: `按 JD 挑一组（Agent / 大模型 / 后端 / 项目深挖 / 面试真题，有题的方向各至少一道），出声答一遍，先给 30 秒结论`,
-      act: { kind: 'cmd', cmd: 'practiceDrillsJd' },
-    });
-  } else if (dst.fresh >= 3) {
-    out.push({
-      key: 'drills', level: soon ? 'amber' : 'blue', score: soon ? 45 : 22,
-      text: `复习题还有 ${dst.fresh} 道没练过`,
-      sub: `定时复习里的模拟面试题和问答速记：先出声答，再看 30 秒讲法，打分后按间隔复习再见${soon ? `；${soonName}前先练一轮` : ''}`,
-      act: { kind: 'cmd', cmd: 'practiceDrills' },
-    });
-  }
-
-  // 7. 备份：有投递记录、或写过备注的人，丢了才心疼
-  const days = lastBackupAt ? Math.floor(((now || Date.now()) - lastBackupAt) / 86400000) : null;
-  const worth = apps.length > 0 || memoById.size > 0;
-  if (worth && (days === null || days >= 7)) {
-    out.push({
-      key: 'backup', level: 'blue', score: 25,
-      text: days === null ? '还没下载过备份' : `${days} 天没备份了`,
-      sub: '数据只在这个浏览器里，清缓存或换电脑就没了',
-      act: { kind: 'cmd', cmd: 'backup' },
-    });
-  }
-
-  return out.sort((x, y) => y.score - x.score).slice(0, 4);
-}
-
-/* ---------- 接下来的面试 ---------- */
-const WEEKDAYS = '日一二三四五六';
-/** 'YYYY-MM-DD' → '周五'；坏日期返回空串。 */
-function weekdayOf(day) {
-  return isDay(day) ? `周${WEEKDAYS[new Date(Date.parse(`${day}T00:00:00`)).getDay()]}` : '';
-}
-/** 距今天数 → 今天 / 明天 / 后天 / N 天后。 */
-const aheadLabel = (d) => (d === 0 ? '今天' : d === 1 ? '明天' : d === 2 ? '后天' : `${d} 天后`);
-
-/**
- * 约好、还没面的轮次：日期在今天到 horizon 天内，这一轮还没记问题（记了就当面完了），
- * 这家也还没走完（未通过 / 已放弃 / Offer 不算）。按日期排，同一天按公司名。
- * 返回 [{ app, round, days }]。「投递」顶部的日程和面试速览的“下一轮”都用它，口径一致。
- */
-function upcomingRounds(apps, today, horizon = 14) {
-  const now = isDay(today) ? today : localDay(Date.now());
-  const out = [];
-  apps.forEach((a) => {
-    if (a.status === 'closed' || a.status === 'rejected' || a.status === 'offer') return;
-    a.rounds.forEach((rd) => {
-      if (rd.questions.some((q) => q.text.trim())) return;
-      const d = dayDiff(now, rd.date);
-      if (d === null || d < 0 || d > horizon) return;
-      out.push({ app: a, round: rd, days: d });
-    });
-  });
-  // 同一天按几点排（没填时间的排在当天最后），再按公司名
-  const t = (u) => u.round.time || '99:99';
-  return out.sort((x, y) => x.days - y.days || t(x).localeCompare(t(y)) || zhCmp(x.app.company || '', y.app.company || ''));
-}
-
-/* ---------- 导出到日历（.ics）：工作台不联网、不能提醒，交给手机 / 电脑的日历 ---------- */
-const icsText = (t) => str(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
-/** RFC 5545 要求每行不超过 75 个字节：按 UTF-8 字节折行，续行以空格开头。 */
-function icsFold(line) {
-  const out = [];
-  let cur = '';
-  let bytes = 0;
-  for (const ch of line) {
-    const c = ch.codePointAt(0);
-    const b = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; // UTF-8 字节数
-    if (bytes + b > 73) { out.push(cur); cur = ' '; bytes = 1; }
-    cur += ch;
-    bytes += b;
-  }
-  out.push(cur);
-  return out.join('\r\n');
-}
-/**
- * 把约好的面试导出成日历文件：填了时间的是 1 小时的日程、提前 30 分钟提醒；
- * 没填时间的是全天日程、前一天 9 点提醒。时间按本地时间（不带时区，日历按手机所在地解释）。
- */
-function roundsIcs(items, stamp) {
-  const ts = new Date(stamp || Date.now()).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-  const ymd = (d) => d.replace(/-/g, '');
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//resume-studio//interviews//ZH', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
-  items.forEach(({ app, round }) => {
-    if (!isDay(round.date)) return;
-    lines.push('BEGIN:VEVENT', `UID:${round.id}@resume-studio`, `DTSTAMP:${ts}`);
-    if (isTime(round.time)) {
-      const start = new Date(`${round.date}T${round.time}:00`);
-      const end = new Date(start.getTime() + 3600000);
-      const fmt = (d) => `${localDay(d.getTime()).replace(/-/g, '')}T${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}00`;
-      lines.push(`DTSTART:${fmt(start)}`, `DTEND:${fmt(end)}`);
-    } else {
-      const next = localDay(Date.parse(`${round.date}T12:00:00`) + 86400000);
-      lines.push(`DTSTART;VALUE=DATE:${ymd(round.date)}`, `DTEND;VALUE=DATE:${ymd(next)}`);
-    }
-    lines.push(icsFold(`SUMMARY:${icsText(`${app.company || '面试'} ${round.name}`)}`));
-    if (round.place) lines.push(icsFold(`LOCATION:${icsText(round.place)}`));
-    lines.push(icsFold(`DESCRIPTION:${icsText([app.role && `岗位：${app.role}`, round.place && `地点 / 会议：${round.place}`, '面试前打开简历工作台，看这家的面试速览'].filter(Boolean).join('\n'))}`));
-    lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', icsFold(`DESCRIPTION:${icsText(`${app.company || ''} ${round.name}`)}`), `TRIGGER:${isTime(round.time) ? '-PT30M' : '-PT15H'}`, 'END:VALARM', 'END:VEVENT');
-  });
-  lines.push('END:VCALENDAR');
-  return `${lines.join('\r\n')}\r\n`;
-}
-
-/* ---------- 面完速记：一段随手记 → 一轮结构化问题 ---------- */
-/*
- * 面完那十分钟记性最好，但那时候没心情一格一格填表。所以允许整段粘贴：
- *   一面 11.20 技术面
- *   1. 租约 epoch 怎么防旧 Worker 覆盖？ 2分
- *   - 答：讲了行锁，没讲 claim token
- *   2、HashMap 扩容为什么是 2 的幂 4
- *   整体：项目问得很细，八股一般
- * 规则（都是“像就认，不像就当原文”）：
- *   - 首行若像轮次（一面/二面/HR 面/终面…）就当轮次名；里面的日期当面试日期
- *   - 带编号或项目符号的行 = 一个问题；行末的「2分 / 2/5 / ★★ / (3)」= 当场自评
- *   - 以「答 / 我答 / 回答 / 复盘 / 应该」开头的行 = 上一题的笔记
- *   - 以「整体 / 感受 / 总结 / 反问」开头的行，或问题之后的散段 = 本轮小结
- *   - 没有任何编号时，每个非空行都当一个问题（最常见的手机速记写法）
- */
-// 轮次：常见写法 + 自定义的“××面”（业务面、Leader 面），后者要紧跟空白 / 日期 / 标点，免得把“全面介绍…”当轮次
-// 常见轮次（后面可带“试”：技术面试 = 技术面）；“1面”“第二轮”统一成一面、二面
-const ROUND_CORE = '(?:[一二三四五1-5]面|终面|加面|交叉面|HR\\s*面|主管面|总监面|技术面|业务面|群面|笔试|第[一二三四五1-5]轮)';
-// 轮次词后面要是空白 / 日期 / 标点 / 行尾：“笔试题回顾”“全面介绍…”“页面白屏”都不是轮次
-const ROUND_BOUND = '(?=[\\s\\d.,，:：·|｜()（）-]|今天|昨天|明天|前天|$)';
-const ROUND_CORE_RE = new RegExp(`(${ROUND_CORE})(试)?${ROUND_BOUND}`, 'i');
-// 自定义的“××面”（业务面、Leader 面）：只有一并写了日期、或者整行就是它，才当轮次
-const ROUND_CUSTOM_RE = new RegExp(`^\\s*([\\u4e00-\\u9fa5]{1,3}面|[A-Za-z]{2,12}\\s?面)(试)?${ROUND_BOUND}`, 'i');
-const CN_ORD = { 1: '一', 2: '二', 3: '三', 4: '四', 5: '五' };
-/** 轮次名统一写法：1面 → 一面、第二轮 → 二面、hr面 → HR 面。 */
-function normRoundName(raw) {
-  const n = str(raw).replace(/\s+/g, ' ').trim();
-  let m = n.match(/^第([一二三四五1-5])轮$/);
-  if (m) return `${CN_ORD[m[1]] || m[1]}面`;
-  m = n.match(/^([1-5])面$/);
-  if (m) return `${CN_ORD[m[1]]}面`;
-  return /^hr\s*面$/i.test(n) ? 'HR 面' : n;
-}
-/** 比较两个轮次名是不是同一轮：去掉括号里的补充（“二面（总监）”就是二面）、统一写法。 */
-const roundKey = (n) => normRoundName(str(n).replace(/[（(].*$/, '')).replace(/\s+/g, '').toLowerCase();
-/** 轮次类型：HR 面 / 主管面（总监、leader、交叉面、终面）/ 技术面。准备的东西完全不同。 */
-function roundType(name) {
-  const t = str(name);
-  if (/hr|人事|人力|薪资|谈薪|offer/i.test(t)) return 'hr';
-  if (/主管|总监|leader|经理|交叉|终面|boss|老板|部门负责人|vp|director/i.test(t)) return 'manager';
-  return 'tech';
-}
-
-// 题号后面不能紧跟数字：“32.7 降到 24”“1.8 的 HashMap”“11.18 字节一面”行首是小数 / 日期，不是编号
-const Q_MARK_RE = /^\s*(?:\d{1,2}\s*[.、．:：)）](?!\d)|[-*•·▪◦]\s+|[（(]\d{1,2}[)）]|Q\d{1,2}\s*[.:：、]?)\s*/i;
-// 笔记：关键词后面跟冒号或空格（“答：…”“应该 …”），或者是“答得 / 答了 / 答错…”这种整句（整句保留）。
-// “应该怎么设计分布式锁”“答案是什么”是题目
-const NOTE_RE = /^\s*(?:[-*•·]\s*)?(答|我答|回答|我的回答|复盘|应该|正确答案|参考)(?:\s*[:：]|\s+)\s*/;
-const NOTE_SOFT_RE = /^\s*(?:[-*•·]\s*)?(?:我?答|回答)(?=得|了|的|出|错|偏|不上|上了|对了)/;
-// 小结：关键词后跟冒号或空格，或者是“整体感觉一般”“感觉还行”这种评价句。“总结一下难点”“面试官让我手写 LRU”是题目
-const SUMMARY_RE = /^\s*(?:[-*•·]\s*)?(整体感受|整体感觉|整体|总体|感受|感觉|总结|评价|反问|面试官)(?:\s*[:：]|\s+|(?=感觉|感受|还行|一般|不错|很好|较好|挺|比较|偏|问得|面得|节奏|氛围|体验|下来))\s*/;
-// 行末自评：「2分」「2/5」「2/5 分」「★★★☆☆」「自评3」「自评:2」「打4分」「(2)」「（2分）」「(2/5)」
-// 括号里的分：“（3分）”“(2/5)”“（自评 4）”任何地方都认；光秃秃的“(1)”只在前面不是字母时认——“O(1)”“log(2)”是复杂度
-const SCORE_TAIL_RE = /\s*(?:[（(]\s*(?:自评\s*[:：]?\s*([1-5])\s*(?:分|\/\s*5\s*分?)?|([1-5])\s*(?:分|\/\s*5\s*分?))\s*[)）]|(?<![A-Za-z]\s*)[（(]\s*([1-5])\s*[)）]|(?:自评\s*[:：]?\s*|打\s*)?([1-5])\s*(?:\/\s*5\s*分?|分)|自评\s*[:：]?\s*([1-5])|([★☆]{1,5}))\s*$/;
-const BARE_SCORE_RE = /\s+([1-5])\s*$/;
-const DASH_MARK_RE = /^\s*[-*•·▪◦]\s+/; // 只认“- ”这类记号
-const NUM_MARK_RE = /^\s*(?:\d{1,2}\s*[.、．:：)）](?!\d)|[（(]\d{1,2}[)）]|Q\d{1,2}\s*[.:：、]?)\s*/i; // 只认数字编号 // “HashMap 扩容 4”：问题后空格再跟一个数字
-
-/**
- * 在一段文字里找日期，返回 { day, text }（text 是认出来的那一截，用来从标题里去掉）。
- * 先认完整日期，再认月日（“下午 3.15”“3.15 点”是时间，跳过），最后认今天 / 昨天 / 前天 / 明天。
- * 没写年份：速记记的是已经面过的（最多一个月内约好的），取“不晚于 30 天后”的最近一个日子。
- */
-function findDate(text, today) {
-  const t = str(text);
-  const base = isDay(today) ? today : localDay(Date.now());
-  const pad = (n) => String(n).padStart(2, '0');
-  let m = t.match(/(20\d{2})[-./年](\d{1,2})[-./月](\d{1,2})日?/);
-  if (m) { const full = `${m[1]}-${pad(m[2])}-${pad(m[3])}`; return { day: isDay(full) ? full : '', text: m[0] }; }
-  const md = /(?:^|[^\d.])(\d{1,2})[./月-](\d{1,2})(日?)(?=[^\d]|$)/g;
-  while ((m = md.exec(t)) !== null) {
-    const at = m.index + m[0].indexOf(m[1]);
-    if (/(上午|下午|晚上|中午|早上|凌晨|傍晚)\s*$/.test(t.slice(Math.max(0, at - 3), at)) || /^\s*点/.test(t.slice(md.lastIndex))) continue;
-    const mo = Number(m[1]);
-    const d = Number(m[2]);
-    if (mo < 1 || mo > 12 || d < 1 || d > 31) continue;
-    const y = Number(base.slice(0, 4));
-    const cands = [y - 1, y, y + 1].map((yy) => `${yy}-${pad(mo)}-${pad(d)}`).filter(isDay); // 2.30 这种不存在
-    const ok = cands.filter((c) => dayDiff(base, c) <= 30);
-    const day = ok.sort((a, b) => Math.abs(dayDiff(base, a)) - Math.abs(dayDiff(base, b)))[0] || '';
-    return { day, text: `${m[1]}${m[0].slice(m[0].indexOf(m[1]) + m[1].length, m[0].length)}` };
-  }
-  const rel = t.match(/今天|昨天|前天|明天/);
-  if (rel) {
-    const off = { 今天: 0, 昨天: -1, 前天: -2, 明天: 1 }[rel[0]];
-    return { day: localDay(Date.parse(`${base}T12:00:00`) + off * 86400000), text: rel[0] };
-  }
-  return { day: '', text: '' };
-}
-const parseDayLoose = (text, today) => findDate(text, today).day;
-
-/**
- * 行末分数。明确的写法（2分、2/5、★★、(2)、自评3、打4分）总是认；
- * 裸数字（“HashMap 扩容 4”）有歧义——“TCP 三次握手 3”“HTTP 2”都是题目本身——
- * 所以只有调用方确认“这一段里大多数题都用裸数字打分”时才认（bare = true）。
- */
-function pullScore(line, bare, scoring) {
-  const m = line.match(SCORE_TAIL_RE);
-  if (m) {
-    const n = m[1] || m[2] || m[3] || m[4] || m[5];
-    const score = n ? Number(n) : (m[6].match(/★/g) || []).length;
-    return { text: line.slice(0, m.index).trim(), score: Math.min(5, Math.max(0, score)) };
-  }
-  // 这段里多数题都打了分（“3分”“2/5”“★★”混着写）：中文结尾后面空一格的 1–5 也是分（“MVCC 讲一下 3”）。
-  // 英文结尾的不认：“HTTP 2”“Java 8”“Redis 6”是题目本身
-  if (scoring && !bare && /[\u4e00-\u9fa5?？]\s+[1-5]\s*$/.test(line)) {
-    const s = line.match(BARE_SCORE_RE);
-    return { text: line.slice(0, s.index).trim(), score: Number(s[1]) };
-  }
-  const b = bare ? line.match(BARE_SCORE_RE) : null;
-  if (b && !/[\d.]$/.test(line.slice(0, b.index).trim())) return { text: line.slice(0, b.index).trim(), score: Number(b[1]) };
-  return { text: line.trim(), score: 0 };
-}
-
-/** 这段速记是不是在用“题目 + 空格 + 1–5”的方式打分：至少 2 题，且过半的题都这样结尾。 */
-function usesBareScores(qLines) {
-  const n = qLines.filter((l) => !SCORE_TAIL_RE.test(l) && BARE_SCORE_RE.test(l)).length;
-  return n >= 2 && n * 2 > qLines.length;
-}
-
-/**
- * 首行是不是“轮次 + 日期”：一面 11.20 / 腾讯二面 11.19 / 11.18 字节一面 / 技术面试 11.18 / 第二轮 / 业务面 11-18 / HR面 2026/1/5。
- * 是就返回 { name, date, rest }（rest 是剩下的说明，进这一轮的小结）。
- */
-function roundHead(line, today) {
-  const t = str(line).trim();
-  if (!t || Q_MARK_RE.test(t) || /[?？]/.test(t) || Array.from(t).length > 30) return null;
-  const date = findDate(t, today);
-  const short = Array.from(t).length <= 12;
-  let token = '';
-  let name = '';
-  const core = ROUND_CORE_RE.exec(t);
-  if (core && (core.index === 0 || date.text || short)) { token = core[0]; name = normRoundName(core[1]); }
-  else {
-    const custom = ROUND_CUSTOM_RE.exec(t);
-    if (custom && (date.text || Array.from(t).length <= 8)) { token = custom[0].trim(); name = normRoundName(custom[1]); }
-  }
-  if (!name) return null;
-  const rest = t.replace(token, '').replace(date.text, '').replace(/\d{1,2}[:：]\d{2}/, '')
-    .replace(/^[\s·|｜,，:：-]+|[\s·|｜,，:：-]+$/g, '');
-  const before = t.slice(0, t.indexOf(token)).replace(date.text, '').trim();
-  // 紧贴在轮次前面的短词是公司名（“字节二面”、“美团技术一面”里的美团）：记在那家名下了，不进小结；“技术”这类说明留着。
-  // 只认前面的：轮次后面的短词也可能是随手写的感受（“一面 很紧张”），宁可小结里多个公司名，也不丢用户写的话。
-  // 形式（电话 / 视频 / 现场）、会议（腾讯会议 / 飞书）不是公司名
-  const KEEP = /面|轮|hr|电话|视频|现场|线上|线下|远程|笔试|会议|飞书|钉钉|zoom|teams|meeting|链接|号|室|楼|路/i;
-  const word = rest.replace(/(?:技术|业务|主管|总监|交叉)$/, '');
-  const company = !!rest && rest === before && Array.from(word).length >= 2 && Array.from(word).length <= 6 && !/[\s\d，,。；;：:]/.test(word) && !KEEP.test(word);
-  return { name, date: date.day, rest: company && word !== rest ? rest.slice(word.length) : rest, company: company && word === rest };
-}
-
-/**
- * 解析速记。返回 { name, date, summary, questions: [{ text, score, note }] }。
- * 只做格式识别，不做语义判断；认不出来的行原样当问题或小结，不丢内容。
- */
-function parseRoundNotes(raw, today) {
-  const lines = str(raw).replace(/\r/g, '').split('\n').map((l) => l.replace(/\s+$/, ''));
-  const out = { name: '', date: '', summary: '', questions: [] };
-  const summary = [];
-  let i = 0;
-  while (i < lines.length && !lines[i].trim()) i += 1;
-  const head = i < lines.length ? roundHead(lines[i], today) : null;
-  if (head) {
-    Object.assign(out, { name: head.name, date: head.date });
-    // 紧贴在轮次前面的短词是公司名（“字节二面 11.30”的“字节”）：记在那家名下了，不进小结；时间、会议、“技术”这类说明留着
-    if (head.rest && !head.company) summary.push(head.rest);
-    i += 1;
-  }
-  const body = lines.slice(i).filter((l) => l.trim());
-  const isSummary = (l) => SUMMARY_RE.test(l.replace(Q_MARK_RE, ''));
-  const isNote = (l) => NOTE_RE.test(l) || NOTE_SOFT_RE.test(l);
-  // 题怎么列，看第一道带记号的题：用数字编号（1. 2、 Q3）的，“- ”开头的行是这题下面的追问 / 补充；
-  // 用“- ”列题的，题下面“答：”后的“1. 纯内存 2. 单线程”是答案的分点，不是新题
-  const firstMarked = body.find((l) => Q_MARK_RE.test(l) && !isSummary(l) && !NOTE_RE.test(l));
-  const digitMode = !!firstMarked && NUM_MARK_RE.test(firstMarked);
-  const MARK = !firstMarked ? Q_MARK_RE : digitMode ? NUM_MARK_RE : DASH_MARK_RE;
-  const numbered = body.some((l) => MARK.test(l) && !isSummary(l));
-  const qLines = body.filter((l) => (numbered ? MARK.test(l) : !isSummary(l) && !isNote(l))).map((l) => l.replace(Q_MARK_RE, ''));
-  const bare = usesBareScores(qLines);
-  const scored = qLines.filter((l) => SCORE_TAIL_RE.test(l)).length;
-  const scoring = scored >= 2 && scored * 2 >= qLines.length; // 多数题都写了分
-  let last = null;
-  let inSummary = false;
-  let askList = false; // “反问：”单独一行，下面列的都是反问
-  body.forEach((line) => {
-    // “反问：”下面列的都是反问（常常也编号），直到出现别的小结（“整体：”）
-    if (askList && isSummary(line) && line.replace(Q_MARK_RE, '').match(SUMMARY_RE)[1] !== '反问') askList = false;
-    if (askList) { summary.push(`反问：${line.replace(Q_MARK_RE, '').trim()}`); return; }
-    const bareLine = line.replace(Q_MARK_RE, '');
-    if (isSummary(line)) {
-      inSummary = true;
-      const m = bareLine.match(SUMMARY_RE);
-      if (m[1] === '反问' && !bareLine.slice(m[0].length).trim()) { askList = true; return; }
-      summary.push(bareLine.trim());
-      return;
-    }
-    if (last && !inSummary && NOTE_RE.test(line)) {
-      const note = line.replace(NOTE_RE, '').trim();
-      last.note = last.note ? `${last.note}\n${note}` : note;
-      return;
-    }
-    if (last && !inSummary && NOTE_SOFT_RE.test(line)) {
-      const note = line.replace(/^\s*[-*•·]\s*/, '').trim();
-      last.note = last.note ? `${last.note}\n${note}` : note;
-      return;
-    }
-    // 无编号写法里，小结后面又出现带自评分或问号的行：那是漏在后面的题，不吞进小结
-    const isQ = numbered ? MARK.test(line) : (!inSummary || SCORE_TAIL_RE.test(line) || /[?？]\s*$/.test(line));
-    if (isQ) {
-      inSummary = false;
-      const { text, score } = pullScore(bareLine, bare, scoring);
-      if (!text) return;
-      last = { text, score, note: '' };
-      out.questions.push(last);
-      return;
-    }
-    // 有编号的写法里，紧跟在题目后面、没有编号的行：当这一题的笔记（追问、补充）
-    if (numbered && last && !inSummary) { const t = line.replace(/^\s*[-*•·▪◦]\s+/, '').trim(); last.note = last.note ? `${last.note}\n${t}` : t; return; }
-    summary.push(line.trim());
-  });
-  out.summary = summary.join('\n');
-  return out;
-}
-
-/* ---------- 问题 → 简历要点 ---------- */
-// 文字相似度之外再看“技术词重合”：面试官的问法和简历写法往往字面差很多，但会落在同一个技术点上
-const QUESTION_TERMS = ['epoch', 'outbox', '租约', '幂等', '重复', '事务', '一致', '缓存', '击穿', '穿透', '布隆', '逻辑过期', '压测', 'qps', '延迟',
-  'ttft', 'token', '上下文', '压缩', '摘要', '工具', 'tool', 'mcp', 'skill', 'agent', '评测', '通过率', '检索', '召回', '白名单', '只读',
-  'asr', '转写', 'rocketmq', 'kafka', 'redis', 'mysql', '锁', '租', 'worker', '子进程', '沙箱', '校验', '判定', '版本', '过期', 'answer_items', '投影'];
-
-function keyTerms(text) {
-  const t = plain(text).toLowerCase();
-  const set = new Set();
-  QUESTION_TERMS.forEach((k) => { if (t.includes(k)) set.add(k); });
-  TECH_TERMS.forEach(([name, aliases]) => { if (aliases.some((a) => hasTerm(t, a))) set.add(name.toLowerCase()); });
-  return set;
-}
-
-/* ---------- 问题的题型 ----------
- * 复盘时不同题型该做的事完全不同：算法题隔天重写，八股写出答法要点，场景题搭方案框架，
- * 项目题回到简历那条补口径，行为题回到故事库。只按字面认，认不准的归“其他”，不硬猜。 */
-const Q_KIND_LABEL = { algo: '算法题', scene: '场景题', hr: 'HR 题', behavior: '行为题', project: '项目题', basic: '八股', other: '' };
-const ALGO_RE = /手撕|手写|leetcode|力扣|\blc\s*\d|算法题|编程题|写(?:个|一个)?(?:函数|代码)|反转链表|有序链表|(?:手撕|手写|写|实现|遍历|翻转|反转|层序|前序|中序|后序|最大深度|最近公共祖先)[^，,。？?]{0,8}二叉树|二叉树[^，,。？?]{0,8}(?:遍历|翻转|深度|路径|直径|序列化|最近公共祖先)|动态规划|回溯|top\s*k|排序算法|最长[^，,。？?]{0,8}子|\bimplement\b[^,.?]{0,30}\b(?:lru|lfu|trie|heap|stack|queue|cache)\b|\breverse (?:a )?linked list|\bbinary tree\b|\btwo sum\b|\bdynamic programming\b/i;
-// 场景题。“怎么设计 / 如何设计”太泛：问的是“你项目里的表怎么设计的”就是项目题，只有下面这些强信号才不看项目语境
-const SCENE_STRONG_RE = /场景题|设计一个|系统设计|秒杀|超卖|抢购|短链|排行榜|海量|千万级|亿级|如果让你|假如让你|\bdesign (?:a|an)\b|\bsystem design\b|\burl shortener\b|\brate limiter\b/i;
-const SCENE_RE = /如何设计|怎么设计/;
-// 题里有这些技术名词时，“冲突 / 分歧 / 压力 / 缺点 / 几天”多半是技术语境（哈希冲突、日志分歧、数据库压力、Redis 的缺点）
-const TECH_NOUN_RE = /哈希|链表|数组|红黑树|二叉|B\+\s*树|索引|数据库|数据|表结构|sql|服务器|服务端|集群|节点|主从|副本|日志|线程|进程|协程|内存|磁盘|锁|缓存|事务|接口|请求|并发|分布式|代码|合并|git|分支|队列|消息|网络|连接|端口|协议|内核|算法|架构|压测|qps|tps|延迟|过期|token|jwt|session|cookie/i;
-// HR 题：问的是条件和意向，不是故事，也不是技术。强词直接认；弱词只在没有技术语境时才认（“BlockingQueue 的 offer”“JWT 几天过期”是技术题）
-const HR_RE = /期望薪资|薪资|薪酬|待遇|到岗|实习多久|实习时长|多久能来|什么时候能入职|入职时间|\bsalary\b|notice period|expected (?:salary|compensation)/i;
-const HR_WEAK_RE = /(?:拿到|手上|其他|别的|有没有|几个)[^，,。]{0,4}offer|(?:每周|一周)(?:能)?(?:来|实习)?几天|实习(?:几天|多长)|能实习|(?:什么时候|最快|多久)[^，,。？?]{0,4}(?:能来|到岗|入职)|加班|(?:面|投)了?(?:哪些|其他)公司/i;
-// 行为题。问动机的（为什么做后端 / 为什么想做 Agent 方向 / 为什么来 / 为什么离开 / 为什么从 A 转 B）不管题里有没有技术词都是行为题；
-// “为什么选 Kafka”“链表为什么转红黑树”“为什么要做分库分表”不在其中
-const BEHAVIOR_RE = /自我介绍|介绍一下(?:你)?自己|为什么(?:选择?|想|要)?(?:做|当|投|来|转|从事|加入|选)[^，,。？?]{0,10}?(?:后端|前端|全栈|开发|方向|岗位|职位|实习|工程师|行业|公司|团队|这家|我们|贵司|算法岗|测试|客户端|agent|ai|大模型)|为什么(?:要)?(?:来(?!不及|自)|投(?!递|放)|加入|离开)|为什么从[^，,。？?]{1,16}转|职业规划|意见不一致|(?:和|与)[^，,。？?]{0,8}(?:同事|领导|leader|组员|队友|产品|别人|上级|导师|mentor)[^，,。？?]{0,10}(?:冲突|分歧|意见|矛盾|相处)|团队合作|失败的经历|最有成就|最大的挑战|有什么(?:想|要)?问(?:我|我们)?的|还有什么(?:问题|想问)|tell me about yourself|introduce yourself|self[- ]?introduction|why (?:do you want|us\b|this company)/i;
-const BEHAVIOR_WEAK_RE = /(?:你|自己)[^，,。？?]{0,4}(?:优点|缺点|优缺点|优势|劣势|短板|长处|不足)|优缺点是什么|冲突(?:怎么|如何)(?:处理|解决)|分歧|人际|团队冲突|(?:你|自己)[^，,。？?]{0,6}压力|压力(?:大的时候|很大的时候|大怎么办|怎么调节|怎么排解|来源)|抗压|\bweakness|\bstrength/i;
-const PROJECT_RE = /你(?:们)?的?(?:项目|实习)|你(?:们)?(?:当时|那边|是怎么|怎么做的|为什么|为啥)|简历(?:上|里)|介绍一下[^，,。？?]{0,12}项目|讲(?:一下|讲)?[^，,。？?]{0,12}项目|\byour (?:most \w+ )?project|\bin your (?:project|internship)/i;
-const BASIC_RE = /区别|原理|机制|底层|为什么|为啥|是什么|怎么实现|如何实现|作用|对比|有哪些|讲一下|介绍一下|了解吗|过程|流程|怎么保证|如何保证|优缺点|缺点|优势|怎么定位|如何定位|怎么排查|如何排查|怎么优化|如何优化|看哪几列|\bdifference\b|\bhow does\b|\bexplain\b/i;
-// 题目文字 → 题型 / 技术名：每次渲染都对全部面试题算一遍，按文字记住（题目文字不变结果就不变）
-function memoByText(fn, cap = 4000) { const m = new Map(); return (text) => { const k = str(text); if (m.has(k)) return m.get(k); if (m.size >= cap) m.clear(); const v = fn(k); m.set(k, v); return v; }; }
-const questionKind = memoByText(questionKindRaw);
-function questionKindRaw(text) {
-  const t = plain(text);
-  if (ALGO_RE.test(t)) return 'algo';
-  if (SCENE_STRONG_RE.test(t) || (SCENE_RE.test(t) && !PROJECT_RE.test(t))) return 'scene';
-  const tech = techNamesIn(t).length > 0 || TECH_NOUN_RE.test(t);
-  if (HR_RE.test(t) || (!tech && HR_WEAK_RE.test(t))) return 'hr';
-  if (BEHAVIOR_RE.test(t) || (!tech && BEHAVIOR_WEAK_RE.test(t))) return 'behavior';
-  if (PROJECT_RE.test(t)) return 'project';
-  if (BASIC_RE.test(t)) return 'basic';
-  return 'other';
-}
-
-/* 经历的专有名词：公司 / 项目 / 产品名（某公司、某项目、某项目、MyProject、另一项目）。
- * 面试官点了这个名字，问的就是这段经历——比任何技术词都准。技术栈那一串（“Python · FastAPI · Redis”）不算。 */
-const ORG_NOISE_RE = /北京|上海|深圳|广州|杭州|成都|武汉|南京|西安|苏州|天津|重庆|有限责任公司|有限公司|股份|集团|网络|科技|信息|技术|软件|智能|电子商务|公司|工作室/g;
-const NAME_SKIP = new Set(['agent', 'ai', 'app', 'web', 'api', 'sdk', 'demo', 'team', 'lab']);
-function entryNames(resume) {
-  const techWords = new Set(TECH_TERMS.flatMap(([n, a]) => termKeys(n, a)));
-  const out = [];
-  resume.sections.forEach((s) => {
-    if (s.kind !== 'entries' || /教育/.test(s.title)) return;
-    s.entries.forEach((e) => {
-      if (e.hidden) return;
-      const sub = plain(e.subtitle);
-      // 副标题写成“项目名 | 技术栈”取前半；整行是“A · B · C”技术栈就不取
-      const subHead = /[|｜]/.test(sub) ? sub.split(/\s*[|｜]\s*/)[0] : (/·/.test(sub) ? '' : sub);
-      const names = new Set();
-      const show = {};
-      [e.org, e.role, subHead].join(' ').replace(/[A-Za-z][A-Za-z0-9]{2,}/g, (w) => {
-        const k = w.toLowerCase();
-        if (!techWords.has(k) && !ASCII_STOP.has(k) && !NAME_SKIP.has(k)) { names.add(k); show[k] = w; }
-        return ' ';
-      });
-      str(e.org).replace(/[A-Za-z0-9\s·|｜()（）\-]+/g, ' ').replace(ORG_NOISE_RE, ' ').split(/\s+/).forEach((w) => { if (Array.from(w).length >= 2) names.add(w); });
-      out.push({ id: e.id, names: [...names], show, ids: e.bullets.map((b) => b.id) });
-    });
-  });
-  // 几段经历都有的词（同一家公司的两段）不算专有
-  const count = new Map();
-  out.forEach((e) => e.names.forEach((n) => count.set(n, (count.get(n) || 0) + 1)));
-  out.forEach((e) => { e.names = e.names.filter((n) => count.get(n) === 1); });
-  return out;
-}
-const nameIn = (lowerQ, name) => (/^[a-z0-9]+$/.test(name) ? new RegExp(`(^|[^a-z0-9])${name}(?=$|[^a-z0-9])`).test(lowerQ) : lowerQ.includes(name));
-
-/**
- * 问题里的数字有没有出现在要点里：“32.7 降到 24 怎么算的”几乎就是在点名那一条。
- * 但两位整数太常见（“10 万人抢”和“10 个市场”毫无关系）：小数、三位以上、百分比直接算；两位整数要连单位一起对上。
- */
-function numberHits(question, text) {
-  const t = plain(text);
-  const hits = [];
-  const re = /(\d+(?:\.\d+)?)\s*(%|[^\s\d.,，。、；;:：)）?？]?)/g;
-  let m;
-  while ((m = re.exec(plain(question))) !== null) {
-    const n = m[1];
-    const unit = m[2] || '';
-    const at = (tail) => new RegExp(`(^|[^\\d.])${n.replace('.', '\\.')}${tail}`).test(t);
-    if (n.includes('.') || n.length >= 3 || unit === '%') { if (at('(?![\\d])')) hits.push(n); continue; }
-    if (n.length === 2 && unit && at(`\\s*${unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)) hits.push(`${n}${unit}`);
-  }
-  return hits;
-}
-
-/**
- * 给一个问题找最可能对应的要点。分数 = 字面相似度 + 共同技术词（每个 0.18，最多 3 个）+ 简历原数字（每个 0.3）+ 点名经历（0.3）。
- * 宁可不挂，也不挂错——挂错会让“被问次数”、复盘、练习、下一轮速览一路错下去：
- *   · 算法题、行为题不挂；场景题只有点名了某段经历才挂；
- *   · 点名了某段经历（某项目、某项目）只在那段里找；
- *   · 必须有实打实的依据：共同技术词、简历里的原数字、点名，或字面很像；八股题只沾一个技术词（问 Redis 持久化、简历写了 Redis）不算。
- * 返回 { bulletId, score, why, kind } 或 null。
- */
-/** 一份简历里挂靠要用的东西：经历专有名、要点和它们的技术词。速记十几题共用一份，不每题重算。 */
-function bulletCtx(resume) {
-  return { names: entryNames(resume), bullets: bulletIndex(resume).map((b) => { const text = `${b.label}${b.text}`; return { b, text, terms: keyTerms(text) }; }) };
-}
-function suggestBullet(resume, question, ctx) {
-  const q = str(question).trim();
-  if (Array.from(q).length < 4) return null;
-  const kind = questionKind(q);
-  if (kind === 'algo' || kind === 'behavior' || kind === 'hr') return null;
-  const c = ctx || bulletCtx(resume);
-  const ql = caseFix(plain(q)).toLowerCase();
-  const named = c.names.map((e) => ({ ...e, hit: e.names.filter((n) => nameIn(ql, n)) })).filter((e) => e.hit.length);
-  const nounOf = new Map();
-  named.forEach((e) => e.ids.forEach((id) => nounOf.set(id, e.hit.map((n) => e.show[n] || n))));
-  if (kind === 'scene' && !named.length) return null;
-  const qTerms = keyTerms(q);
-  let best = null;
-  c.bullets.forEach(({ b, text, terms: bt }) => {
-    if (named.length && !nounOf.has(b.id)) return;
-    const terms = [...qTerms].filter((x) => bt.has(x));
-    const nums = numberHits(q, text);
-    const nouns = nounOf.get(b.id) || [];
-    const sim = similarity(q, text);
-    const enough = nouns.length || nums.length || sim >= 0.3 || terms.length >= (kind === 'basic' ? 2 : 1);
-    if (!enough) return;
-    const score = sim + Math.min(3, terms.length) * 0.18 + Math.min(2, nums.length) * 0.3 + (nouns.length ? 0.3 : 0);
-    if (!best || score > best.score) best = { bulletId: b.id, score, why: [...nouns, ...terms, ...nums].slice(0, 3), org: b.org, label: b.label, kind };
-  });
-  return best && best.score >= 0.3 ? best : null;
-}
-
-/** 把解析结果变成一轮：每题带上建议挂的要点（用户可以在预览里改）。 */
-function roundFromNotes(resume, parsed, today) {
-  const ctx = bulletCtx(resume);
-  const hits = parsed.questions.map((q) => suggestBullet(resume, q.text, ctx));
-  const round = normRound({
-    name: parsed.name || '面试',
-    date: parsed.date || (/^\d{4}-\d{2}-\d{2}$/.test(today || '') ? today : localDay(Date.now())),
-    summary: parsed.summary,
-    questions: parsed.questions.map((q, i) => ({ text: q.text, score: q.score, note: q.note, bulletId: hits[i] ? hits[i].bulletId : '' })),
-  });
-  // 界面用：挂靠依据和题型（记下时 normRound 会去掉，不进数据）
-  round.questions.forEach((q, i) => { q.why = hits[i] ? hits[i].why : []; q.kind = questionKind(q.text); });
-  return round;
-}
 
 /* ===== assist.js ===== */
 /* assist.js — AI 改写往返（提示词、回复解析、逐条建议、事实护栏）、旧简历文本导入、面试速览。纯函数。
@@ -11187,6 +11263,7 @@ function itemsHtml(list, basePath, kind) {
           <button type="button" data-fmt="code" data-target="${basePath}.${i}.text" title="代码样式（\`…\`，Ctrl+E）">&lt;/&gt;</button>
           <button type="button" data-fmt="arrow" data-target="${basePath}.${i}.text" title="插入规范箭头 →">→</button>
           <button type="button" data-fmt="dot" data-target="${basePath}.${i}.text" title="插入中点 ·">·</button>
+          ${kind === 'entries' ? `<button type="button" data-fmt="star" data-target="${basePath}.${i}.text" title="STAR 强动词与高密度成果句式速插（不编造数据）">句式</button>` : ''}
         </span>
         <button class="btn mini" data-act="move" data-path="${basePath}" data-index="${i}" data-delta="-1" ${i === 0 ? 'disabled' : ''}>上移</button>
         <button class="btn mini" data-act="move" data-path="${basePath}" data-index="${i}" data-delta="1" ${i === list.length - 1 ? 'disabled' : ''}>下移</button>
@@ -12407,7 +12484,12 @@ editorEl.addEventListener('click', async (ev) => {
   const freeOp = ev.target.closest('[data-free-op]');
   if (freeOp) { runFreeOp(freeOp.dataset.freeOp); return; }
   const fmtBtn = ev.target.closest('[data-fmt]');
-  if (fmtBtn) { ev.stopPropagation(); applyInlineFormat(fmtBtn); return; }
+  if (fmtBtn) {
+    ev.stopPropagation();
+    if (fmtBtn.dataset.fmt === 'star') { if (typeof openStarPopover === 'function') openStarPopover(fmtBtn, fmtBtn.dataset.target); return; }
+    applyInlineFormat(fmtBtn);
+    return;
+  }
   const jumpBtn = ev.target.closest('[data-sec-jump]');
   if (jumpBtn) {
     const card = editorEl.querySelector(`[data-sec-card="${jumpBtn.dataset.secJump}"]`);
@@ -13021,6 +13103,7 @@ const commands = {
 
 document.addEventListener('click', (ev) => {
   if (!ev.target.closest('#colorPopover') && !ev.target.closest('#colorTriggerBtn')) closeColorPopover();
+  if (!ev.target.closest('#starPopover') && !ev.target.closest('[data-fmt="star"]') && typeof closeStarPopover === 'function') closeStarPopover();
   // 在菜单里调下拉框、点说明文字时不收起菜单
   if (ev.target.closest('.menu') && !ev.target.closest('[data-cmd]')) return;
   const menuBtn = ev.target.closest('[data-menu]');
@@ -13066,6 +13149,7 @@ function onKey(ev) {
     if (composing(ev)) return;
     if ($('tourLayer') && $('tourLayer').classList.contains('open')) { ev.preventDefault(); closeTour(); return; }
     closeColorPopover();
+    if (typeof closeStarPopover === 'function') closeStarPopover();
     const menus = [...document.querySelectorAll('.menu.open')];
     menus.forEach((m) => m.classList.remove('open'));
     // 弹窗一律可以用 Esc 关掉（查找、投递记录、说明…），不用去摸右上角
@@ -13172,6 +13256,7 @@ function mountPreview() {
     doc.addEventListener('pointerdown', () => closeDrawer(), true);
     applyFreeBodyMode();
     applySafeGuide();
+    if (typeof syncPreviewStudioAccent === 'function') syncPreviewStudioAccent();
     afterPaint();
   };
   iframe.srcdoc = documentHtml(R(), previewOpts());
@@ -15403,7 +15488,25 @@ function applyBudgetQuickAct(act) {
   if (act === 'header-compact') { l.headerStyle = 'compact'; changed(false); toast('已切换「页头·整合」压缩页头（Ctrl+Z 可撤销）'); }
   else if (act === 'header-inline') { l.headerStyle = 'inline'; changed(false); toast('已切换「页头·单行」极限页头（Ctrl+Z 可撤销）'); }
   else if (act === 'density-ultra') { l.density = 'ultra'; delete l.lineHeight; changed(false); toast('已开启「极密」间距档（Ctrl+Z 可撤销）'); }
+  else if (act === 'tight-margin') { l.marginT = 5; l.marginB = 5.5; l.marginX = 8; changed(false); toast('已将页边距收至安全下限（上 5 / 下 5.5 / 左右 8 mm，Ctrl+Z 可撤销）'); }
   if (state.editorMode === 'free') renderEditor();
+}
+
+function tailorPlanHtml(r) {
+  const b = state.geom && state.geom.budget;
+  if (!b || (b.overMm <= 0 && (state.fill || 0) < 0.94)) return '';
+  const plans = planOnePageStrategies(r, state.geom);
+  if (!plans.length) return '';
+  const heading = b.overMm > 0
+    ? `一页达标建议（需再省 ${b.overMm} mm，以下方案均可 Ctrl+Z 撤销）`
+    : '版面接近满页，可选轻量省空间方案';
+  return `<div class="fit-plan-box"><div class="fit-plan-h"><b>${heading}</b></div>${plans.map((p) => {
+    let actAttr = `data-budget-act="${p.id}"`;
+    let btnTxt = '一键应用';
+    if (p.id === 'widow-first') { actAttr = `data-plan-widow="${attr(p.loc)}" data-plan-tail="${p.tail}"`; btnTxt = '去删孤行'; }
+    else if (p.id === 'hide-entry') { actAttr = `data-plan-hide="${p.si}:${p.ei}"`; btnTxt = '隐藏此段'; }
+    return `<div class="fit-plan-row"><div class="grow"><b>${esc(p.title)}</b>${p.canSolve ? ' <span class="pill tone-green">一步达标</span>' : ''}<div class="muted">${esc(p.cost)} · 预计省约 <b>${p.saveMm} mm</b></div></div><button type="button" class="btn mini${p.canSolve ? ' primary' : ''}" ${actAttr}>${btnTxt}</button></div>`;
+  }).join('')}</div>`;
 }
 
 function renderTailorDlg() {
@@ -15423,7 +15526,7 @@ function renderTailorDlg() {
       sb.entries.forEach((eb) => entryMap.set(`${sb.si}:${eb.ei}`, eb));
     });
   }
-  const bar = `<div class="tailor-bar"><div><b>当前 A4 占用：</b><span class="badge ${over ? 'warn' : pct < 82 ? 'low' : 'ok'}">${over ? `超出一页 ${b.overMm} mm（${pct}%）` : `${pct}%（${b ? `${b.usedMm}/${b.totalMm} mm` : '—'}）`}</span></div><div class="row"><button type="button" class="btn mini${hStyle === 'compact' ? ' on' : ''}" data-budget-act="header-compact">页头·整合</button><button type="button" class="btn mini${hStyle === 'inline' ? ' on' : ''}" data-budget-act="header-inline">页头·单行</button><button type="button" class="btn mini${l.density === 'ultra' ? ' on' : ''}" data-budget-act="density-ultra">极密</button></div></div>${b ? `<div style="margin-bottom:12px">${budgetBarHtml(b)}</div>` : ''}`;
+  const bar = `<div class="tailor-bar"><div><b>当前 A4 占用：</b><span class="badge ${over ? 'warn' : pct < 82 ? 'low' : 'ok'}">${over ? `超出一页 ${b.overMm} mm（${pct}%）` : `${pct}%（${b ? `${b.usedMm}/${b.totalMm} mm` : '—'}）`}</span></div><div class="row"><button type="button" class="btn mini${hStyle === 'compact' ? ' on' : ''}" data-budget-act="header-compact">页头·整合</button><button type="button" class="btn mini${hStyle === 'inline' ? ' on' : ''}" data-budget-act="header-inline">页头·单行</button><button type="button" class="btn mini${l.density === 'ultra' ? ' on' : ''}" data-budget-act="density-ultra">极密</button></div></div>${b ? `<div style="margin-bottom:12px">${budgetBarHtml(b)}</div>` : ''}${tailorPlanHtml(r)}`;
   const secs = r.sections.map((s, si) => {
     const sb = secMap.get(si);
     const secStat = sb ? `<span class="tailor-mm">${sb.mm} mm · ${sb.pct}%</span>` : '<span class="tailor-mm">未渲染</span>';
@@ -16715,6 +16818,19 @@ const THEME_ICON_MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentCol
 const sysDarkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 let themeTransitioning = false;
 
+function syncPreviewStudioAccent(hex) {
+  if (!state.previewReady || !iframe || !iframe.contentDocument) return;
+  const col = HEX_COLOR_RE.test(str(hex)) ? hex : resolveUiTheme(state.prefs, state.library && activeDoc() ? R().layout : null, !!(sysDarkQuery && sysDarkQuery.matches)).accent;
+  const r = parseInt(col.slice(1, 3), 16);
+  const g = parseInt(col.slice(3, 5), 16);
+  const b = parseInt(col.slice(5, 7), 16);
+  const root = iframe.contentDocument.documentElement;
+  if (!root) return;
+  root.style.setProperty('--studio-accent', col);
+  root.style.setProperty('--studio-accent-soft', `rgba(${r}, ${g}, ${b}, .18)`);
+  root.style.setProperty('--studio-accent-grid', `rgba(${r}, ${g}, ${b}, .09)`);
+}
+
 function applyAppearance(animate) {
   const apply = () => {
     const layout = state.library && activeDoc() ? R().layout : null;
@@ -16723,6 +16839,7 @@ function applyAppearance(animate) {
     root.dataset.theme = th.isDark ? 'dark' : 'light';
     root.dataset.uiCompact = state.prefs.uiCompact ? '1' : '0';
     Object.entries(th.vars).forEach(([k, v]) => root.style.setProperty(k, v));
+    syncPreviewStudioAccent(th.accent);
     const btn = $('themeBtn');
     if (btn) {
       btn.innerHTML = `${th.isDark ? THEME_ICON_SUN : THEME_ICON_MOON}<span>${th.isDark ? '浅色' : '深色'}</span>`;
@@ -17645,9 +17762,101 @@ editorEl.addEventListener('click', (ev) => {
   const bAct = ev.target.closest('[data-budget-act]');
   if (bAct) { applyBudgetQuickAct(bAct.dataset.budgetAct); }
 });
+const STAR_VERBS = [
+  ['架构与设计', ['设计', '重构', '搭建', '抽象', '拆分', '封装']],
+  ['性能与成本', ['优化', '压缩', '削峰', '缓存', '异步化', '降本']],
+  ['稳定与排障', ['定位', '根治', '兜底', '限流', '幂等化', '压测验证']],
+  ['AI 与数据', ['构建', '微调', '评测', '检索增强', '编排', '量化对比']],
+  ['推进与增长', ['主导', '推动上线', '沉淀', '打通', '提升转化', '复盘']],
+];
+const STAR_TEMPLATES = [
+  ['瓶颈 → 机制 → 量化结果', '针对【核心瓶颈】，引入【关键机制/架构】，将【核心指标】由 **【原值】** 优化至 **【新值】**。'],
+  ['0→1 工程落地与可靠性', '独立设计并落地【模块/服务】，通过【并发/容错机制】保障一致性，核心链路补齐 **【N】项** 自动化测试。'],
+  ['AI / Agent 评测闭环', '整理 **【N】条** 真实评测集，结合【规则校验/检索优化】逐项对比，将【错误/幻觉指标】由 **【A】** 降至 **【B】**。'],
+  ['故障定位与稳定性治理', '定位线上【具体故障/超时原因】，通过【排查手段与修复方案】消除隐患，P99 延迟稳定在 **【X】ms** 以内。'],
+];
+let starTargetPath = '';
+let starTab = 'verbs';
+
+function closeStarPopover() {
+  const pop = $('starPopover');
+  if (pop) pop.classList.remove('open');
+  starTargetPath = '';
+}
+function renderStarPopover() {
+  const pop = $('starPopover');
+  if (!pop) return;
+  const body = starTab === 'verbs'
+    ? `<p class="hint" style="margin:0 0 6px">尽量少用「参与、负责、协助」等弱动词，点选强动作词直接插入光标处：</p>${STAR_VERBS.map(([g, list]) => `<div class="star-group"><b>${esc(g)}</b><div class="star-verbs">${list.map((v) => `<button type="button" data-star-ins="${attr(v)}">${esc(v)}</button>`).join('')}</div></div>`).join('')}`
+    : `<p class="hint" style="margin:0 0 4px">点击插入高密度 STAR 骨架，带【】的占位符会自动由体检追踪直到替换成真实数据：</p>${STAR_TEMPLATES.map(([lb, txt]) => `<button type="button" class="star-tpl-btn" data-star-ins="${attr(txt)}"><small>${esc(lb)}</small>${esc(txt)}</button>`).join('')}`;
+  pop.innerHTML = `<div class="star-head"><div class="app-seg" role="tablist"><button type="button" class="${starTab === 'verbs' ? 'on' : ''}" data-star-tab="verbs">强动词</button><button type="button" class="${starTab === 'tpl' ? 'on' : ''}" data-star-tab="tpl">成果句式</button></div><button type="button" class="btn mini ghost" data-star-close="1">×</button></div>${body}`;
+}
+function openStarPopover(anchorBtn, path) {
+  const pop = $('starPopover');
+  if (!pop) return;
+  if (pop.classList.contains('open') && starTargetPath === path) { closeStarPopover(); return; }
+  starTargetPath = path;
+  renderStarPopover();
+  const r = anchorBtn.getBoundingClientRect();
+  const w = Math.min(390, window.innerWidth - 20);
+  pop.style.left = `${Math.max(10, Math.min(r.left, window.innerWidth - w - 10))}px`;
+  pop.style.top = `${Math.min(r.bottom + 6, window.innerHeight - 280)}px`;
+  pop.classList.add('open');
+}
+if ($('starPopover')) {
+  $('starPopover').addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    if (ev.target.closest('[data-star-close]')) { closeStarPopover(); return; }
+    const tb = ev.target.closest('[data-star-tab]');
+    if (tb) { starTab = tb.dataset.starTab; renderStarPopover(); return; }
+    const ins = ev.target.closest('[data-star-ins]');
+    if (!ins || !starTargetPath || refuseReadonly()) return;
+    const ta = editorEl.querySelector(`[data-path="${starTargetPath}"]`);
+    if (!ta) { closeStarPopover(); return; }
+    const txt = ins.dataset.starIns;
+    const s = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
+    const e = ta.selectionEnd != null ? ta.selectionEnd : ta.value.length;
+    ta.value = ta.value.slice(0, s) + txt + ta.value.slice(e);
+    setPath(R(), starTargetPath, ta.value);
+    autoGrow(ta);
+    const pill = editorEl.querySelector(`.bullet-pill[data-bullet-meta="${starTargetPath}"]`);
+    if (pill) {
+      const c = bulletCraftInfo(ta.value);
+      pill.className = `bullet-pill${c.cls ? ` ${c.cls}` : ''}`;
+      pill.textContent = c.label;
+      pill.title = c.title;
+    }
+    changed(false);
+    ta.focus();
+    const pos = s + txt.length;
+    try { ta.setSelectionRange(pos, pos); } catch (err) { /* ignore */ }
+    closeStarPopover();
+  });
+}
+
 $('tailorBody').addEventListener('click', (ev) => {
   const bAct = ev.target.closest('[data-budget-act]');
   if (bAct) { applyBudgetQuickAct(bAct.dataset.budgetAct); return; }
+  const pw = ev.target.closest('[data-plan-widow]');
+  if (pw) {
+    $('tailorDlg').close();
+    locate(pw.dataset.planWidow);
+    if (pw.dataset.planTail) selectTail(pw.dataset.planWidow, Number(pw.dataset.planTail));
+    return;
+  }
+  const ph = ev.target.closest('[data-plan-hide]');
+  if (ph) {
+    if (refuseReadonly()) return;
+    const [si, ei] = ph.dataset.planHide.split(':').map(Number);
+    const sec = R().sections[si];
+    const e = sec && sec.entries && sec.entries[ei];
+    if (!e) return;
+    e.hidden = true;
+    changed(true);
+    renderTailorDlg();
+    toast(`已本版隐藏「${e.org || '该段经历'}」（Ctrl+Z 可撤销）`);
+    return;
+  }
   const bJump = ev.target.closest('[data-budget-jump]');
   if (bJump) { $('tailorDlg').close(); locate(bJump.dataset.budgetJump); return; }
   const jmp = ev.target.closest('[data-tailor-jump]');

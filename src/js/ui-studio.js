@@ -6,6 +6,19 @@ const THEME_ICON_MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentCol
 const sysDarkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 let themeTransitioning = false;
 
+function syncPreviewStudioAccent(hex) {
+  if (!state.previewReady || !iframe || !iframe.contentDocument) return;
+  const col = HEX_COLOR_RE.test(str(hex)) ? hex : resolveUiTheme(state.prefs, state.library && activeDoc() ? R().layout : null, !!(sysDarkQuery && sysDarkQuery.matches)).accent;
+  const r = parseInt(col.slice(1, 3), 16);
+  const g = parseInt(col.slice(3, 5), 16);
+  const b = parseInt(col.slice(5, 7), 16);
+  const root = iframe.contentDocument.documentElement;
+  if (!root) return;
+  root.style.setProperty('--studio-accent', col);
+  root.style.setProperty('--studio-accent-soft', `rgba(${r}, ${g}, ${b}, .18)`);
+  root.style.setProperty('--studio-accent-grid', `rgba(${r}, ${g}, ${b}, .09)`);
+}
+
 function applyAppearance(animate) {
   const apply = () => {
     const layout = state.library && activeDoc() ? R().layout : null;
@@ -14,6 +27,7 @@ function applyAppearance(animate) {
     root.dataset.theme = th.isDark ? 'dark' : 'light';
     root.dataset.uiCompact = state.prefs.uiCompact ? '1' : '0';
     Object.entries(th.vars).forEach(([k, v]) => root.style.setProperty(k, v));
+    syncPreviewStudioAccent(th.accent);
     const btn = $('themeBtn');
     if (btn) {
       btn.innerHTML = `${th.isDark ? THEME_ICON_SUN : THEME_ICON_MOON}<span>${th.isDark ? '浅色' : '深色'}</span>`;
@@ -936,9 +950,101 @@ editorEl.addEventListener('click', (ev) => {
   const bAct = ev.target.closest('[data-budget-act]');
   if (bAct) { applyBudgetQuickAct(bAct.dataset.budgetAct); }
 });
+const STAR_VERBS = [
+  ['架构与设计', ['设计', '重构', '搭建', '抽象', '拆分', '封装']],
+  ['性能与成本', ['优化', '压缩', '削峰', '缓存', '异步化', '降本']],
+  ['稳定与排障', ['定位', '根治', '兜底', '限流', '幂等化', '压测验证']],
+  ['AI 与数据', ['构建', '微调', '评测', '检索增强', '编排', '量化对比']],
+  ['推进与增长', ['主导', '推动上线', '沉淀', '打通', '提升转化', '复盘']],
+];
+const STAR_TEMPLATES = [
+  ['瓶颈 → 机制 → 量化结果', '针对【核心瓶颈】，引入【关键机制/架构】，将【核心指标】由 **【原值】** 优化至 **【新值】**。'],
+  ['0→1 工程落地与可靠性', '独立设计并落地【模块/服务】，通过【并发/容错机制】保障一致性，核心链路补齐 **【N】项** 自动化测试。'],
+  ['AI / Agent 评测闭环', '整理 **【N】条** 真实评测集，结合【规则校验/检索优化】逐项对比，将【错误/幻觉指标】由 **【A】** 降至 **【B】**。'],
+  ['故障定位与稳定性治理', '定位线上【具体故障/超时原因】，通过【排查手段与修复方案】消除隐患，P99 延迟稳定在 **【X】ms** 以内。'],
+];
+let starTargetPath = '';
+let starTab = 'verbs';
+
+function closeStarPopover() {
+  const pop = $('starPopover');
+  if (pop) pop.classList.remove('open');
+  starTargetPath = '';
+}
+function renderStarPopover() {
+  const pop = $('starPopover');
+  if (!pop) return;
+  const body = starTab === 'verbs'
+    ? `<p class="hint" style="margin:0 0 6px">尽量少用「参与、负责、协助」等弱动词，点选强动作词直接插入光标处：</p>${STAR_VERBS.map(([g, list]) => `<div class="star-group"><b>${esc(g)}</b><div class="star-verbs">${list.map((v) => `<button type="button" data-star-ins="${attr(v)}">${esc(v)}</button>`).join('')}</div></div>`).join('')}`
+    : `<p class="hint" style="margin:0 0 4px">点击插入高密度 STAR 骨架，带【】的占位符会自动由体检追踪直到替换成真实数据：</p>${STAR_TEMPLATES.map(([lb, txt]) => `<button type="button" class="star-tpl-btn" data-star-ins="${attr(txt)}"><small>${esc(lb)}</small>${esc(txt)}</button>`).join('')}`;
+  pop.innerHTML = `<div class="star-head"><div class="app-seg" role="tablist"><button type="button" class="${starTab === 'verbs' ? 'on' : ''}" data-star-tab="verbs">强动词</button><button type="button" class="${starTab === 'tpl' ? 'on' : ''}" data-star-tab="tpl">成果句式</button></div><button type="button" class="btn mini ghost" data-star-close="1">×</button></div>${body}`;
+}
+function openStarPopover(anchorBtn, path) {
+  const pop = $('starPopover');
+  if (!pop) return;
+  if (pop.classList.contains('open') && starTargetPath === path) { closeStarPopover(); return; }
+  starTargetPath = path;
+  renderStarPopover();
+  const r = anchorBtn.getBoundingClientRect();
+  const w = Math.min(390, window.innerWidth - 20);
+  pop.style.left = `${Math.max(10, Math.min(r.left, window.innerWidth - w - 10))}px`;
+  pop.style.top = `${Math.min(r.bottom + 6, window.innerHeight - 280)}px`;
+  pop.classList.add('open');
+}
+if ($('starPopover')) {
+  $('starPopover').addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    if (ev.target.closest('[data-star-close]')) { closeStarPopover(); return; }
+    const tb = ev.target.closest('[data-star-tab]');
+    if (tb) { starTab = tb.dataset.starTab; renderStarPopover(); return; }
+    const ins = ev.target.closest('[data-star-ins]');
+    if (!ins || !starTargetPath || refuseReadonly()) return;
+    const ta = editorEl.querySelector(`[data-path="${starTargetPath}"]`);
+    if (!ta) { closeStarPopover(); return; }
+    const txt = ins.dataset.starIns;
+    const s = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
+    const e = ta.selectionEnd != null ? ta.selectionEnd : ta.value.length;
+    ta.value = ta.value.slice(0, s) + txt + ta.value.slice(e);
+    setPath(R(), starTargetPath, ta.value);
+    autoGrow(ta);
+    const pill = editorEl.querySelector(`.bullet-pill[data-bullet-meta="${starTargetPath}"]`);
+    if (pill) {
+      const c = bulletCraftInfo(ta.value);
+      pill.className = `bullet-pill${c.cls ? ` ${c.cls}` : ''}`;
+      pill.textContent = c.label;
+      pill.title = c.title;
+    }
+    changed(false);
+    ta.focus();
+    const pos = s + txt.length;
+    try { ta.setSelectionRange(pos, pos); } catch (err) { /* ignore */ }
+    closeStarPopover();
+  });
+}
+
 $('tailorBody').addEventListener('click', (ev) => {
   const bAct = ev.target.closest('[data-budget-act]');
   if (bAct) { applyBudgetQuickAct(bAct.dataset.budgetAct); return; }
+  const pw = ev.target.closest('[data-plan-widow]');
+  if (pw) {
+    $('tailorDlg').close();
+    locate(pw.dataset.planWidow);
+    if (pw.dataset.planTail) selectTail(pw.dataset.planWidow, Number(pw.dataset.planTail));
+    return;
+  }
+  const ph = ev.target.closest('[data-plan-hide]');
+  if (ph) {
+    if (refuseReadonly()) return;
+    const [si, ei] = ph.dataset.planHide.split(':').map(Number);
+    const sec = R().sections[si];
+    const e = sec && sec.entries && sec.entries[ei];
+    if (!e) return;
+    e.hidden = true;
+    changed(true);
+    renderTailorDlg();
+    toast(`已本版隐藏「${e.org || '该段经历'}」（Ctrl+Z 可撤销）`);
+    return;
+  }
   const bJump = ev.target.closest('[data-budget-jump]');
   if (bJump) { $('tailorDlg').close(); locate(bJump.dataset.budgetJump); return; }
   const jmp = ev.target.closest('[data-tailor-jump]');

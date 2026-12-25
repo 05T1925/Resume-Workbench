@@ -1124,6 +1124,59 @@ function toggleMatrixCell(library, row, targetDocId) {
   return { action: 'copied', docName: doc.name, secTitle: dstSec.title };
 }
 
+/**
+ * 一页毫米级达标建议引擎（Smart Fit Planner）：
+ * 基于当前真实渲染几何（budget + widows）计算可执行的不删内容/微调/隐藏备选策略及预计省出毫米数。
+ */
+function planOnePageStrategies(resume, geom) {
+  const b = geom && geom.budget;
+  if (!resume || !b) return [];
+  const l = resume.layout || {};
+  const overMm = Number(b.overMm) || 0;
+  const hStyle = resolveHeaderStyle(l);
+  const pg = pageBox(l);
+  const out = [];
+  if (hStyle === 'standard' && b.headerMm >= 20) {
+    const saveMm = Math.max(8, Math.round((b.headerMm - 15) * 10) / 10);
+    out.push({ id: 'header-compact', title: '切换「页头·整合」（居中两行去冗余图标）', saveMm, cost: '不删字、不缩字号', canSolve: overMm > 0 && saveMm >= overMm });
+  }
+  if (hStyle !== 'inline' && b.headerMm >= 14) {
+    const saveMm = Math.max(6, Math.round((b.headerMm - 9) * 10) / 10);
+    out.push({ id: 'header-inline', title: '切换「页头·单行」（姓名与联系信息同行）', saveMm, cost: '不删字、顶部极限压缩', canSolve: overMm > 0 && saveMm >= overMm });
+  }
+  const widows = Array.isArray(geom.widows) ? geom.widows.slice().sort((a, c) => a.chars - c.chars) : [];
+  if (widows.length) {
+    const topW = widows.slice(0, 3);
+    const totalChars = topW.reduce((n, w) => n + (w.chars || 0), 0);
+    const saveMm = Math.round(topW.reduce((n, w) => n + (w.mm || 4), 0) * 10) / 10;
+    out.push({ id: 'widow-first', loc: topW[0].loc, tail: topW[0].chars, title: `精简 ${topW.length} 条孤行末尾（共删 ${totalChars} 字）`, saveMm, cost: '不改字号、版面最自然', canSolve: overMm > 0 && saveMm >= overMm });
+  }
+  if (l.density !== 'ultra') {
+    const rate = l.density === 'relaxed' ? 0.14 : l.density === 'compact' ? 0.06 : 0.10;
+    const saveMm = Math.max(6, Math.round(b.usedMm * rate * 10) / 10);
+    out.push({ id: 'density-ultra', title: '开启「极密」行距与段间距档', saveMm, cost: '保留全部文字，整体微紧', canSolve: overMm > 0 && saveMm >= overMm });
+  }
+  if (pg.t > 5 || pg.b > 5.5 || pg.x > 8) {
+    const saveMm = Math.max(4, Math.round((Math.max(0, pg.t - 5) + Math.max(0, pg.b - 5.5) + Math.max(0, pg.x - 8) * 1.4) * 10) / 10);
+    out.push({ id: 'tight-margin', title: '收窄页边距至安全下限（上 5 / 下 5.5 / 左右 8 mm）', saveMm, cost: '不改字号，可打印安全', canSolve: overMm > 0 && saveMm >= overMm });
+  }
+  // 找出当前占高最大的非教育经历
+  let tallest = null;
+  (b.sections || []).forEach((sb) => {
+    const sec = resume.sections && resume.sections[sb.si];
+    if (!sec || /教育/.test(sec.title)) return;
+    (sb.entries || []).forEach((eb) => {
+      const e = sec.entries && sec.entries[eb.ei];
+      if (!e || e.hidden) return;
+      if (!tallest || eb.mm > tallest.mm) tallest = { si: sb.si, ei: eb.ei, org: e.org || '该段经历', mm: eb.mm };
+    });
+  });
+  if (tallest && tallest.mm >= 12) {
+    out.push({ id: 'hide-entry', si: tallest.si, ei: tallest.ei, title: `本版隐藏最占高经历「${tallest.org}」`, saveMm: tallest.mm, cost: '内容与备注仍完整保留', canSolve: overMm > 0 && tallest.mm >= overMm });
+  }
+  return out;
+}
+
 function templateResume(key, profile, layout) {
   const t = RESUME_TEMPLATES[key];
   return normalize({

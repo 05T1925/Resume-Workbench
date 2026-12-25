@@ -311,7 +311,25 @@ function applyBudgetQuickAct(act) {
   if (act === 'header-compact') { l.headerStyle = 'compact'; changed(false); toast('已切换「页头·整合」压缩页头（Ctrl+Z 可撤销）'); }
   else if (act === 'header-inline') { l.headerStyle = 'inline'; changed(false); toast('已切换「页头·单行」极限页头（Ctrl+Z 可撤销）'); }
   else if (act === 'density-ultra') { l.density = 'ultra'; delete l.lineHeight; changed(false); toast('已开启「极密」间距档（Ctrl+Z 可撤销）'); }
+  else if (act === 'tight-margin') { l.marginT = 5; l.marginB = 5.5; l.marginX = 8; changed(false); toast('已将页边距收至安全下限（上 5 / 下 5.5 / 左右 8 mm，Ctrl+Z 可撤销）'); }
   if (state.editorMode === 'free') renderEditor();
+}
+
+function tailorPlanHtml(r) {
+  const b = state.geom && state.geom.budget;
+  if (!b || (b.overMm <= 0 && (state.fill || 0) < 0.94)) return '';
+  const plans = planOnePageStrategies(r, state.geom);
+  if (!plans.length) return '';
+  const heading = b.overMm > 0
+    ? `一页达标建议（需再省 ${b.overMm} mm，以下方案均可 Ctrl+Z 撤销）`
+    : '版面接近满页，可选轻量省空间方案';
+  return `<div class="fit-plan-box"><div class="fit-plan-h"><b>${heading}</b></div>${plans.map((p) => {
+    let actAttr = `data-budget-act="${p.id}"`;
+    let btnTxt = '一键应用';
+    if (p.id === 'widow-first') { actAttr = `data-plan-widow="${attr(p.loc)}" data-plan-tail="${p.tail}"`; btnTxt = '去删孤行'; }
+    else if (p.id === 'hide-entry') { actAttr = `data-plan-hide="${p.si}:${p.ei}"`; btnTxt = '隐藏此段'; }
+    return `<div class="fit-plan-row"><div class="grow"><b>${esc(p.title)}</b>${p.canSolve ? ' <span class="pill tone-green">一步达标</span>' : ''}<div class="muted">${esc(p.cost)} · 预计省约 <b>${p.saveMm} mm</b></div></div><button type="button" class="btn mini${p.canSolve ? ' primary' : ''}" ${actAttr}>${btnTxt}</button></div>`;
+  }).join('')}</div>`;
 }
 
 function renderTailorDlg() {
@@ -331,7 +349,7 @@ function renderTailorDlg() {
       sb.entries.forEach((eb) => entryMap.set(`${sb.si}:${eb.ei}`, eb));
     });
   }
-  const bar = `<div class="tailor-bar"><div><b>当前 A4 占用：</b><span class="badge ${over ? 'warn' : pct < 82 ? 'low' : 'ok'}">${over ? `超出一页 ${b.overMm} mm（${pct}%）` : `${pct}%（${b ? `${b.usedMm}/${b.totalMm} mm` : '—'}）`}</span></div><div class="row"><button type="button" class="btn mini${hStyle === 'compact' ? ' on' : ''}" data-budget-act="header-compact">页头·整合</button><button type="button" class="btn mini${hStyle === 'inline' ? ' on' : ''}" data-budget-act="header-inline">页头·单行</button><button type="button" class="btn mini${l.density === 'ultra' ? ' on' : ''}" data-budget-act="density-ultra">极密</button></div></div>${b ? `<div style="margin-bottom:12px">${budgetBarHtml(b)}</div>` : ''}`;
+  const bar = `<div class="tailor-bar"><div><b>当前 A4 占用：</b><span class="badge ${over ? 'warn' : pct < 82 ? 'low' : 'ok'}">${over ? `超出一页 ${b.overMm} mm（${pct}%）` : `${pct}%（${b ? `${b.usedMm}/${b.totalMm} mm` : '—'}）`}</span></div><div class="row"><button type="button" class="btn mini${hStyle === 'compact' ? ' on' : ''}" data-budget-act="header-compact">页头·整合</button><button type="button" class="btn mini${hStyle === 'inline' ? ' on' : ''}" data-budget-act="header-inline">页头·单行</button><button type="button" class="btn mini${l.density === 'ultra' ? ' on' : ''}" data-budget-act="density-ultra">极密</button></div></div>${b ? `<div style="margin-bottom:12px">${budgetBarHtml(b)}</div>` : ''}${tailorPlanHtml(r)}`;
   const secs = r.sections.map((s, si) => {
     const sb = secMap.get(si);
     const secStat = sb ? `<span class="tailor-mm">${sb.mm} mm · ${sb.pct}%</span>` : '<span class="tailor-mm">未渲染</span>';

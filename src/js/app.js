@@ -130,6 +130,7 @@ function itemsHtml(list, basePath, kind) {
           <button type="button" data-fmt="code" data-target="${basePath}.${i}.text" title="代码样式（\`…\`，Ctrl+E）">&lt;/&gt;</button>
           <button type="button" data-fmt="arrow" data-target="${basePath}.${i}.text" title="插入规范箭头 →">→</button>
           <button type="button" data-fmt="dot" data-target="${basePath}.${i}.text" title="插入中点 ·">·</button>
+          ${kind === 'entries' ? `<button type="button" data-fmt="star" data-target="${basePath}.${i}.text" title="STAR 强动词与高密度成果句式速插（不编造数据）">句式</button>` : ''}
         </span>
         <button class="btn mini" data-act="move" data-path="${basePath}" data-index="${i}" data-delta="-1" ${i === 0 ? 'disabled' : ''}>上移</button>
         <button class="btn mini" data-act="move" data-path="${basePath}" data-index="${i}" data-delta="1" ${i === list.length - 1 ? 'disabled' : ''}>下移</button>
@@ -1350,7 +1351,12 @@ editorEl.addEventListener('click', async (ev) => {
   const freeOp = ev.target.closest('[data-free-op]');
   if (freeOp) { runFreeOp(freeOp.dataset.freeOp); return; }
   const fmtBtn = ev.target.closest('[data-fmt]');
-  if (fmtBtn) { ev.stopPropagation(); applyInlineFormat(fmtBtn); return; }
+  if (fmtBtn) {
+    ev.stopPropagation();
+    if (fmtBtn.dataset.fmt === 'star') { if (typeof openStarPopover === 'function') openStarPopover(fmtBtn, fmtBtn.dataset.target); return; }
+    applyInlineFormat(fmtBtn);
+    return;
+  }
   const jumpBtn = ev.target.closest('[data-sec-jump]');
   if (jumpBtn) {
     const card = editorEl.querySelector(`[data-sec-card="${jumpBtn.dataset.secJump}"]`);
@@ -1964,6 +1970,7 @@ const commands = {
 
 document.addEventListener('click', (ev) => {
   if (!ev.target.closest('#colorPopover') && !ev.target.closest('#colorTriggerBtn')) closeColorPopover();
+  if (!ev.target.closest('#starPopover') && !ev.target.closest('[data-fmt="star"]') && typeof closeStarPopover === 'function') closeStarPopover();
   // 在菜单里调下拉框、点说明文字时不收起菜单
   if (ev.target.closest('.menu') && !ev.target.closest('[data-cmd]')) return;
   const menuBtn = ev.target.closest('[data-menu]');
@@ -2009,6 +2016,7 @@ function onKey(ev) {
     if (composing(ev)) return;
     if ($('tourLayer') && $('tourLayer').classList.contains('open')) { ev.preventDefault(); closeTour(); return; }
     closeColorPopover();
+    if (typeof closeStarPopover === 'function') closeStarPopover();
     const menus = [...document.querySelectorAll('.menu.open')];
     menus.forEach((m) => m.classList.remove('open'));
     // 弹窗一律可以用 Esc 关掉（查找、投递记录、说明…），不用去摸右上角
