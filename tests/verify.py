@@ -58,7 +58,24 @@ def static_integrity_check():
     if leaks:
         raise SystemExit(f'FAIL [静态审计] 产物中残留未替换占位符: {leaks}')
 
-    print(f'PASS [静态审计] — {len(ids)} 个唯一 ID，{len(cmds_html)} 个命令绑定，0 占位符泄漏')
+    # 4. build.py MODULES 与 src/js/*.js 一一对应检查（防止遗漏或僵尸模块）
+    build_src = (ROOT / 'build.py').read_text('utf-8')
+    m_mod = re.search(r"MODULES\s*=\s*\[([^\]]+)\]", build_src)
+    mods_in_build = set(re.findall(r"'([^']+)'", m_mod.group(1))) if m_mod else set()
+    mods_on_disk = {p.stem for p in (SRC / 'js').glob('*.js')}
+    if mods_in_build != mods_on_disk:
+        raise SystemExit(f'FAIL [静态审计] build.py MODULES 与 src/js 不一致: build-disk={mods_in_build - mods_on_disk}, disk-build={mods_on_disk - mods_in_build}')
+
+    # 5. 检查 src/js 中不含调试用的 console.log
+    dbg_hits = []
+    for p in sorted((SRC / 'js').glob('*.js')):
+        for ln_no, ln in enumerate(p.read_text('utf-8').splitlines(), 1):
+            if re.search(r'\bconsole\.log\s*\(', ln):
+                dbg_hits.append(f'{p.name}:{ln_no}')
+    if dbg_hits:
+        raise SystemExit(f'FAIL [静态审计] 存在残留调试日志 console.log: {dbg_hits}')
+
+    print(f'PASS [静态审计] — {len(ids)} 个唯一 ID，{len(cmds_html)} 个命令绑定，{len(mods_on_disk)} 个模块对齐，0 残留日志/占位符')
 
 
 def js_syntax_and_tests():
