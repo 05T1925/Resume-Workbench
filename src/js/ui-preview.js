@@ -51,6 +51,7 @@ function mountPreview() {
     doc.addEventListener('pointerdown', () => closeDrawer(), true);
     applyFreeBodyMode();
     applySafeGuide();
+    if (typeof syncPreviewStudioAccent === 'function') syncPreviewStudioAccent();
     afterPaint();
   };
   iframe.srcdoc = documentHtml(R(), previewOpts());
